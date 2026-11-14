@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { apiFetch } from '@/lib/api-fetch'
 import { formatCurrency } from '@/lib/format'
@@ -49,6 +50,29 @@ export default function DealsClient({ initialDeals, accounts, projects = [] }: D
   // behind a type-to-confirm dialog rather than firing straight from the click.
   const [pendingDelete, setPendingDelete] = useState<DealWithRelations | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  // /deals?new=1 is how the top bar's New menu and the command palette ask
+  // for the new-deal form. Open it, then drop the param so a refresh does
+  // not open it again.
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const wantsNew = searchParams.get('new') === '1'
+  const [prevWantsNew, setPrevWantsNew] = useState(false)
+  if (wantsNew !== prevWantsNew) {
+    setPrevWantsNew(wantsNew)
+    if (wantsNew) {
+      setEditing(null)
+      setFormOpen(true)
+    }
+  }
+  useEffect(() => {
+    if (!wantsNew) return
+    const rest = new URLSearchParams(searchParams.toString())
+    rest.delete('new')
+    const query = rest.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }, [wantsNew, searchParams, pathname, router])
 
   const accountName = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts])
   const projectsById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects])

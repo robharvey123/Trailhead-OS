@@ -5,14 +5,30 @@ import { useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
 import { apiFetch } from '@/lib/api-fetch'
 import type { SearchHit } from '@/app/api/search/route'
+import { NEW_ACTIONS, requestLogTime } from './newActions'
 
 /**
- * ⌘K command palette — the OS's only recall surface.
+ * ⌘K command palette: the OS's recall surface.
  *
- * Rob is a single operator holding ~21 nav destinations and thousands of records
- * in his head. Everything here is built for the keyboard: open with ⌘K, type,
- * arrow to a result, Enter to go. The mouse is the fallback, not the path.
+ * Rob is a single operator holding every nav destination and thousands of
+ * records in his head. Everything here is built for the keyboard: open with ⌘K,
+ * type, arrow to a result, Enter to go. The mouse is the fallback, not the path.
+ *
+ * One list, two sources. Actions (the eight "Go to" shortcuts and the eight
+ * "New ..." actions shared with the top bar's New menu) are matched on their
+ * label as you type and always sit above the record results from /api/search,
+ * which start at two characters. With nothing typed, the shortcuts show.
  */
+
+interface PaletteRow {
+  label: string
+  sub: string | null
+  module: string
+  /** Navigate here on Enter or click. */
+  href?: string
+  /** Or do this in place (the log-time form). */
+  run?: () => void
+}
 
 const QUICK_ACTIONS: Array<{ label: string; sub: string; href: string }> = [
   { label: 'Dashboard', sub: 'Daily brief', href: '/dashboard' },
@@ -24,6 +40,26 @@ const QUICK_ACTIONS: Array<{ label: string; sub: string; href: string }> = [
   { label: 'Invoicing', sub: 'Money', href: '/invoicing' },
   { label: 'Calendar', sub: 'Schedule', href: '/calendar' },
 ]
+
+const GO_TO_ROWS: PaletteRow[] = QUICK_ACTIONS.map((action) => ({ ...action, module: 'Go to' }))
+
+const CREATE_ROWS: PaletteRow[] = NEW_ACTIONS.map((action) => ({
+  label: `New ${action.label.toLowerCase()}`,
+  sub: action.area,
+  module: 'Create',
+  href: action.href,
+  run: action.href ? undefined : requestLogTime,
+}))
+
+/** Every typed word must appear in the label: "new", "new inv" and "invoice" all find "New invoice". */
+function matchesLabel(label: string, query: string) {
+  const haystack = label.toLowerCase()
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => haystack.includes(word))
+}
 
 export default function CommandPalette({
   open,
@@ -45,13 +81,11 @@ export default function CommandPalette({
   useEffect(() => setMounted(true), [])
 
   const trimmed = query.trim()
-  const showingActions = trimmed.length < 2
-  const rows: Array<{ label: string; sub: string | null; module: string; href: string }> =
-    showingActions
-      ? QUICK_ACTIONS.filter((a) =>
-          trimmed ? a.label.toLowerCase().includes(trimmed.toLowerCase()) : true
-        ).map((a) => ({ ...a, module: 'Go to' }))
-      : hits
+  const actionRows = trimmed
+    ? [...GO_TO_ROWS, ...CREATE_ROWS].filter((row) => matchesLabel(row.label, trimmed))
+    : GO_TO_ROWS
+  // Record results join below the actions once there is enough to search on.
+  const rows: PaletteRow[] = trimmed.length >= 2 ? [...actionRows, ...hits] : actionRows
 
   // Reset on every open/close transition (render-time reset, not setState-in-effect).
   const [prevOpen, setPrevOpen] = useState(open)
@@ -95,9 +129,10 @@ export default function CommandPalette({
     }
   }, [open])
 
-  function go(href: string) {
+  function activate(row: PaletteRow) {
     onOpenChange(false)
-    router.push(href)
+    if (row.run) row.run()
+    else if (row.href) router.push(row.href)
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -119,7 +154,7 @@ export default function CommandPalette({
     if (event.key === 'Enter') {
       event.preventDefault()
       const target = rows[cursor]
-      if (target) go(target.href)
+      if (target) activate(target)
     }
   }
 
@@ -172,10 +207,10 @@ export default function CommandPalette({
             </li>
           ) : (
             rows.map((row, index) => (
-              <li key={`${row.module}-${row.href}-${index}`} role="option" aria-selected={index === cursor}>
+              <li key={`${row.module}-${row.label}-${index}`} role="option" aria-selected={index === cursor}>
                 <button
                   type="button"
-                  onClick={() => go(row.href)}
+                  onClick={() => activate(row)}
                   onMouseEnter={() => setCursor(index)}
                   className={`flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left text-sm transition ${
                     index === cursor ? 'bg-[var(--accent-dim)]' : 'hover:bg-[var(--surface-2)]'
@@ -198,6 +233,7 @@ export default function CommandPalette({
           <span><kbd className="os-mono">↑↓</kbd> navigate</span>
           <span><kbd className="os-mono">↵</kbd> open</span>
           <span><kbd className="os-mono">esc</kbd> close</span>
+          <span className="ml-auto hidden sm:inline">Type “new” to create</span>
         </div>
       </div>
     </div>,

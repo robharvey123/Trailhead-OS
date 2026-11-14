@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import TimerBar from '@/components/time/TimerBar'
+import LogTimeButton from '@/components/time/LogTimeButton'
+import Menu, { type MenuItem } from '@/components/ui/Menu'
 import { useBreadcrumbLabels } from './Breadcrumbs'
+import { NEW_ACTIONS, onLogTimeRequested } from './newActions'
 
 /**
  * The OS had no top chrome at all, so every page invented its own header and
@@ -89,6 +92,17 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   }, [pathname])
   const gaveUpWaiting = waitedFor === pathname
 
+  // The one log-time form behind "New time entry". The New menu opens it
+  // directly and the command palette asks for it with requestLogTime().
+  const [logTimeOpen, setLogTimeOpen] = useState(false)
+  useEffect(() => onLogTimeRequested(() => setLogTimeOpen(true)), [])
+
+  const newItems: MenuItem[] = NEW_ACTIONS.map((action) =>
+    action.href
+      ? { label: action.label, href: action.href }
+      : { label: action.label, onSelect: () => setLogTimeOpen(true) }
+  )
+
   const crumbs: Crumb[] = []
   segments.forEach((segment, index) => {
     const path = segments.slice(0, index + 1)
@@ -107,8 +121,17 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   })
 
   return (
-    <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-[color:var(--border)] bg-[var(--bg)]/95 px-4 backdrop-blur md:px-6 lg:px-8">
-      <nav aria-label="Breadcrumb" className="min-w-0">
+    <>
+    <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-[color:var(--border)] px-4 md:px-6 lg:px-8">
+      {/* The frosted ground is its own layer, not a style on the bar. A
+          backdrop filter on the bar would make it the containing block for
+          every position: fixed thing inside it, and the New menu and the
+          timer's Assign form are both placed against the viewport. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[var(--bg)]/95 backdrop-blur" />
+      {/* The trail gives way before the buttons do: it clips at its own edge
+          (the padding leaves room for a focus ring) and, below sm, shows only
+          the current page after "OS". */}
+      <nav aria-label="Breadcrumb" className="-mx-1 min-w-0 overflow-x-clip px-1">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm">
           <li className="shrink-0">
             <Link href="/dashboard" className="text-[color:var(--text-3)] transition hover:text-[color:var(--text)]">
@@ -118,7 +141,7 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
           {crumbs.map((crumb, index) => {
             const isLast = index === crumbs.length - 1
             return (
-              <li key={crumb.key} className={`flex min-w-0 items-center gap-1.5 ${isLast ? '' : 'max-w-[16rem]'}`}>
+              <li key={crumb.key} className={`min-w-0 items-center gap-1.5 ${isLast ? 'flex' : 'hidden max-w-[16rem] sm:flex'}`}>
                 <span aria-hidden="true" className="text-[color:var(--text-3)]">/</span>
                 {isLast ? (
                   <span aria-current="page" title={crumb.label} className="truncate font-medium text-[color:var(--text)]">
@@ -145,6 +168,10 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
 
       <div className="flex min-w-0 items-center gap-2">
       <TimerBar />
+      <Menu items={newItems} label="Create new" triggerClassName="btn btn-primary btn-sm shrink-0" width={176}>
+        <span aria-hidden="true">+</span>
+        New
+      </Menu>
       <button
         type="button"
         onClick={onOpenSearch}
@@ -161,5 +188,8 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
       </button>
       </div>
     </div>
+    {/* Beside the bar, not inside it, so the form stacks above the whole shell. */}
+    <LogTimeButton open={logTimeOpen} onOpenChange={setLogTimeOpen} />
+    </>
   )
 }

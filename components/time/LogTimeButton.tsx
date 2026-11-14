@@ -6,8 +6,9 @@
 // to avoid hydration mismatches from its new Date() defaults.
 
 import dynamic from 'next/dynamic'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import type { TimeEntryLedgerRow, TimeEntry } from '@/lib/types'
 import type { TimeEntryFormOptions } from '@/components/os/TimeEntryForm'
 import { useTimer } from './TimerProvider'
@@ -24,6 +25,8 @@ export default function LogTimeButton({
   mode = 'entry',
   assignEntry = null,
   onSaved,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   engagementId?: string | null
   projectId?: string | null
@@ -35,12 +38,49 @@ export default function LogTimeButton({
   mode?: 'entry' | 'assign'
   assignEntry?: TimeEntryLedgerRow | null
   onSaved?: (entry: TimeEntry) => void
+  /**
+   * Controlled use: pass `open` and `onOpenChange` to open the form from
+   * somewhere else (the top bar's New menu). No trigger button is rendered.
+   */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const router = useRouter()
   const { refresh } = useTimer()
-  const [open, setOpen] = useState(false)
+  const [innerOpen, setInnerOpen] = useState(false)
+  const controlled = controlledOpen !== undefined
+  const open = controlled ? controlledOpen : innerOpen
   const [options, setOptions] = useState<TimeEntryFormOptions | null>(null)
   const [loading, setLoading] = useState(false)
+
+  function setOpen(next: boolean) {
+    if (!controlled) setInnerOpen(next)
+    onOpenChange?.(next)
+  }
+
+  // Controlled: there is no trigger to call openForm, so the option lists
+  // load when the owner asks for the form. A failed load closes it again and
+  // says so, because nothing would otherwise appear.
+  useEffect(() => {
+    if (!controlledOpen || options) return
+    let cancelled = false
+    function fail() {
+      if (cancelled) return
+      toast.error('Could not open the time entry form. Try again.')
+      onOpenChange?.(false)
+    }
+    fetch('/api/timesheet/options')
+      .then((res) => (res.ok ? (res.json() as Promise<TimeEntryFormOptions>) : null))
+      .then((data) => {
+        if (cancelled) return
+        if (data) setOptions(data)
+        else fail()
+      })
+      .catch(fail)
+    return () => {
+      cancelled = true
+    }
+  }, [controlledOpen, options, onOpenChange])
 
   async function openForm() {
     setOpen(true)
@@ -57,9 +97,11 @@ export default function LogTimeButton({
 
   return (
     <>
-      <button type="button" className={className ?? `btn btn-ghost btn-${size}`} onClick={() => void openForm()}>
-        {label}
-      </button>
+      {controlled ? null : (
+        <button type="button" className={className ?? `btn btn-ghost btn-${size}`} onClick={() => void openForm()}>
+          {label}
+        </button>
+      )}
       {open && options ? (
         <TimeEntryForm
           entry={mode === 'assign' ? assignEntry : null}
