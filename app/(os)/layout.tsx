@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import OsShell from '@/components/os/OsShell'
 import { getCurrentProfile } from '@/lib/auth/roles'
-import { getUnreadTaskCount, getUnreadMailCount, getUnreadMessagesCount, getUnreadMentionsCount } from '@/lib/notifications/unread'
+import { getOpenAssignedTaskCount, getUnreadMailCount, getUnreadMessagesCount, getUnreadMentionsCount } from '@/lib/notifications/unread'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -53,7 +53,7 @@ export default async function OsLayout({
   ] = await Promise.allSettled([
     (async () => {
       if (!profile?.person_id) return 0
-      return getUnreadTaskCount(profile.person_id, supabase)
+      return getOpenAssignedTaskCount(profile.person_id, supabase)
     })(),
     getUnreadMailCount(supabase),
     getUnreadMessagesCount(user.id, supabase),
@@ -76,6 +76,7 @@ export default async function OsLayout({
     })(),
   ])
 
+  // Open tasks assigned to me. The shell still calls the prop `unreadTaskCount`.
   const unreadTaskCount = settled(taskResult)
   const unreadMailCount = settled(mailResult)
   const unreadMessageCount = settled(messageResult)

@@ -317,6 +317,56 @@ export async function listMyTasks(
   return (data ?? []) as unknown as EngagementTaskWithRelations[]
 }
 
+// "Active work" for the Unassigned view: the task's engagement is Active, or its
+// project is still being planned or delivered.
+const ACTIVE_WORK_PROJECT_STATUSES = new Set(['planning', 'active'])
+
+/**
+ * Open tasks (not done, not cancelled) that nobody is assigned to, on active
+ * work: the task's engagement is Active, or its project's status is planning
+ * or active. Backs the owner and admin "Unassigned" tab on /tasks.
+ *
+ * RLS decides what the caller can see, so pass the request-scoped client. The
+ * active-work test runs in JS after the embed, so it does not depend on
+ * PostgREST embedded-filter behaviour (same approach as
+ * {@link listOpenEngagementTasksOnActiveProjects}).
+ */
+export async function listUnassignedOpenTasks(client?: SupabaseClient): Promise<EngagementTaskWithRelations[]> {
+  const supabase = await getSupabase(client)
+  const { data, error } = await supabase
+    .from('engagement_tasks')
+    .select(
+      '*, assignee:people!assignee_person_id(id, full_name), reporter:people!reporter_person_id(id, full_name), engagement:engagements(id, name, status), project:projects(id, name, status)'
+    )
+    .is('assignee_person_id', null)
+    .not('status', 'in', '(done,cancelled)')
+    .order('due_date', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(error.message || 'Failed to load unassigned tasks')
+
+  type Parent = { id: string; name: string; status: string }
+  type Row = Omit<EngagementTaskWithRelations, 'engagement' | 'project'> & {
+    engagement: Parent | Parent[] | null
+    project: Parent | Parent[] | null
+  }
+  const one = (value: Parent | Parent[] | null): Parent | null => (Array.isArray(value) ? value[0] ?? null : value)
+
+  return ((data ?? []) as unknown as Row[]).flatMap((row) => {
+    const engagement = one(row.engagement)
+    const project = one(row.project)
+    const onActiveWork =
+      engagement?.status === 'Active' || (!!project && ACTIVE_WORK_PROJECT_STATUSES.has(project.status))
+    if (!onActiveWork) return []
+    return [
+      {
+        ...row,
+        engagement: engagement ? { id: engagement.id, name: engagement.name } : null,
+        project: project ? { id: project.id, name: project.name } : null,
+      },
+    ]
+  })
+}
+
 export async function getEngagementTask(id: string, client?: SupabaseClient): Promise<EngagementTaskWithRelations | null> {
   const supabase = await getSupabase(client)
   const { data, error } = await supabase.from('engagement_tasks').select(TASK_SELECT).eq('id', id).maybeSingle()
