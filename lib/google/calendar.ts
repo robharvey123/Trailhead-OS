@@ -7,6 +7,7 @@ import {
   getAllGoogleTokens,
   isInvalidGrant,
   markTokenNeedsReconnect,
+  markTokenSynced,
 } from './oauth'
 
 export async function getCalendarClient(tokenId?: string) {
@@ -528,6 +529,9 @@ export async function syncAllGoogleAccounts(
     // A dead refresh token (invalid_grant) flags this account + skips it — the
     // sweep continues for the rest instead of failing the whole run.
     let reconnect = false
+    // Any calendar that threw (a Google API failure) keeps this run from
+    // counting as a success for the account.
+    let failed = false
 
     // If no selections configured, sync primary by default
     const calendarsToSync =
@@ -588,6 +592,7 @@ export async function syncAllGoogleAccounts(
           calendarResults.push({ name: cal.name, synced: 0, created: 0, error: 'Reconnect required' })
           break // stop hitting Google with a dead token for this account
         }
+        failed = true
         calendarResults.push({
           name: cal.name,
           synced: 0,
@@ -598,6 +603,8 @@ export async function syncAllGoogleAccounts(
     }
 
     if (reconnect) await markTokenNeedsReconnect(tokenRow.id)
+    // Every calendar completed: record the success, even when nothing changed.
+    else if (!failed) await markTokenSynced(tokenRow.id, 'calendar')
 
     accounts.push({
       email: tokenRow.email ?? 'Unknown',

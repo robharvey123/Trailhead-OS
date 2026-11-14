@@ -184,5 +184,42 @@ export async function syncGranolaMeetings(): Promise<GranolaSyncResult> {
     }
   }
 
+  // Record the last success, including a run that found nothing new. An API
+  // failure has already thrown above; a rate-limited run stopped early, so it
+  // does not count. Shared by the cron and the "Sync now" action.
+  if (!rateLimited) await markGranolaSynced()
+
   return { pages, synced, linked, rateLimited }
+}
+
+/** Best effort: a failed write must not fail a sync that worked. */
+async function markGranolaSynced(): Promise<void> {
+  try {
+    await supabaseService
+      .from('os_company_settings')
+      .update({ granola_last_sync_at: new Date().toISOString() })
+      .eq('key', 'default')
+  } catch {
+    /* the sync itself succeeded */
+  }
+}
+
+/**
+ * What the Meetings page needs to show the sync's health: whether a Granola
+ * key is configured, and when the sync last finished cleanly. Read with the
+ * service role because `os_company_settings` is admin-only under RLS and the
+ * Meetings page is not; the one timestamp it returns is not sensitive.
+ */
+export async function getGranolaSyncStatus(): Promise<{ connected: boolean; lastSuccessAt: string | null }> {
+  const connected = Boolean(process.env.GRANOLA_API_KEY)
+  try {
+    const { data } = await supabaseService
+      .from('os_company_settings')
+      .select('granola_last_sync_at')
+      .eq('key', 'default')
+      .maybeSingle<{ granola_last_sync_at: string | null }>()
+    return { connected, lastSuccessAt: data?.granola_last_sync_at ?? null }
+  } catch {
+    return { connected, lastSuccessAt: null }
+  }
 }

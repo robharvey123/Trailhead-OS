@@ -214,6 +214,10 @@ export interface GoogleTokens {
   needs_reconnect?: boolean
   auth_error?: string | null
   auth_error_at?: string | null
+  /** Last calendar sync that finished with no auth or API failure. Null until one has. */
+  last_calendar_sync_at?: string | null
+  /** Last mail sync that finished with no auth or API failure. Null until one has. */
+  last_gmail_sync_at?: string | null
   created_at: string
   updated_at: string
 }

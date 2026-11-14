@@ -155,6 +155,27 @@ export async function markTokenNeedsReconnect(tokenId: string, reason = 'invalid
   }
 }
 
+/**
+ * Record that a sync finished for this account with no auth or API failure
+ * (service-role write). Called by the shared sync functions, so the cron and
+ * the manual "Sync now" both record it, including on a run that found nothing
+ * new. Failures are not recorded here: they go to `markTokenNeedsReconnect`.
+ * Never throws, so a failed write cannot fail a sync that worked.
+ */
+export async function markTokenSynced(tokenId: string, sync: 'calendar' | 'gmail'): Promise<void> {
+  try {
+    const { createClient } = await import('@/lib/supabase/service')
+    const supabase = createClient()
+    const column = sync === 'calendar' ? 'last_calendar_sync_at' : 'last_gmail_sync_at'
+    await supabase
+      .from('google_tokens')
+      .update({ [column]: new Date().toISOString() })
+      .eq('id', tokenId)
+  } catch {
+    /* best effort: the sync itself succeeded */
+  }
+}
+
 export async function getAllGoogleTokens(): Promise<GoogleTokens[]> {
   const { createClient } = await import('@/lib/supabase/service')
   const supabase = createClient()

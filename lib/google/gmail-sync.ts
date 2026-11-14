@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/service'
-import { getAllGoogleTokens, isInvalidGrant, markTokenNeedsReconnect } from './oauth'
+import { getAllGoogleTokens, isInvalidGrant, markTokenNeedsReconnect, markTokenSynced } from './oauth'
 import { listMessageIds, getFullMessage, getMessageLabels, extractBodies, collectAttachments } from './gmail'
 import { buildAutolinkMaps, determineLink, parseAddress, parseAddressList } from './autolink'
 import { applyInboundApprovalReplies } from '@/lib/db/approvals'
@@ -39,6 +39,9 @@ export async function syncMailbox({
   // Self identity (the connected Workspace mailbox).
   const tokens = await getAllGoogleTokens()
   const selfEmails = tokens.map((t) => t.email).filter(Boolean) as string[]
+  // Mail is read with the newest account (the one getAuthenticatedClient uses),
+  // so that is the row the reconnect flag and the last success are written to.
+  const mailToken = tokens[tokens.length - 1]
 
   // Build the auto-link lookup once.
   const [{ data: contacts }, { data: accounts }] = await Promise.all([
@@ -62,8 +65,7 @@ export async function syncMailbox({
     ids = await listMessageIds(`newer_than:${sinceDays}d -in:spam -in:trash`, max)
   } catch (err) {
     if (isInvalidGrant(err)) {
-      const newest = tokens[tokens.length - 1]
-      if (newest) await markTokenNeedsReconnect(newest.id)
+      if (mailToken) await markTokenNeedsReconnect(mailToken.id)
       return { scanned: 0, inserted: 0, skipped: 0, updated: 0, reconnectRequired: true }
     }
     throw err
@@ -76,6 +78,9 @@ export async function syncMailbox({
 
   const toFetch = ids.filter((id) => !existing.has(id))
   let inserted = 0
+  // Fetches that threw. One bad message is skipped as before; every fetch
+  // failing means Gmail is not answering, which is not a successful run.
+  let fetchFailures = 0
   const inboundReplies: Array<{ gmail_thread_id: string; body_text: string | null }> = []
   const newInbound: NewMailPushItem[] = []
 
@@ -131,6 +136,7 @@ export async function syncMailbox({
       if (direction === 'inbound' && msg.threadId) inboundReplies.push({ gmail_thread_id: msg.threadId, body_text: text })
     } catch {
       // skip individual message failures; continue the batch
+      fetchFailures++
     }
   }
 
@@ -188,6 +194,12 @@ export async function syncMailbox({
   if (notify && newInbound.length > 0) {
     try { await dispatchNewMailPush(newInbound) } catch { /* non-fatal */ }
   }
+
+  // The run finished with no auth failure and Gmail answering: record the last
+  // success, including when there was nothing new. Shared by the cron and the
+  // manual sync, so both record it.
+  const gmailUnreachable = toFetch.length > 0 && fetchFailures === toFetch.length
+  if (mailToken && !gmailUnreachable) await markTokenSynced(mailToken.id, 'gmail')
 
   return { scanned: ids.length, inserted, updated, skipped: ids.length - toFetch.length }
 }
