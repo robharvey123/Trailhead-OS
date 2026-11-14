@@ -1,7 +1,7 @@
 'use client'
 
 import type { CellContext, ColumnDef } from '@tanstack/react-table'
-import DataTable from '@/components/table/DataTable'
+import DataTable from '@/components/table/AnalyticsTable'
 import { formatCurrency, formatMonthLabel, formatNumber } from '@/lib/format'
 
 type PromoRow = Record<string, string | number>

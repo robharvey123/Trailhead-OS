@@ -1,7 +1,7 @@
 'use client'
 
 import type { ColumnDef } from '@tanstack/react-table'
-import DataTable from '@/components/table/DataTable'
+import DataTable from '@/components/table/AnalyticsTable'
 import TrendValue from '@/components/table/TrendValue'
 import { formatMonthLabel, formatNumber } from '@/lib/format'
 

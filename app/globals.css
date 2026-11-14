@@ -815,6 +815,56 @@ body {
 .thmock .data-table tbody tr.row-link .td-name a::after { content: ''; position: absolute; inset: 0; }
 .thmock .data-table td { padding: 11px 16px; font-size: 14px; color: var(--text); vertical-align: middle; }
 .thmock .td-name { font-weight: 600; }
+.thmock .td-name a { color: inherit; text-decoration: none; }
+.thmock .td-name a:hover { color: var(--accent-strong); }
+/* A row that opens a panel instead of navigating: the same stretched target, as a button. */
+.thmock .td-name button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.thmock .data-table tbody tr.row-link .td-name button::after { content: ''; position: absolute; inset: 0; }
+.thmock .data-table tbody tr.row-link .td-name :is(a, button):focus-visible { outline: none; }
+.thmock .data-table tbody tr.row-link:has(.td-name :is(a, button):focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Controls in the other cells sit above the stretched link and stay clickable. */
+.thmock .data-table tbody tr.row-link td:not(.td-name) :is(a, button, input, select, label, summary) { position: relative; z-index: 1; }
+
+/* components/ui/DataTable: the one table pattern for list pages. */
+.thmock .os-table-wrap { overflow-x: auto; }
+.thmock .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.thmock .data-table td.td-actions { width: 1%; white-space: nowrap; text-align: right; padding-left: 8px; }
+.thmock .os-sort { display: inline-flex; align-items: center; gap: 6px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; }
+.thmock .os-sort:hover { color: var(--text); }
+.thmock .os-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-control); }
+.thmock .os-sort-idle { opacity: 0.45; }
+.thmock .data-table td .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 1024px) {
+  /* From lg up the page scrolls, not the table, so the header can stick under
+     the 48px top bar. A table too wide for the screen opts out with scroll="always". */
+  .thmock .os-table-wrap:not(.os-table-wrap-always) { overflow-x: visible; }
+  .thmock .os-table-wrap:not(.os-table-wrap-always) .os-table thead th { position: sticky; top: 3rem; z-index: 5; }
+}
+
+/* components/ui/Menu: row overflow menus and the top bar's New menu. */
+.thmock .os-menu {
+  position: fixed; z-index: 60; padding: 4px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
+}
+.thmock .os-menu-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%;
+  padding: 8px 12px; border: 0; border-radius: var(--radius-control); background: none;
+  font-family: var(--sans); font-size: 14px; color: var(--text); text-align: left; text-decoration: none; cursor: pointer;
+}
+.thmock .os-menu-item:hover, .thmock .os-menu-item:focus-visible { background: var(--surface-2); outline: none; }
+.thmock .os-menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.thmock .os-menu-item[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.thmock .os-menu-item-danger { color: var(--red-strong); }
+.thmock .os-menu-item-danger:hover, .thmock .os-menu-item-danger:focus-visible { background: var(--red-dim); }
+.thmock .os-menu-hint { font-size: 12px; color: var(--text-3); }
+.thmock .os-row-menu-trigger {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border: 1px solid transparent; border-radius: var(--radius-control); background: none;
+  font-size: 18px; line-height: 1; color: var(--text-3); cursor: pointer;
+}
+.thmock .os-row-menu-trigger:hover, .thmock .os-row-menu-trigger[aria-expanded='true'] { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.thmock .os-row-menu-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .thmock .td-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 /* Secondary cells: dates, amounts, counts, durations. Inter with tabular figures. */
 .thmock .td-num { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -1029,6 +1079,8 @@ body {
   .thmock .seg-toggle button { min-height: 40px; padding: 10px 14px; }
   .thmock .tab { min-height: 44px; }
   .thmock .timer-stop::after { width: 44px; height: 44px; }
+  .thmock .os-row-menu-trigger { width: 40px; height: 40px; }
+  .thmock .os-menu-item { padding: 12px 14px; }
 
   /* Sales seat (iPad): 44px targets on the outcome buttons and nav, and 16px
      form text so Safari doesn't zoom the page when a field is tapped. */

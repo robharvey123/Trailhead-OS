@@ -1,7 +1,7 @@
 'use client'
 
 import type { CellContext, ColumnDef } from '@tanstack/react-table'
-import DataTable from './DataTable'
+import AnalyticsTable from './AnalyticsTable'
 import { formatMonthLabel, formatNumber } from '@/lib/format'
 
 type PivotRow = Record<string, string | number>
@@ -56,7 +56,7 @@ export default function PivotTable({
   )
 
   return (
-    <DataTable
+    <AnalyticsTable
       data={data}
       columns={columns}
       totals={totalsRow}

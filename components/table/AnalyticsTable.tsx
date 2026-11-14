@@ -43,7 +43,7 @@ const STRIP =
   'bg-[var(--bg)] bg-[linear-gradient(var(--surface),var(--surface))]'
 const STICKY_STRIP = `${STRIP} shadow-[2px_0_0_0_var(--border)]`
 
-export default function DataTable<T>({
+export default function AnalyticsTable<T>({
   data,
   columns,
   totals,
