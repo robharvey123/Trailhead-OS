@@ -1,8 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { apiFetch } from '@/lib/api-fetch'
+import { getSyncState, type SyncStatusInput } from '@/lib/sync-status'
 import ConfirmDialog from './ConfirmDialog'
+import SyncStatus from './SyncStatus'
 
 interface GoogleAccount {
   id: string
@@ -10,6 +13,17 @@ interface GoogleAccount {
   label: string | null
   created_at: string
   needs_reconnect?: boolean
+  /** Last calendar sync for this account that finished with no failure. */
+  last_calendar_sync_at?: string | null
+}
+
+/** One account's calendar sync state, in the shape the shared rule reads. */
+function googleAccountSync(account: GoogleAccount): SyncStatusInput {
+  return {
+    connected: true,
+    needsReconnect: Boolean(account.needs_reconnect),
+    lastSuccessAt: account.last_calendar_sync_at ?? null,
+  }
 }
 
 interface GoogleCalendarItem {
@@ -55,6 +69,19 @@ interface CalendarFeed {
   created_at: string
 }
 
+/**
+ * A feed's sync state. `last_fetched_at` is also written when a fetch fails,
+ * so it only counts as a success while `last_error` is empty. A paused feed
+ * is not fetched, so it is "not connected" and cannot go stale.
+ */
+function feedSync(feed: CalendarFeed): SyncStatusInput {
+  return {
+    connected: feed.enabled,
+    error: feed.last_error,
+    lastSuccessAt: feed.last_error ? null : feed.last_fetched_at,
+  }
+}
+
 // The feed colour picker. These values are data: the chosen hex is stored on
 // the feed row and used as its event colour, so they stay literal hex.
 const FEED_COLOURS = [
@@ -69,7 +96,9 @@ const FEED_COLOURS = [
 ]
 
 export default function CalendarIntegrationsClient({
-  googleAccounts: initialGoogleAccounts,
+  // Read straight from props (not copied into state) so a router.refresh()
+  // after a sync brings each account's new sync state down from the server.
+  googleAccounts,
   microsoftAccounts: initialMicrosoftAccounts,
   feeds: initialFeeds,
 }: {
@@ -77,7 +106,7 @@ export default function CalendarIntegrationsClient({
   microsoftAccounts: MicrosoftAccount[]
   feeds: CalendarFeed[]
 }) {
-  const [googleAccounts] = useState(initialGoogleAccounts)
+  const router = useRouter()
   const [microsoftAccounts] = useState(initialMicrosoftAccounts)
   const [feeds, setFeeds] = useState(initialFeeds)
   const [deleteFeedId, setDeleteFeedId] = useState<string | null>(null)
@@ -326,20 +355,36 @@ export default function CalendarIntegrationsClient({
       const response = await apiFetch<{
         pushed: number
         pulled: number
+        google?: { accounts?: Array<{ error?: string }> }
+        googleError?: string | null
       }>('/api/calendar/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ direction: 'both', days: 30 }),
       })
 
+      // Refresh feeds, and each Google account's sync state from the server.
+      const feedResponse = await apiFetch<{ feeds: CalendarFeed[] }>('/api/calendar/feeds')
+      setFeeds(feedResponse.feeds)
+      router.refresh()
+
+      // The route answers 200 even when Google refused an account, so do not
+      // report a clean sync on the strength of the status code.
+      const googleRefused = (response.google?.accounts ?? []).some((account) => account.error)
+      if (googleRefused || response.googleError) {
+        setSyncResult(
+          googleRefused
+            ? `Google did not sync: an account needs reconnecting. Other calendars: ${response.pulled} events pulled.`
+            : `Google did not sync: ${response.googleError}. Other calendars: ${response.pulled} events pulled.`
+        )
+        setSyncState('idle')
+        return
+      }
+
       setSyncResult(
         `Synced: ${response.pulled} events pulled, ${response.pushed} events pushed`
       )
       setSyncState('done')
-
-      // Refresh feeds
-      const feedResponse = await apiFetch<{ feeds: CalendarFeed[] }>('/api/calendar/feeds')
-      setFeeds(feedResponse.feeds)
 
       setTimeout(() => setSyncState('idle'), 3000)
     } catch (error) {
@@ -447,14 +492,7 @@ export default function CalendarIntegrationsClient({
                       </svg>
                     </div>
                     <div>
-                      <p className="flex items-center gap-2 font-medium text-[color:var(--text)]">
-                        {account.email}
-                        {account.needs_reconnect && (
-                          <span className="rounded-pill border border-[color:var(--red)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--red-strong)]">
-                            Reconnect required
-                          </span>
-                        )}
-                      </p>
+                      <p className="font-medium text-[color:var(--text)]">{account.email}</p>
                       <p className="text-xs text-[color:var(--text-3)]">
                         {account.label && account.label !== account.email
                           ? account.label
@@ -477,19 +515,36 @@ export default function CalendarIntegrationsClient({
                   </svg>
                 </button>
 
-                {account.needs_reconnect && (
-                  <div className="flex items-center justify-between gap-3 border-t border-[color:var(--border)] bg-[var(--red-dim)] px-5 py-3">
-                    <span className="text-xs text-[color:var(--red-strong)]">
-                      Google rejected this account&apos;s access — sync is paused until you reconnect.
-                    </span>
-                    <a
-                      href="/api/auth/google"
-                      className="btn btn-ghost btn-sm shrink-0"
-                    >
-                      Reconnect
-                    </a>
-                  </div>
-                )}
+                {/* The account's real sync state, with its remedy beside it. */}
+                <div className="border-t border-[color:var(--border)] px-5 py-3">
+                  <SyncStatus
+                    status={googleAccountSync(account)}
+                    service="Google"
+                    reconnectHref={null}
+                    action={
+                      account.needs_reconnect ? (
+                        <a href="/api/auth/google" className="btn btn-ghost btn-sm">
+                          Reconnect
+                        </a>
+                      ) : getSyncState(googleAccountSync(account)) === 'stale' ? (
+                        <button
+                          type="button"
+                          onClick={handleSyncAll}
+                          disabled={syncState === 'syncing'}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          {syncState === 'syncing' ? 'Syncing…' : 'Sync now'}
+                        </button>
+                      ) : null
+                    }
+                  />
+                  {account.needs_reconnect ? (
+                    <p className="mt-2 text-xs text-[color:var(--text-2)]">
+                      Google rejected this account&apos;s access. Calendar and mail sync are paused until you
+                      reconnect.
+                    </p>
+                  ) : null}
+                </div>
 
                 {expandedAccount === account.id && (
                   <div className="border-t border-[color:var(--border)] px-5 py-4">
@@ -913,16 +968,9 @@ export default function CalendarIntegrationsClient({
                   />
                   <div>
                     <p className="font-medium text-[color:var(--text)]">{feed.name}</p>
-                    <p className="text-xs text-[color:var(--text-3)]">
-                      {feed.event_count} events
-                      {feed.last_fetched_at
-                        ? ` · Last synced ${new Date(feed.last_fetched_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}`
-                        : ' · Not synced yet'}
-                      {feed.last_error && (
-                        <span className="ml-2 text-[color:var(--red-strong)]">
-                          Error: {feed.last_error}
-                        </span>
-                      )}
+                    <p className="text-xs text-[color:var(--text-3)]">{feed.event_count} events</p>
+                    <p className="mt-1">
+                      <SyncStatus status={feedSync(feed)} notConnected="Paused, not syncing" />
                     </p>
                   </div>
                 </div>

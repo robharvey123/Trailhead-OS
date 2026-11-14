@@ -5,6 +5,7 @@ import { getAccounts } from '@/lib/db/accounts'
 import { getAllGoogleTokens } from '@/lib/google/oauth'
 import { getCompanySettings } from '@/lib/company-settings'
 import { mockupFontVars } from '@/lib/fonts'
+import { googleMailSyncStatus } from '@/lib/sync-status'
 import InboxClient from '@/components/os/inbox/InboxClient'
 
 export const metadata = {
@@ -33,6 +34,7 @@ export default async function InboxPage() {
         accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
         contacts={(contactsRes.data ?? []) as Array<{ id: string; name: string; email: string | null; account_id: string | null }>}
         connected={tokens.length > 0}
+        mailSync={googleMailSyncStatus(tokens)}
         selfEmail={user.email ?? ''}
         selfEmails={Array.from(new Set([user.email, ...tokens.map((t) => t.email)].filter((e): e is string => Boolean(e))))}
         signature={settings?.email_signature ?? ''}

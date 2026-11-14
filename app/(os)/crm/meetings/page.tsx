@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { mockupFontVars } from '@/lib/fonts'
 import { createClient } from '@/lib/supabase/server'
 import { listMeetings } from '@/lib/db/meetings'
+import { formatDateTime } from '@/lib/format'
+import { getGranolaSyncStatus } from '@/lib/granola-sync'
 import SyncGranolaButton from '@/components/os/SyncGranolaButton'
 import PageHeader from '@/components/ui/PageHeader'
 
@@ -9,14 +11,12 @@ export const metadata = {
   title: 'Meetings',
 }
 
-function fmtDate(iso: string | null) {
-  if (!iso) return 'No date'
-  return new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
-}
-
 export default async function MeetingsPage() {
   const supabase = await createClient()
-  const meetings = await listMeetings(supabase).catch(() => [])
+  const [meetings, granolaSync] = await Promise.all([
+    listMeetings(supabase).catch(() => []),
+    getGranolaSyncStatus(),
+  ])
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
@@ -24,7 +24,7 @@ export default async function MeetingsPage() {
         <PageHeader
           title="Meetings"
           description="Granola meeting notes, auto-linked to contacts and accounts by attendee email."
-          actions={<SyncGranolaButton />}
+          actions={<SyncGranolaButton status={granolaSync} />}
         />
 
         {meetings.length === 0 ? (
@@ -41,7 +41,7 @@ export default async function MeetingsPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--text)]">{meeting.title || 'Untitled meeting'}</p>
-                  <p className="text-xs text-[var(--text-3)]">{fmtDate(meeting.meeting_date)}</p>
+                  <p className="text-xs text-[var(--text-3)]">{formatDateTime(meeting.meeting_date, 'No date')}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {meeting.account ? (

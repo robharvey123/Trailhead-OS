@@ -4,6 +4,9 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { getSyncState } from '@/lib/sync-status'
+import SyncStatus from './SyncStatus'
+import { useGoogleSyncStatus } from './useGoogleSyncStatus'
 
 function GoogleIcon() {
   return (
@@ -75,6 +78,10 @@ export default function SettingsIntegrations({
   const [stripeConnected, setStripeConnected] = useState<boolean | null>(null)
   const [stripeCurrency, setStripeCurrency] = useState<string | null>(null)
   const [loadingAction, setLoadingAction] = useState<string | null>(null)
+  // The Google syncs' real state. The card must not say "Connected" while
+  // Google is refusing the account.
+  const { status: googleSync, reload: reloadGoogleSync } = useGoogleSyncStatus()
+  const googleBroken = googleSync ? getSyncState(googleSync.calendar) === 'needs_reconnect' : false
 
   useEffect(() => {
     const googleState = searchParams.get('google')
@@ -135,6 +142,16 @@ export default function SettingsIntegrations({
       if (!response.ok) {
         throw new Error(data.error || 'Calendar sync failed')
       }
+      // The sync has just written its last success, or the reconnect flag.
+      void reloadGoogleSync()
+      // The route answers 200 even when Google refused the account.
+      const accounts = (data.google?.accounts ?? []) as Array<{ error?: string }>
+      if (accounts.some((account) => account.error)) {
+        throw new Error('Google did not sync. The account needs reconnecting.')
+      }
+      if (data.googleError) {
+        throw new Error(`Google did not sync: ${data.googleError}`)
+      }
       toast.success(`Calendar synced: ${data.pushed ?? 0} pushed, ${data.pulled ?? 0} pulled`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Calendar sync failed')
@@ -185,8 +202,8 @@ export default function SettingsIntegrations({
               </div>
             </div>
             <StatusBadge
-              connected={googleConnected}
-              label={googleConnected ? 'Connected' : 'Not connected'}
+              connected={googleConnected && !googleBroken}
+              label={!googleConnected ? 'Not connected' : googleBroken ? 'Needs reconnecting' : 'Connected'}
             />
           </div>
 
@@ -194,6 +211,14 @@ export default function SettingsIntegrations({
             {googleConnected ? (
               <>
                 <p className="text-sm text-[color:var(--text-2)]">{googleEmail}</p>
+                {googleSync ? (
+                  <div className="flex flex-col items-start gap-1.5">
+                    <SyncStatus status={googleSync.calendar} service="Google" label="Calendar last synced" />
+                    {googleBroken ? null : (
+                      <SyncStatus status={googleSync.mail} service="Google" label="Mail last synced" />
+                    )}
+                  </div>
+                ) : null}
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"

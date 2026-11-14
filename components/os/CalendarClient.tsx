@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, {
@@ -16,9 +17,11 @@ import type {
   EventDropArg,
   EventInput,
 } from '@fullcalendar/core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
+import SyncStatus from './SyncStatus'
+import { getSyncState, type SyncStatusInput } from '@/lib/sync-status'
 import { getWorkstreamAccentHex } from '@/lib/os'
 import { formatDateTime, formatTaskSchedule } from '@/lib/os'
 import type {
@@ -413,6 +416,7 @@ export default function CalendarClient({
   accounts = [],
   engagements = [],
   googleConnected,
+  googleSync,
   feeds = [],
 }: {
   workstreams: Workstream[]
@@ -421,9 +425,12 @@ export default function CalendarClient({
   accounts?: Array<{ id: string; name: string }>
   engagements?: Array<{ id: string; name: string }>
   googleConnected: boolean
+  /** The Google calendar sync's real state, read from the database by the page. */
+  googleSync?: SyncStatusInput
   feeds?: Array<{ id: string; name: string; colour: string | null }>
 }) {
   const calendarRef = useRef<FullCalendar | null>(null)
+  const router = useRouter()
 
   // Open the time grid scrolled to ~now, so the current time is on screen (the
   // nowIndicator red line sits just below the top).
@@ -454,7 +461,8 @@ export default function CalendarClient({
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced'>(
     'idle'
   )
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
+
+  const googleSyncState = googleSync ? getSyncState(googleSync) : 'not_connected'
 
   const calendarOptions = [
     { key: 'tasks', label: 'Tasks', colour: 'var(--accent)' },
@@ -500,12 +508,6 @@ export default function CalendarClient({
   const filteredProjects = projects.filter(
     (project) => !form.workstream_id || project.workstream_id === form.workstream_id
   )
-
-  useEffect(() => {
-    try {
-      setLastSyncedAt(window.localStorage.getItem('calendar:last-google-sync'))
-    } catch {}
-  }, [])
 
   async function loadCalendarRange(start: string, end: string) {
     setLoading(true)
@@ -743,7 +745,12 @@ export default function CalendarClient({
     setError(null)
 
     try {
-      const result = await apiFetch<{ pushed: number; pulled: number }>('/api/calendar/sync', {
+      const result = await apiFetch<{
+        pushed: number
+        pulled: number
+        google?: { accounts?: Array<{ error?: string }> }
+        googleError?: string | null
+      }>('/api/calendar/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ direction: 'both', days: 60 }),
@@ -757,11 +764,22 @@ export default function CalendarClient({
         )
       }
 
-      const syncedAt = new Date().toISOString()
-      setLastSyncedAt(syncedAt)
-      try {
-        window.localStorage.setItem('calendar:last-google-sync', syncedAt)
-      } catch {}
+      // The "Last synced" line is server state. The sync has just written it
+      // (or the reconnect flag), so re-read it instead of trusting this click.
+      router.refresh()
+
+      // The route answers 200 even when Google refused the account, so the
+      // button must not say "Synced" on the strength of the status code.
+      const needsReconnect = (result.google?.accounts ?? []).some((account) => account.error)
+      if (needsReconnect || result.googleError) {
+        setSyncState('idle')
+        setError(
+          needsReconnect
+            ? 'Google did not sync. Reconnect the account in Integrations, then sync again.'
+            : `Google did not sync: ${result.googleError}`
+        )
+        return
+      }
 
       setSyncState('synced')
       if (result.pulled === 0 && result.pushed === 0) {
@@ -788,9 +806,24 @@ export default function CalendarClient({
             <>
               Tasks with due dates and standalone events, together in one
               calendar.
-              {googleConnected && lastSyncedAt ? (
-                <span className="mt-1 block text-xs text-[color:var(--text-3)]">
-                  Last synced {new Date(lastSyncedAt).toLocaleString('en-GB')}
+              {googleConnected && googleSync ? (
+                <span className="mt-1.5 block">
+                  <SyncStatus
+                    status={googleSync}
+                    service="Google"
+                    action={
+                      googleSyncState === 'stale' ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleGoogleSync()}
+                          disabled={syncState === 'syncing'}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          {syncState === 'syncing' ? 'Syncing...' : 'Sync now'}
+                        </button>
+                      ) : null
+                    }
+                  />
                 </span>
               ) : null}
             </>

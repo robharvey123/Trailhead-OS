@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { apiFetch } from '@/lib/api-fetch'
 import { createClient } from '@/lib/supabase/client'
 import type { EmailLog, EmailThread } from '@/lib/types'
 import Modal from '@/components/ui/Modal'
 import PageHeader from '@/components/ui/PageHeader'
+import type { SyncStatusInput } from '@/lib/sync-status'
+import SyncStatus from '../SyncStatus'
 
 type LiveStatus = 'connecting' | 'live' | 'offline'
 import ComposeModal, { type ComposePayload } from './ComposeModal'
@@ -151,6 +154,7 @@ export default function InboxClient({
   accounts,
   contacts,
   connected,
+  mailSync,
   selfEmail,
   selfEmails = [],
   signature = '',
@@ -159,10 +163,13 @@ export default function InboxClient({
   accounts: Named[]
   contacts: ContactOpt[]
   connected: boolean
+  /** The mail sync's real state, read from the database by the page. */
+  mailSync?: SyncStatusInput
   selfEmail: string
   selfEmails?: string[]
   signature?: string
 }) {
+  const router = useRouter()
   const [composeConfig, setComposeConfig] = useState<ComposeConfig | null>(null)
   const [undoPayload, setUndoPayload] = useState<ComposePayload | null>(null)
   const [drafts, setDrafts] = useState<DraftSummary[]>([])
@@ -605,6 +612,9 @@ export default function InboxClient({
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sinceDays }),
       })
       await refreshThreads()
+      // Re-read the header's "Last synced" line: the sync has just written its
+      // last success, or flagged the account for reconnecting.
+      router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sync failed')
     } finally {
@@ -777,7 +787,13 @@ export default function InboxClient({
               {liveStatus === 'live' ? 'Live' : liveStatus === 'connecting' ? 'Connecting…' : 'Offline'}
             </span>
             <button className="btn btn-primary btn-sm" onClick={() => setComposeConfig({})}>✎ Compose</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => syncNow(7)} disabled={busy}>{busy ? 'Syncing…' : '↻ Sync now'}</button>
+            <SyncStatus
+              status={mailSync ?? { connected: false, lastSuccessAt: null }}
+              service="Google"
+              action={
+                <button className="btn btn-ghost btn-sm" onClick={() => syncNow(7)} disabled={busy}>{busy ? 'Syncing…' : '↻ Sync now'}</button>
+              }
+            />
             <button className="btn btn-ghost btn-sm" onClick={() => syncNow(90)} disabled={busy}>Backfill 90d</button>
             <button className="btn btn-ghost btn-sm" title="Keyboard shortcuts" onClick={() => setShowHelp(true)}>⌨ ?</button>
           </>

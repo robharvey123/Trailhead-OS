@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { disconnectFreeAgentAction } from '@/app/(os)/settings/actions'
+import { formatDateTime } from '@/lib/format'
 
 const PARAM_MESSAGES: Record<string, { type: 'success' | 'error'; text: string }> = {
   connected: { type: 'success', text: 'FreeAgent connected.' },
@@ -72,7 +73,16 @@ export default function FreeAgentSettings({
         </p>
       ) : connected ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          {connectedAt ? <span className="text-xs text-[color:var(--text-3)]">Connected {new Date(connectedAt).toLocaleString('en-GB')}</span> : null}
+          {/* `connectedAt` is the credentials row's updated_at, which moves on
+              every token refresh. So it is the last refresh, not the day the
+              connection was made, and the line says so. FreeAgent has no sync
+              job (invoices are pushed on demand), so there is nothing to go
+              stale and no warning here. */}
+          {connectedAt ? (
+            <span className="text-xs text-[color:var(--text-3)]">
+              Access last refreshed {formatDateTime(connectedAt)}
+            </span>
+          ) : null}
           <a
             href="/api/freeagent/connect"
             className="btn btn-ghost"

@@ -14,7 +14,7 @@ export default async function CalendarIntegrationsPage() {
     (async () => {
       const { data } = await supabase
         .from('google_tokens')
-        .select('id, email, label, created_at, needs_reconnect')
+        .select('id, email, label, created_at, needs_reconnect, last_calendar_sync_at')
         .order('created_at')
       return data ?? []
     })(),

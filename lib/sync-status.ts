@@ -99,6 +99,12 @@ export interface GoogleSyncTokenFields {
   created_at?: string | null
 }
 
+/** Both Google syncs' states: what `/api/sync/status` returns. */
+export interface GoogleSyncStatus {
+  calendar: SyncStatusInput
+  mail: SyncStatusInput
+}
+
 /**
  * Calendar sync runs for every connected Google account, so its status is the
  * worst across them.
