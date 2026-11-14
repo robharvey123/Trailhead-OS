@@ -5,9 +5,12 @@ import Button from '@/components/ui/Button'
 import EmptyState from '@/components/ui/EmptyState'
 
 /**
- * Error boundary for the whole authenticated OS. Without this, an unhandled
- * render error on any of the ~67 OS pages falls through to Next's raw error
- * screen, outside the app shell.
+ * Error boundary for the whole authenticated OS. It catches an unhandled error
+ * on any OS page and renders inside the OS layout, so the sidebar and top bar
+ * stay and the user can carry on elsewhere.
+ *
+ * It cannot catch an error thrown by the OS layout itself. That one goes to
+ * `app/global-error.tsx`.
  */
 export default function OsError({
   error,
@@ -22,10 +25,10 @@ export default function OsError({
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center p-6">
-      <div className="os-card w-full max-w-lg">
+      <div className="os-card w-full max-w-lg" role="alert">
         <EmptyState
-          title="This page didn&rsquo;t load"
-          description="The rest of the OS is still running. Only this page failed. Retrying is usually enough."
+          title="This page could not be loaded"
+          description="Something went wrong while fetching or drawing this page. Nothing you entered elsewhere is affected, and the rest of the OS is still working."
           action={
             <div className="flex flex-wrap justify-center gap-3">
               <Button variant="primary" onClick={reset}>
