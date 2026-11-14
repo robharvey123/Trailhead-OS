@@ -6,6 +6,8 @@ import Topbar from './Topbar'
 import CommandPalette from './CommandPalette'
 import TimerProvider from '@/components/time/TimerProvider'
 import PushPromptBanner from '@/components/notifications/PushPromptBanner'
+import { BreadcrumbProvider } from './Breadcrumbs'
+import type { UserRole } from '@/lib/types'
 
 interface OsShellProps {
   // `null` = the count query failed. Rendered as a warning glyph, not a zero.
@@ -16,6 +18,8 @@ interface OsShellProps {
   unreadMessageCount?: number | null
   unreadMentionsCount?: number | null
   userId?: string
+  /** The signed-in user's role, so the sidebar can hide what the role cannot open. */
+  role?: UserRole | null
   children: ReactNode
 }
 
@@ -27,6 +31,7 @@ export default function OsShell({
   unreadMessageCount = 0,
   unreadMentionsCount = 0,
   userId,
+  role = null,
   children,
 }: OsShellProps) {
   const [collapsed, setCollapsed] = useState(false)
@@ -71,6 +76,7 @@ export default function OsShell({
 
   return (
     <TimerProvider>
+    <BreadcrumbProvider>
     {/* `data-sidebar` drives --os-sidebar-w (globals.css), which both the sidebar
     // rail and <main>'s left padding read. Snapping it beats transitioning it:
         width/padding are layout properties, so the old 300ms transition reflowed
@@ -95,6 +101,8 @@ export default function OsShell({
         unreadMentionsCount={unreadMentionsCount}
         collapsed={collapsed}
         onToggle={toggle}
+        userId={userId}
+        role={role}
       />
       <main
         id="os-main"
@@ -109,6 +117,7 @@ export default function OsShell({
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       {userId ? <PushPromptBanner userId={userId} /> : null}
     </div>
+    </BreadcrumbProvider>
     </TimerProvider>
   )
 }

@@ -30,6 +30,9 @@ export default async function OsLayout({
     redirect('/login')
   }
 
+  // One profile read, shared by the task badge and the sidebar's role filter.
+  const profile = await getCurrentProfile(supabase).catch(() => null)
+
   // These six badge counts are independent of each other. Awaiting them in
   // series put ~6 round-trips on the critical path of every OS navigation,
   // because this is the layout. They now run concurrently.
@@ -49,7 +52,6 @@ export default async function OsLayout({
     quoteResult,
   ] = await Promise.allSettled([
     (async () => {
-      const profile = await getCurrentProfile(supabase)
       if (!profile?.person_id) return 0
       return getUnreadTaskCount(profile.person_id, supabase)
     })(),
@@ -90,6 +92,7 @@ export default async function OsLayout({
       unreadMessageCount={unreadMessageCount}
       unreadMentionsCount={unreadMentionsCount}
       userId={user.id}
+      role={profile?.role ?? null}
     >
       {children}
     </OsShell>

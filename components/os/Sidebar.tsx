@@ -12,6 +12,7 @@ import {
   IconDiscovery, IconSettings, IconSignOut,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
+import type { UserRole } from '@/lib/types'
 
 const ICON_CLASS = 'h-[18px] w-[18px] shrink-0'
 
@@ -24,6 +25,10 @@ interface SidebarProps {
   unreadMentionsCount?: number | null
   collapsed?: boolean
   onToggle?: () => void
+  /** Namespaces per-user preferences (pins, collapsed groups) in localStorage. */
+  userId?: string
+  /** Hides destinations the role cannot open. */
+  role?: UserRole | null
 }
 
 /** Shared focus ring. --focus is blue bright on navy (blue ink is only 3.01:1 there). */
