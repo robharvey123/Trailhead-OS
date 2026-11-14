@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import GenerateReportControls from '@/components/os/engagements/GenerateReportControls'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 
 export const metadata = { title: 'Engagement reports' }
 
@@ -36,6 +37,7 @@ export default async function EngagementReportsPage({ params }: { params: Promis
 
   return (
     <div className="space-y-6">
+      <BreadcrumbLabel segment={id} label={engagement.name} />
       <PageHeader
         back={{ href: `/engagements/${id}`, label: engagement.name }}
         title="Reports"

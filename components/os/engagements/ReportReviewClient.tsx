@@ -10,6 +10,7 @@ import {
   sendReportAction,
 } from '@/app/(os)/engagements/[id]/reports/actions'
 import PageHeader from '@/components/ui/PageHeader'
+import { useBreadcrumbLabel } from '@/components/os/Breadcrumbs'
 
 const KIND_LABEL: Record<string, string> = { weekly_client: 'Weekly report', monthly_client: 'Monthly report', weekly_internal: 'Internal report' }
 
@@ -46,6 +47,8 @@ export default function ReportReviewClient(props: {
   sentByName: string | null
 }) {
   const router = useRouter()
+  useBreadcrumbLabel(props.engagementId, props.engagementName)
+  useBreadcrumbLabel(props.reportId, KIND_LABEL[props.kind] ?? 'Report')
   const readOnly = props.status !== 'draft'
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')

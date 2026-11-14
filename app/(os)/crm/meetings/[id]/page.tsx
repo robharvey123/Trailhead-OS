@@ -6,6 +6,7 @@ import { getMeeting } from '@/lib/db/meetings'
 import MeetingSummary from '@/components/os/MeetingSummary'
 import MeetingLinksEditor, { type LinkItem } from '@/components/os/MeetingLinksEditor'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 
 export const metadata = { title: 'Meeting' }
 
@@ -52,6 +53,7 @@ export default async function MeetingDetailPage({
   return (
     <div className={`thmock ${mockupFontVars}`}>
       <div className="os-narrow space-y-6">
+        <BreadcrumbLabel segment={meeting.id} label={meeting.title || 'Untitled meeting'} />
         <PageHeader
           back={{ href: '/crm/meetings', label: 'Meetings' }}
           title={meeting.title || 'Untitled meeting'}

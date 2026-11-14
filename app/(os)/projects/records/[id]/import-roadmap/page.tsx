@@ -4,6 +4,7 @@ import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { RoadmapExtractionSchema, type RoadmapExtraction } from '@/lib/roadmap/schema'
 import { mockupFontVars } from '@/lib/fonts'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import RoadmapUploadClient from './RoadmapUploadClient'
 import RoadmapReviewClient from './RoadmapReviewClient'
 
@@ -25,6 +26,10 @@ export default async function ImportRoadmapPage({
   if (!profile) redirect('/login')
   if (!roleIsAdmin(profile.role)) redirect(`/projects/records/${id}`)
 
+  // The project's name, for the breadcrumb only.
+  const { data: project } = await supabase.from('projects').select('name, title').eq('id', id).maybeSingle()
+  const crumb = <BreadcrumbLabel segment={id} label={project?.title || project?.name} />
+
   if (importId) {
     const { data: imp } = await supabase.from('roadmap_imports').select('*').eq('id', importId).maybeSingle()
     if (!imp) notFound()
@@ -32,6 +37,7 @@ export default async function ImportRoadmapPage({
     const extraction: RoadmapExtraction = parsed.success ? parsed.data : { milestones: [] }
     return (
       <div className={`thmock ${mockupFontVars}`}>
+        {crumb}
         <div className="os-narrow">
           <RoadmapReviewClient
             projectId={id}
@@ -46,6 +52,7 @@ export default async function ImportRoadmapPage({
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
+      {crumb}
       <div className="os-narrow">
         <PageHeader title="Import roadmap" back={{ href: `/projects/records/${id}`, label: 'Project' }} />
         <div className="panel overflow-hidden">

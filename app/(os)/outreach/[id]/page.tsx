@@ -5,6 +5,7 @@ import { getCampaign, listCampaignSteps, listRecipients, listTemplates, listAudi
 import { OUTREACH_CAMPAIGN_STATUS_LABELS, OUTREACH_RECIPIENT_STATUSES, OUTREACH_RECIPIENT_STATUS_LABELS, type OutreachRecipientStatus } from '@/lib/types'
 import { mockupFontVars } from '@/lib/fonts'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import {
   startCampaignAction, pauseCampaignAction, resumeCampaignAction, cancelCampaignAction,
   updateCampaignScheduleAction, addCampaignStepAction, removeCampaignStepAction, sendTestEmailAction,
@@ -58,6 +59,7 @@ export default async function CampaignDetailPage({
   return (
     <div className={`thmock ${mockupFontVars}`}>
       <div className="os-narrow space-y-6">
+        <BreadcrumbLabel segment={campaign.id} label={campaign.name} />
         <PageHeader
           back={{ href: '/outreach', label: 'Outreach' }}
           title={campaign.name}

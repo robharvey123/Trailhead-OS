@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
+import { useBreadcrumbLabel } from './Breadcrumbs'
 import EmailThread from './EmailThread'
 import RecordEmailDialog from './RecordEmailDialog'
 import StatusBadge from './StatusBadge'
@@ -81,6 +82,7 @@ export default function QuoteDetailClient({
 }) {
   const router = useRouter()
   const [quoteState, setQuoteState] = useState(quote)
+  useBreadcrumbLabel(quoteState.id, quoteState.quote_number)
   const [loadingAction, setLoadingAction] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draftContent, setDraftContent] = useState<QuoteDraftContent>(() => buildDraftContent(quote))

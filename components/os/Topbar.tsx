@@ -1,8 +1,10 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import TimerBar from '@/components/time/TimerBar'
+import { useBreadcrumbLabels } from './Breadcrumbs'
 
 /**
  * The OS had no top chrome at all, so every page invented its own header and
@@ -10,31 +12,99 @@ import TimerBar from '@/components/time/TimerBar'
  * where am I, and how do I get anywhere else.
  */
 
-/** Route segments that are ids rather than words — shown as a short reference. */
+/** Route segments that are ids rather than words. */
 const ID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-|^\d+$/i
 
+/** How long an id waits for its page to register a name before the short id shows. */
+const LABEL_WAIT_MS = 1500
+
 const LABELS: Record<string, string> = {
-  'my-work': 'My work',
-  crm: 'CRM',
-  os: 'OS',
   api: 'API',
 }
 
-function labelFor(segment: string) {
+/**
+ * Segments that are not a plain "word that links to its own page".
+ *
+ * Each rule is matched against the path up to and including the segment, and
+ * `*` stands for any one segment (usually a record id).
+ *   hide   purely structural, left out of the trail
+ *   text   shown, but no page lives at that address, so it is not a link
+ *   label  a different name from the one in the URL
+ *   href   a different destination from the one in the URL
+ *
+ * The `text` rows are the intermediate addresses that have no page of their
+ * own. Add a row here when a new route nests under a folder with no page.
+ */
+interface SegmentRule {
+  hide?: true
+  text?: true
+  label?: string
+  href?: string
+}
+
+const SEGMENT_RULES: Array<[pattern: string, rule: SegmentRule]> = [
+  ['crm', { hide: true }],
+  ['os', { hide: true }],
+  ['projects/records', { hide: true }],
+  ['my-work', { label: 'Tasks', href: '/tasks' }],
+  ['reports', { text: true }],
+  ['admin', { text: true }],
+  ['os/blog/*', { text: true }],
+  ['growth/*/pages', { text: true }],
+  ['projects/records/*/tasks', { text: true }],
+  ['engagements/*/weekly-update', { text: true }],
+]
+
+function ruleFor(path: string[]): SegmentRule | undefined {
+  return SEGMENT_RULES.find(([pattern]) => {
+    const parts = pattern.split('/')
+    return parts.length === path.length && parts.every((part, index) => part === '*' || part === path[index])
+  })?.[1]
+}
+
+function wordFor(segment: string) {
   if (LABELS[segment]) return LABELS[segment]
-  if (ID_LIKE.test(segment)) return segment.slice(0, 8)
   return segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, ' ')
+}
+
+interface Crumb {
+  key: string
+  label: string
+  /** Null when no page lives at this address. */
+  href: string | null
 }
 
 export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const pathname = usePathname()
+  const labels = useBreadcrumbLabels()
   const segments = pathname.split('/').filter(Boolean)
 
-  const crumbs = segments.map((segment, index) => ({
-    label: labelFor(segment),
-    href: '/' + segments.slice(0, index + 1).join('/'),
-    isLast: index === segments.length - 1,
-  }))
+  // An id shows "Loading" until its page registers the record's name. If
+  // nothing has registered a little while after arriving on the path, the
+  // short id shows in its place. Keyed by path, so it resets on navigation.
+  const [waitedFor, setWaitedFor] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaitedFor(pathname), LABEL_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [pathname])
+  const gaveUpWaiting = waitedFor === pathname
+
+  const crumbs: Crumb[] = []
+  segments.forEach((segment, index) => {
+    const path = segments.slice(0, index + 1)
+    const rule = ruleFor(path)
+    if (rule?.hide) return
+    const registered = labels[segment]
+    const label =
+      registered ??
+      rule?.label ??
+      (ID_LIKE.test(segment) ? (gaveUpWaiting ? segment.slice(0, 8) : 'Loading') : wordFor(segment))
+    crumbs.push({
+      key: path.join('/'),
+      label,
+      href: rule?.text ? null : (rule?.href ?? '/' + path.join('/')),
+    })
+  })
 
   return (
     <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-[color:var(--border)] bg-[var(--bg)]/95 px-4 backdrop-blur md:px-6 lg:px-8">
@@ -45,20 +115,31 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
               OS
             </Link>
           </li>
-          {crumbs.map((crumb) => (
-            <li key={crumb.href} className="flex min-w-0 items-center gap-1.5">
-              <span aria-hidden="true" className="text-[color:var(--text-3)]">/</span>
-              {crumb.isLast ? (
-                <span aria-current="page" className="truncate font-medium text-[color:var(--text)]">
-                  {crumb.label}
-                </span>
-              ) : (
-                <Link href={crumb.href} className="truncate text-[color:var(--text-3)] transition hover:text-[color:var(--text)]">
-                  {crumb.label}
-                </Link>
-              )}
-            </li>
-          ))}
+          {crumbs.map((crumb, index) => {
+            const isLast = index === crumbs.length - 1
+            return (
+              <li key={crumb.key} className={`flex min-w-0 items-center gap-1.5 ${isLast ? '' : 'max-w-[16rem]'}`}>
+                <span aria-hidden="true" className="text-[color:var(--text-3)]">/</span>
+                {isLast ? (
+                  <span aria-current="page" title={crumb.label} className="truncate font-medium text-[color:var(--text)]">
+                    {crumb.label}
+                  </span>
+                ) : crumb.href ? (
+                  <Link
+                    href={crumb.href}
+                    title={crumb.label}
+                    className="truncate text-[color:var(--text-3)] transition hover:text-[color:var(--text)]"
+                  >
+                    {crumb.label}
+                  </Link>
+                ) : (
+                  <span title={crumb.label} className="truncate text-[color:var(--text-3)]">
+                    {crumb.label}
+                  </span>
+                )}
+              </li>
+            )
+          })}
         </ol>
       </nav>
 

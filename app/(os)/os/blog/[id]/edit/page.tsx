@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 import BlogPostEditor from '@/components/os/BlogPostEditor'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import { getBlogPostById } from '@/lib/db/blog-posts'
 import { createClient } from '@/lib/supabase/server'
 import { isLocalDevelopmentHost } from '@/lib/site'
@@ -23,6 +24,9 @@ export default async function EditBlogPostPage({
   }
 
   return (
-    <BlogPostEditor mode="edit" initialPost={post} isLocalhost={isLocalhost} />
+    <>
+      <BreadcrumbLabel segment={post.id} label={post.title} />
+      <BlogPostEditor mode="edit" initialPost={post} isLocalhost={isLocalhost} />
+    </>
   )
 }

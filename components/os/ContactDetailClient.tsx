@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { useBreadcrumbLabel } from './Breadcrumbs'
 import ComposeModal from './inbox/ComposeModal'
 import SyncMailButton from './SyncMailButton'
 import EntityCombobox from './EntityCombobox'
@@ -79,6 +80,7 @@ export default function ContactDetailClient({
 }) {
   const router = useRouter()
   const [contact, setContact] = useState(initialContact)
+  useBreadcrumbLabel(contact.id, contact.name)
   const [editing, setEditing] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
   const [projBusy, setProjBusy] = useState(false)

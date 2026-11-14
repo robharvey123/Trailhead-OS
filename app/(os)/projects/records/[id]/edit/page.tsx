@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import ProjectForm from '@/components/os/ProjectForm'
 import { getAccounts } from '@/lib/db/accounts'
 import { getProjectById } from '@/lib/db/projects'
@@ -33,11 +34,14 @@ export default async function EditProjectPage({
   }
 
   return (
-    <ProjectForm
-      accounts={accounts}
-      engagements={options}
-      initialProject={project}
-      cancelHref={`/projects/records/${project.id}`}
-    />
+    <>
+      <BreadcrumbLabel segment={project.id} label={project.title || project.name} />
+      <ProjectForm
+        accounts={accounts}
+        engagements={options}
+        initialProject={project}
+        cancelHref={`/projects/records/${project.id}`}
+      />
+    </>
   )
 }

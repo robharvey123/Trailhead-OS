@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import AccountForm from './AccountForm'
+import { useBreadcrumbLabel } from './Breadcrumbs'
 import ActivityTimeline from './ActivityTimeline'
 import MeetingNotesTimeline from './MeetingNotesTimeline'
 import MeetingsTimeline from './MeetingsTimeline'
@@ -93,6 +94,7 @@ export default function AccountDetailClient({
   const [composeOpen, setComposeOpen] = useState(false)
   const router = useRouter()
   const [account, setAccount] = useState(initialAccount)
+  useBreadcrumbLabel(account.id, account.name)
   const [tab, setTab] = useState<TabName>('Overview')
   const [editing, setEditing] = useState(false)
   const [notes, setNotes] = useState(initialAccount.notes ?? '')

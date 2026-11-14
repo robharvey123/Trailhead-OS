@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import QuoteForm from '@/components/os/QuoteForm'
 import { getAccounts } from '@/lib/db/accounts'
 import { getContacts } from '@/lib/db/contacts'
@@ -34,12 +35,15 @@ export default async function EditQuotePage({
   ])
 
   return (
-    <QuoteForm
-      accounts={accounts}
-      contacts={contacts}
-      workstreams={workstreams}
-      projects={projects}
-      initialQuote={quote}
-    />
+    <>
+      <BreadcrumbLabel segment={quote.id} label={quote.quote_number} />
+      <QuoteForm
+        accounts={accounts}
+        contacts={contacts}
+        workstreams={workstreams}
+        projects={projects}
+        initialQuote={quote}
+      />
+    </>
   )
 }

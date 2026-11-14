@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import InvoiceForm from '@/components/os/InvoiceForm'
 import { getAccounts } from '@/lib/db/accounts'
 import { getContacts } from '@/lib/db/contacts'
@@ -34,12 +35,15 @@ export default async function EditInvoicePage({
   ])
 
   return (
-    <InvoiceForm
-      accounts={accounts}
-      contacts={contacts}
-      workstreams={workstreams}
-      initialInvoice={invoice}
-      defaultPaymentTermsDays={companySettings?.default_payment_terms_days ?? 14}
-    />
+    <>
+      <BreadcrumbLabel segment={invoice.id} label={invoice.invoice_number} />
+      <InvoiceForm
+        accounts={accounts}
+        contacts={contacts}
+        workstreams={workstreams}
+        initialInvoice={invoice}
+        defaultPaymentTermsDays={companySettings?.default_payment_terms_days ?? 14}
+      />
+    </>
   )
 }

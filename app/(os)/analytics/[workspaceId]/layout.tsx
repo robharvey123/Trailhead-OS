@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import WorkspaceNav from '@/components/nav/WorkspaceNav'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import {
   resolveWorkspaceParams,
   type WorkspaceRouteParams,
@@ -44,6 +45,7 @@ export default async function AnalyticsWorkspaceLayout({
 
   return (
     <div className="space-y-8">
+      <BreadcrumbLabel segment={workspaceId} label={workspace.name} />
       <div className="os-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-4">
           <div>

@@ -11,6 +11,7 @@ import DocumentPreviewDrawer from '@/components/os/engagements/DocumentPreviewDr
 import type { EngagementDetail, EngagementLinkCounts } from '@/lib/db/engagements'
 import type { EngagementTouchpoint } from '@/lib/db/touchpoints'
 import PageHeader from '@/components/ui/PageHeader'
+import { useBreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import ConfirmDialog from '@/components/os/ConfirmDialog'
 import EngagementForm from '@/components/os/engagements/EngagementForm'
 import TouchpointTimeline from '@/components/os/TouchpointTimeline'
@@ -92,6 +93,7 @@ export default function EngagementDetailClient({
   const router = useRouter()
   const searchParams = useSearchParams()
   const e = detail.engagement
+  useBreadcrumbLabel(e.id, e.name)
   // /engagements/[id]?tab=Time&period=2026-08-15 deep-links a billing month
   // (the hours-by-engagement report links here).
   const initialTab = (TABS as readonly string[]).includes(searchParams.get('tab') ?? '') ? (searchParams.get('tab') as Tab) : 'Overview'

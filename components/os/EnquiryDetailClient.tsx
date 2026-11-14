@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api-fetch'
+import { useBreadcrumbLabel } from './Breadcrumbs'
 import EmailThread from './EmailThread'
 import EnquiryDetailActions from './EnquiryDetailActions'
 import RecordEmailDialog from './RecordEmailDialog'
@@ -218,6 +219,7 @@ export default function EnquiryDetailClient({
 }) {
   const router = useRouter()
   const [enquiry, setEnquiry] = useState(initialEnquiry)
+  useBreadcrumbLabel(enquiry.id, enquiry.biz_name)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState<EnquiryFormState>(() => buildFormState(initialEnquiry))
   const [saving, setSaving] = useState(false)

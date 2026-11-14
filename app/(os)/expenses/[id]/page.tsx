@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import ExpenseForm from '@/components/os/ExpenseForm'
 import { getExpenseById } from '@/lib/db/expenses'
 import { getAccounts } from '@/lib/db/accounts'
@@ -28,11 +29,14 @@ export default async function ExpenseDetailPage({
   ])
 
   return (
-    <ExpenseForm
-      accounts={accounts}
-      workstreams={workstreams}
-      engagements={engagements.map((e) => ({ id: e.id, code: e.code ?? null, name: e.name, end_client_account_id: e.end_client_account_id }))}
-      initialExpense={expense}
-    />
+    <>
+      <BreadcrumbLabel segment={expense.id} label={expense.description} />
+      <ExpenseForm
+        accounts={accounts}
+        workstreams={workstreams}
+        engagements={engagements.map((e) => ({ id: e.id, code: e.code ?? null, name: e.name, end_client_account_id: e.end_client_account_id }))}
+        initialExpense={expense}
+      />
+    </>
   )
 }

@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import { mockupFontVars } from '@/lib/fonts'
 import MessageClient from './MessageClient'
 import ChannelManageButton from '@/components/messaging/ChannelManageButton'
@@ -108,6 +109,7 @@ export default async function ConversationPage({
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
+      <BreadcrumbLabel segment={conversationId} label={conv.kind === 'channel' ? `# ${title}` : title} />
       {/* The header is capped to the panel's width so the action sits above the panel's right edge. */}
       <PageHeader
         className="max-w-[720px]"

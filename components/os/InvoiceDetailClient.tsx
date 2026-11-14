@@ -8,6 +8,7 @@ import { getInvoiceBillToDisplay } from '@/lib/invoice-bill-to'
 import { calculateTotals, roundMoney, type Account, type Contact, type Invoice, type InvoicePayment, type InvoiceStatus, type Workstream } from '@/lib/types'
 import { formatMoney } from '@/lib/money'
 import PageHeader from '@/components/ui/PageHeader'
+import { useBreadcrumbLabel } from './Breadcrumbs'
 import ConfirmDialog from './ConfirmDialog'
 import InvoicePayments from './InvoicePayments'
 import RecordEmailDialog from './RecordEmailDialog'
@@ -36,6 +37,7 @@ export default function InvoiceDetailClient({
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
+  useBreadcrumbLabel(invoice.id, invoice.invoice_number)
   const [updatingStatus, setUpdatingStatus] = useState<InvoiceStatus | 'cancelled' | null>(null)
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)

@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { getEngagementTask, listTaskComments, listTaskActivity } from '@/lib/db/engagement-tasks'
 import { getRunningTimer, getTaskTimeSummary, listTaskTimeEntries } from '@/lib/db/timesheet'
@@ -101,6 +102,7 @@ export default async function TaskDetailPage({
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
+      <BreadcrumbLabel segment={task.id} label={task.title} />
       <PageHeader
         back={{ href: backHref, label: backLabel }}
         title={canEdit ? <TaskTitleEditor taskId={task.id} title={task.title} /> : task.title}

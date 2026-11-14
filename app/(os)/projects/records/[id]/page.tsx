@@ -11,6 +11,7 @@ import EngagementTasksClient from '@/app/(os)/engagements/[id]/tasks/EngagementT
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { mockupFontVars } from '@/lib/fonts'
 import PageHeader from '@/components/ui/PageHeader'
+import { BreadcrumbLabel } from '@/components/os/Breadcrumbs'
 import ProjectStatusPanel from '@/components/projects/ProjectStatusPanel'
 import MilestoneList from '@/components/projects/MilestoneList'
 
@@ -97,6 +98,7 @@ export default async function ProjectDetailPage({
   const summary = project.description || project.brief
   return (
     <>
+      <BreadcrumbLabel segment={project.id} label={project.title || project.name} />
       <div className={`thmock ${mockupFontVars} mb-4`}>
         <PageHeader
           eyebrow="Project"
