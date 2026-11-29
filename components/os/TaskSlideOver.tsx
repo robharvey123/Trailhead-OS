@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { apiFetch } from '@/lib/api-fetch'
 import { formatDateTime } from '@/lib/os'
 import { createClient } from '@/lib/supabase/client'
 import type {
   Account,
+  BoardColumn,
   Contact,
   Note,
   ProjectListItem,
@@ -33,6 +34,8 @@ interface TaskSlideOverProps {
   accounts?: Account[]
   contacts?: Contact[]
   projects?: ProjectListItem[]
+  /** When passed, a Column select is shown so the card can be moved without the board. */
+  columns?: BoardColumn[]
   onSaved?: (task: TaskWithWorkstream) => void
   onDeleted?: (taskId: string) => void
 }
@@ -47,6 +50,7 @@ export default function TaskSlideOver({
   accounts = [],
   contacts = [],
   projects = [],
+  columns,
   onSaved,
   onDeleted,
 }: TaskSlideOverProps) {
@@ -59,6 +63,7 @@ export default function TaskSlideOver({
   const [dueDate, setDueDate] = useState('')
   const [dueTime, setDueTime] = useState('')
   const [workstreamId, setWorkstreamId] = useState<string>('')
+  const [columnId, setColumnId] = useState<string>('')
   const [accountId, setAccountId] = useState<string>('')
   const [contactId, setContactId] = useState<string>('')
   const [projectId, setProjectId] = useState<string>('')
@@ -84,6 +89,7 @@ export default function TaskSlideOver({
     setDueDate(task?.due_date ?? '')
     setDueTime(task?.due_time?.slice(0, 5) ?? '')
     setWorkstreamId(task?.workstream_id ?? defaultWorkstreamId ?? '')
+    setColumnId(task?.column_id ?? defaultColumnId ?? '')
     setAccountId(task?.account_id ?? '')
     setContactId(task?.contact_id ?? '')
     setProjectId(task?.project_id ?? '')
@@ -92,7 +98,7 @@ export default function TaskSlideOver({
     setError(null)
     setNoteDraft('')
     setNoteError(null)
-  }, [defaultWorkstreamId, open, task])
+  }, [defaultColumnId, defaultWorkstreamId, open, task])
 
   useEffect(() => {
     async function loadNotes() {
@@ -136,6 +142,25 @@ export default function TaskSlideOver({
     }
   }, [accountId, contactId, contacts])
 
+  const columnOptions = useMemo(
+    () =>
+      (columns ?? [])
+        .filter((column) => column.workstream_id === workstreamId)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [columns, workstreamId]
+  )
+
+  // Moving to another workstream drops the card into that board's first column.
+  useEffect(() => {
+    if (!columns || columnOptions.length === 0) {
+      return
+    }
+
+    if (!columnOptions.some((column) => column.id === columnId)) {
+      setColumnId(columnOptions[0].id)
+    }
+  }, [columnId, columnOptions, columns])
+
   useEffect(() => {
     if (!projectId) {
       return
@@ -167,7 +192,7 @@ export default function TaskSlideOver({
         due_date: dueDate || null,
         due_time: dueDate && dueTime ? dueTime : null,
         workstream_id: workstreamId || null,
-        column_id: task?.column_id ?? defaultColumnId ?? null,
+        column_id: columnId || null,
         account_id: accountId || null,
         contact_id: contactId || null,
         project_id: projectId || null,
@@ -333,6 +358,23 @@ export default function TaskSlideOver({
               ))}
             </select>
           </label>
+
+          {columns && columnOptions.length > 0 ? (
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-[color:var(--text-2)]">Column</span>
+              <select
+                value={columnId}
+                onChange={(event) => setColumnId(event.target.value)}
+                className="os-select w-full"
+              >
+                {columnOptions.map((column) => (
+                  <option key={column.id} value={column.id}>
+                    {column.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
 
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-[color:var(--text-2)]">Priority</span>

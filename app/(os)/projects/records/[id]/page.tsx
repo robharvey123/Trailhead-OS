@@ -5,6 +5,9 @@ import { listEngagements } from '@/lib/db/engagements'
 import { listProjectTasks } from '@/lib/db/engagement-tasks'
 import { getTasksTimeTotals, listTimeEntries } from '@/lib/db/timesheet'
 import { listPeople } from '@/lib/db/people'
+import { getWorkstreams } from '@/lib/db/workstreams'
+import type { BoardColumn, ProjectListItem } from '@/lib/types'
+import ProjectKanbanTasks from '@/components/os/ProjectKanbanTasks'
 import TimeLedger, { type TimeLedgerEngagement } from '@/components/time/TimeLedger'
 import { createClient } from '@/lib/supabase/server'
 import EngagementTasksClient from '@/app/(os)/engagements/[id]/tasks/EngagementTasksClient'
@@ -51,17 +54,61 @@ export default async function ProjectDetailPage({
       linkedEngagement = data ? { id: data.id, name: data.name } : null
     }
   }
-  const { count: openTaskCount } = await supabase
+  const { count: openEngagementTaskCount } = await supabase
     .from('engagement_tasks')
     .select('id', { count: 'exact', head: true })
     .eq('project_id', id)
     .not('status', 'in', '(done,cancelled)')
 
-  const [projectTasks, taskPeople, projectTime] = await Promise.all([
+  // Kanban `tasks` cards for this project. getProjectById already loads them
+  // (completed included), so no second query.
+  const kanbanTasks = project.tasks ?? []
+  const kanbanOpenCount = kanbanTasks.filter((t) => !t.completed_at).length
+  const openTaskCount = (openEngagementTaskCount ?? 0) + kanbanOpenCount
+  const kanbanWorkstreamIds = Array.from(
+    new Set([project.workstream_id, ...kanbanTasks.map((t) => t.workstream_id)].filter((v): v is string => Boolean(v)))
+  )
+
+  const [projectTasks, taskPeople, projectTime, workstreams, boardColumns] = await Promise.all([
     listProjectTasks(id, supabase).catch(() => []),
     listPeople({ activeOnly: true }, supabase).catch(() => []),
     listTimeEntries({ project_id: id, limit: 2000 }, supabase).catch(() => []),
+    getWorkstreams(supabase).catch(() => []),
+    supabase
+      .from('board_columns')
+      .select('id, workstream_id, label, sort_order')
+      .in('workstream_id', kanbanWorkstreamIds)
+      .then(({ data }) => (data ?? []) as BoardColumn[]),
   ])
+
+  // The slide-over drops a card's project link unless the project is in its list.
+  const projectOption: ProjectListItem = {
+    id: project.id,
+    workstream_id: project.workstream_id,
+    account_id: project.account_id,
+    owner_id: project.owner_id,
+    pricing_tier_id: project.pricing_tier_id,
+    name: project.name,
+    title: project.title,
+    description: null,
+    brief: null,
+    status: project.status,
+    start_date: project.start_date,
+    end_date: project.end_date,
+    estimated_end_date: project.estimated_end_date,
+    colour: project.colour,
+    owner: project.owner,
+    ai_planned: project.ai_planned,
+    created_at: project.created_at,
+    updated_at: project.updated_at,
+    task_count: kanbanTasks.length,
+    completed_task_count: kanbanTasks.length - kanbanOpenCount,
+    contact_count: 0,
+    next_milestone: null,
+  }
+  // A project with an engagement and no board cards renders exactly as before.
+  const showKanban = kanbanTasks.length > 0 || !project.engagement_id
+  const bothTaskSources = Boolean(project.engagement_id) && kanbanTasks.length > 0
   const minutesByTask = await getTasksTimeTotals(projectTasks.map((t) => t.id), supabase).catch(() => ({}))
 
   // Ledger context: the linked engagement's billing months, or calendar months.
@@ -125,7 +172,7 @@ export default async function ProjectDetailPage({
           endedReason={project.ended_reason ?? null}
           linkedEngagement={linkedEngagement}
           engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status }))}
-          openTaskCount={openTaskCount ?? 0}
+          openTaskCount={openTaskCount}
           isAdmin={isAdmin}
         />
       </div>
@@ -146,10 +193,10 @@ export default async function ProjectDetailPage({
         </div>
       </div>
 
-      <div className={`thmock ${mockupFontVars}`} style={{ marginTop: 16 }}>
-        <div className="panel" style={{ padding: 20 }}>
-          <div className="panel-section-title">Tasks</div>
-          {project.engagement_id ? (
+      {project.engagement_id ? (
+        <div className={`thmock ${mockupFontVars}`} style={{ marginTop: 16 }}>
+          <div className="panel" style={{ padding: 20 }}>
+            <div className="panel-section-title">{bothTaskSources ? 'Engagement tasks' : 'Tasks'}</div>
             <EngagementTasksClient
               engagementId={project.engagement_id}
               projectId={id}
@@ -158,11 +205,25 @@ export default async function ProjectDetailPage({
               people={taskPeople.map((p) => ({ id: p.id, name: p.full_name }))}
               backHref={`/projects/records/${id}`}
             />
-          ) : (
-            <p style={{ fontSize: 13, color: 'var(--text-3)' }}>Link this project to an engagement to manage its tasks.</p>
-          )}
+          </div>
         </div>
-      </div>
+      ) : null}
+
+      {showKanban ? (
+        <div className={`thmock ${mockupFontVars}`} style={{ marginTop: 16 }}>
+          <div className="panel" style={{ padding: 20 }}>
+            <div className="panel-section-title">{bothTaskSources ? 'Board tasks' : 'Tasks'}</div>
+            <ProjectKanbanTasks
+              projectId={id}
+              workstreamId={project.workstream_id}
+              tasks={kanbanTasks}
+              columns={boardColumns}
+              workstreams={workstreams}
+              project={projectOption}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {isAdmin ? (
         <div className={`thmock ${mockupFontVars}`} style={{ marginTop: 16 }}>
