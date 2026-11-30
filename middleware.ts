@@ -30,6 +30,7 @@ const SALES_HOME = '/sales/dashboard'
 // /api/mcp is the MCP server, bearer-token authed in the route (same COWORK_API_KEY
 // as /api/cowork). It must be public to middleware or the 307-to-login breaks every
 // MCP call, exactly like the cron regression noted above.
+// /api/webhooks/engineer-os is HMAC-verified in the route (ENGINEER_OS_LEAD_WEBHOOK_SECRET).
 // /api/webhooks/resend is Svix-signature-verified in the route (RESEND_WEBHOOK_SECRET);
 // /api/outreach/unsubscribe is public by design (List-Unsubscribe one-click). Both
 // must be public to middleware or the 307-to-login makes Resend record every event
@@ -37,7 +38,7 @@ const SALES_HOME = '/sales/dashboard'
 // /api/proposal/* is the client proposal page's API (accept, decline, question,
 // pdf). Each handler re-checks the 256-bit token itself; nothing under
 // /api/quotes is public.
-const publicApiPrefixes = ['/api/proposal', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/outreach/unsubscribe']
+const publicApiPrefixes = ['/api/proposal', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/outreach/unsubscribe']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
