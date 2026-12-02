@@ -29,6 +29,7 @@ import type {
 import type { AccountDetail } from '@/lib/db/accounts'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
+import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
 
 const TABS = [
   'Overview',
@@ -37,6 +38,7 @@ const TABS = [
   'Projects',
   'Time',
   'Files',
+  'Information requests',
   'Activity',
 ] as const
 type TabName = (typeof TABS)[number]
@@ -349,6 +351,8 @@ export default function AccountDetailClient({
               File attachments (uploads + email attachments) will appear here once the Files/Gmail slice lands.
             </div>
           ) : null}
+
+          {tab === 'Information requests' ? <LinkedRfis scope="account" id={account.id} /> : null}
 
           {/* ACTIVITY (reuses existing components) */}
           {tab === 'Activity' ? (

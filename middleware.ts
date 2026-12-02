@@ -38,7 +38,9 @@ const SALES_HOME = '/sales/dashboard'
 // /api/proposal/* is the client proposal page's API (accept, decline, question,
 // pdf). Each handler re-checks the 256-bit token itself; nothing under
 // /api/quotes is public.
-const publicApiPrefixes = ['/api/proposal', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/outreach/unsubscribe']
+// /api/rfi-link/* is the client information request page's API. Each handler
+// hashes the token and checks it before touching anything; /api/rfi is OS-only.
+const publicApiPrefixes = ['/api/proposal', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/outreach/unsubscribe']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
@@ -55,6 +57,17 @@ const API_KEY_PREFIXES = [
   '/api/calendar',
 ]
 const PUBLIC_ASSET_PATTERN = /\.[^/]+$/
+
+// The client information request link: /rfi/<43-char base64url token>. The OS
+// owns /rfi, /rfi/new and /rfi/<uuid>, so the public page lives at
+// /rfi-link/<token> and this rewrite keeps the short URL. A UUID (36 chars
+// with hyphens in fixed places) or 'new' never matches 43 characters.
+const RFI_PUBLIC_LINK = /^\/rfi\/([A-Za-z0-9_-]{43})\/?$/
+const RFI_PUBLIC_HEADERS: Record<string, string> = {
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Cache-Control': 'private, no-store, max-age=0',
+  'Referrer-Policy': 'no-referrer',
+}
 
 // Next's generated metadata images (app/opengraph-image.tsx and friends) are
 // served at extensionless paths, so PUBLIC_ASSET_PATTERN above does not match
@@ -142,6 +155,17 @@ export async function middleware(request: NextRequest) {
 
   if (isPublicAsset) {
     return NextResponse.next()
+  }
+
+  // Public RFI link: no session, no marketing rewrite. App host (or local and
+  // preview) only, like proposal pages.
+  const rfiLink = RFI_PUBLIC_LINK.exec(pathname)
+  if ((rfiLink || pathname.startsWith('/rfi-link/')) && !isMarketingSite) {
+    const url = request.nextUrl.clone()
+    if (rfiLink) url.pathname = `/rfi-link/${rfiLink[1]}`
+    const rfiResponse = rfiLink ? NextResponse.rewrite(url) : NextResponse.next()
+    for (const [key, value] of Object.entries(RFI_PUBLIC_HEADERS)) rfiResponse.headers.set(key, value)
+    return rfiResponse
   }
 
   if (isMarketingSite && !isApiRequest) {

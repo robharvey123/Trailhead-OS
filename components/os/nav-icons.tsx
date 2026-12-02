@@ -80,3 +80,8 @@ export const IconSettings = (p: IconProps) => (
 export const IconSignOut = (p: IconProps) => (
   <Base {...p}><path d="M15 5.5V5a1.5 1.5 0 0 0-1.5-1.5h-7A1.5 1.5 0 0 0 5 5v14a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 15 19v-.5" /><path d="M10 12h10m0 0l-3-3m3 3l-3 3" /></Base>
 )
+
+/** Clipboard with a tick list: information requests. */
+export const IconRfi = (p: IconProps) => (
+  <Base {...p}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1" /><path d="m8.5 10 1.2 1.2L12 9" /><path d="M14 10.5h2" /><path d="m8.5 15.5 1.2 1.2L12 14.5" /><path d="M14 16h2" /></Base>
+)

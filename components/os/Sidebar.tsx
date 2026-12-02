@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import {
   IconDashboard, IconCalendar, IconTasks, IconInbox,
   IconEngagements, IconProjects, IconTimesheet, IconAccounts, IconContacts,
-  IconOutreach, IconEnquiries, IconQuotes,
+  IconOutreach, IconEnquiries, IconQuotes, IconRfi,
   IconInvoicing, IconExpenses, IconGrowth, IconReport,
   IconSettings, IconSignOut,
 } from '@/components/os/nav-icons'
@@ -215,6 +215,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/engagements', label: 'Engagements', icon: <IconEngagements className={ICON_CLASS} />, match: (p) => p.startsWith('/engagements') },
       { href: '/projects', label: 'Projects', icon: <IconProjects className={ICON_CLASS} />, match: (p) => p === '/projects' || p.startsWith('/projects/') },
+      { href: '/rfi', label: 'Information Requests', icon: <IconRfi className={ICON_CLASS} />, match: (p) => p === '/rfi' || p.startsWith('/rfi/') },
       { href: '/tasks', label: 'Tasks', icon: <IconTasks className={ICON_CLASS} />, match: (p) => p === '/tasks' || p.startsWith('/my-work/'), badgeKey: 'tasks' },
     ],
   },

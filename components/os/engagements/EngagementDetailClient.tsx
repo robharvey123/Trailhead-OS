@@ -18,6 +18,7 @@ import TimeLedger from '@/components/time/TimeLedger'
 import StartTimerButton from '@/components/time/StartTimerButton'
 import LogTimeButton from '@/components/time/LogTimeButton'
 import WhatsAppTimeline from '@/components/os/WhatsAppTimeline'
+import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
 import type { WhatsAppConversationWithMessages } from '@/lib/types'
 import {
   APPROVAL_TYPE_LABELS,
@@ -32,7 +33,7 @@ import {
 } from '@/lib/types'
 
 type Named = { id: string; name: string }
-const TABS = ['Overview', 'Time', 'Timeline', 'Contributors', 'Tier 1', 'Milestones', 'Projects', 'Approvals', 'Weekly Updates', 'Documents'] as const
+const TABS = ['Overview', 'Time', 'Timeline', 'Contributors', 'Tier 1', 'Milestones', 'Projects', 'Approvals', 'Weekly Updates', 'Documents', 'Information requests'] as const
 type Tab = (typeof TABS)[number]
 
 const APPROVAL_STATUS_CLASS: Record<string, string> = {
@@ -723,6 +724,8 @@ export default function EngagementDetailClient({
             )}
           </div>
         ) : null}
+
+        {tab === 'Information requests' ? <LinkedRfis scope="engagement" id={e.id} /> : null}
 
         {/* DOCUMENTS */}
         {tab === 'Documents' ? (

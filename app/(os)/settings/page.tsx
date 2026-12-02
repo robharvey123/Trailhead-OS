@@ -207,6 +207,9 @@ export default async function SettingsPage() {
             <Link href="/settings/notifications" className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-4 text-sm text-[color:var(--text-2)] transition hover:border-[color:var(--border-light)]">
               Push notifications
             </Link>
+            <Link href="/settings/rfi" className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-4 text-sm text-[color:var(--text-2)] transition hover:border-[color:var(--border-light)]">
+              RFI library and templates
+            </Link>
           </div>
         </section>
       </div>

@@ -111,7 +111,7 @@ function nullableUuid(value: unknown, field: string): string | null {
   return value
 }
 
-async function ownerPersonId(): Promise<string | null> {
+export async function ownerPersonId(): Promise<string | null> {
   const { data } = await supabaseService
     .from('profiles')
     .select('person_id')

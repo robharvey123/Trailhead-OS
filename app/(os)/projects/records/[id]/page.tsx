@@ -13,6 +13,7 @@ import { mockupFontVars } from '@/lib/fonts'
 import PageHeader from '@/components/ui/PageHeader'
 import ProjectStatusPanel from '@/components/projects/ProjectStatusPanel'
 import MilestoneList from '@/components/projects/MilestoneList'
+import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
 
 export const metadata = { title: 'Project' }
 
@@ -164,6 +165,15 @@ export default async function ProjectDetailPage({
           )}
         </div>
       </div>
+
+      {isAdmin ? (
+        <div className={`thmock ${mockupFontVars} mt-4`}>
+          <div className="panel p-5">
+            <div className="panel-section-title">Information requests</div>
+            <LinkedRfis scope="project" id={id} />
+          </div>
+        </div>
+      ) : null}
 
       {isAdmin ? (
         <div className={`thmock ${mockupFontVars} mt-4`}>
