@@ -1748,7 +1748,7 @@ export const getRfiTool = defineTool({
 export const createRfiTool = defineTool({
   name: 'create_rfi',
   description:
-    'Create an information request for an account (account_id or exact account_name), or with no account for a first contact (client_name, the business name; link the account later in the OS), from a preset (new_website is the default; website_rebuild; minimal_quick_start). overrides switch library items by key ({key, enabled?, required?, label?, help_text?}); custom_items add questions to a section ({section_key, label, type, help_text?, options?, show_if?, required?}). By default it also creates the client link and returns link_url ONCE: share it or store it now, later reads never include it. create_link: false leaves a draft. Does not email the client. Reminders default on.',
+    'Create an information request for an account (account_id or exact account_name), or with no account for a first contact (client_name, the business name; link the account later in the OS), from a preset (new_website is the default; website_rebuild; minimal_quick_start). overrides switch library items by key ({key, enabled?, required?, label?, help_text?}); custom_items add questions to a section ({section_key, label, type, help_text?, options?, show_if?, required?}). By default it also creates the client link and returns link_url ONCE: share it or store it now, later reads never include it. create_link: false leaves a draft. Also returns whatsapp_url, a wa.me link with the message ready (to recipient_phone when given); Rob presses send in WhatsApp. Does not email the client. Reminders default on.',
   inputSchema: coworkCreateRfiSchema,
   handler: async (input) => {
     const result = await createCoworkRfi(input)
@@ -1780,7 +1780,7 @@ export const updateRfiItemsTool = defineTool({
 export const regenerateRfiLinkTool = defineTool({
   name: 'regenerate_rfi_link',
   description:
-    'Create a new client link for an information request and return link_url once (30 days). Any previous link stops working immediately. Moves a draft to sent. Does not email the client.',
+    'Create a new client link for an information request and return link_url once (30 days). Any previous link stops working immediately. Moves a draft to sent. Also returns whatsapp_url with the message ready. Does not email the client.',
   inputSchema: z.object({ id: z.string().uuid() }),
   handler: async ({ id }) => {
     const result = await regenerateCoworkRfiLink(id)

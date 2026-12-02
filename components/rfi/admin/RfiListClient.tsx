@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Chip, LinkStatePill, ProgressBar, RfiStatusPill, copyText, fmtDate, rfiAction } from '@/components/rfi/admin/shared'
+import { Chip, LinkStatePill, ProgressBar, RfiStatusPill, copyText, fmtDate, rfiAction, sendViaWhatsApp } from '@/components/rfi/admin/shared'
 import type { RfiListRow } from '@/lib/rfi/server'
 import type { RfiRequestStatus } from '@/lib/rfi/types'
 
@@ -53,6 +53,9 @@ export default function RfiListClient({
           const { link } = await rfiAction<{ link: { url: string } }>(row.id, row.link_state === 'none' ? 'create_link' : 'regenerate_link')
           await copyText(link.url, row.link_state === 'none' ? 'Link created and copied' : 'New link created and copied. The old one no longer works.')
         }
+      } else if (action === 'whatsapp') {
+        await sendViaWhatsApp(row.id)
+        toast.success('WhatsApp opened with the message ready. Press send there.')
       } else if (action === 'revoke_link') {
         if (!window.confirm('Revoke this link? The client will see a "no longer active" page until you make a new one.')) return
         await rfiAction(row.id, 'revoke_link')
@@ -158,6 +161,11 @@ export default function RfiListClient({
                       {row.status !== 'closed' ? (
                         <button type="button" disabled={busy !== null} className="text-[color:var(--text-2)] hover:text-[color:var(--text)]" onClick={() => void run(row, 'copy')}>
                           Copy link
+                        </button>
+                      ) : null}
+                      {row.status !== 'closed' ? (
+                        <button type="button" disabled={busy !== null} className="text-[color:var(--text-2)] hover:text-[color:var(--text)]" onClick={() => void run(row, 'whatsapp')}>
+                          WhatsApp
                         </button>
                       ) : null}
                       {row.link_state === 'active' ? (

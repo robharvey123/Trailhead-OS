@@ -137,6 +137,14 @@ const optionalEmail = z
   .optional()
   .transform((v) => (v ? v : null))
 
+const optionalPhone = z
+  .string()
+  .trim()
+  .max(40)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null))
+
 export const createRequestSchema = z.object({
   /** Optional: a first-contact request can go out before an account exists. */
   account_id: z.string().uuid().nullable().optional(),
@@ -147,6 +155,7 @@ export const createRequestSchema = z.object({
   preset_key: z.string().min(1).max(80).optional(),
   recipient_name: z.string().trim().max(200).nullable().optional(),
   recipient_email: optionalEmail,
+  recipient_phone: optionalPhone,
   approver_name: z.string().trim().max(200).nullable().optional(),
   approver_email: optionalEmail,
   intro_message: z.string().max(5000).nullable().optional(),
@@ -173,6 +182,7 @@ export const updateRequestSchema = z.object({
   intro_message: z.string().max(5000).nullable().optional(),
   recipient_name: z.string().trim().max(200).nullable().optional(),
   recipient_email: optionalEmail,
+  recipient_phone: optionalPhone,
   approver_name: z.string().trim().max(200).nullable().optional(),
   approver_email: optionalEmail,
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),

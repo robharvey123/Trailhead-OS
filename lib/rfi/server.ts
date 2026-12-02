@@ -56,7 +56,7 @@ export function rfiPublicUrl(token: string): string {
 }
 
 const REQUEST_COLUMNS =
-  'id, account_id, client_name, engagement_id, project_id, title, intro_message, from_name, from_email, from_phone, recipient_name, recipient_email, approver_name, approver_email, preset_key, status, due_date, strict_required, token_hash, token_ciphertext, token_expires_at, revoked_at, first_opened_at, last_activity_at, submitted_at, reviewed_at, closed_at, archived_at, reminders_enabled, reminder_after_days, reminders_sent, last_reminder_at, created_at, updated_at'
+  'id, account_id, client_name, engagement_id, project_id, title, intro_message, from_name, from_email, from_phone, recipient_name, recipient_email, recipient_phone, approver_name, approver_email, preset_key, status, due_date, strict_required, token_hash, token_ciphertext, token_expires_at, revoked_at, first_opened_at, last_activity_at, submitted_at, reviewed_at, closed_at, archived_at, reminders_enabled, reminder_after_days, reminders_sent, last_reminder_at, created_at, updated_at'
 
 const ITEM_COLUMNS =
   'id, request_id, library_item_id, section_key, section_title, key, label, help_text, example_text, type, options, show_if, is_sensitive, enabled, required, sort_order, is_custom, review_status, review_note, private_note'
@@ -317,6 +317,7 @@ export async function createRequest(input: CreateRequestInput): Promise<{ reques
       from_phone: input.from_phone ?? DEFAULT_FROM.phone,
       recipient_name: input.recipient_name?.trim() || null,
       recipient_email: input.recipient_email ?? null,
+      recipient_phone: input.recipient_phone ?? null,
       approver_name: approverName,
       approver_email: approverEmail,
       preset_key: preset.key,
@@ -595,6 +596,8 @@ export async function duplicateRequest(requestId: string): Promise<RfiRequest> {
       from_phone: row.from_phone,
       recipient_name: row.recipient_name,
       recipient_email: row.recipient_email,
+      recipient_phone: row.recipient_phone,
+      client_name: row.client_name,
       approver_name: row.approver_name,
       approver_email: row.approver_email,
       preset_key: row.preset_key,

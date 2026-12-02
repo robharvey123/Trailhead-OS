@@ -178,9 +178,9 @@ addressed by uuid.
 |---|---|---|
 | `list_rfis` | `status?`, `account_name?`, `account_id?`, `include_archived?`, `limit?` | rows with status, link state and progress. Never the link |
 | `get_rfi` | **`id`** | status, account, recipient, link state, progress, every item by key, answers by section |
-| `create_rfi` | **`account_id`, `account_name`, or `client_name` for a first contact with no account**, `preset_key?` (`new_website` default, `website_rebuild`, `minimal_quick_start`), `overrides?`, `custom_items?`, `title?`, `recipient_name?`, `recipient_email?`, `due_date?`, `intro_message?`, `strict_required?`, `reminders_enabled?` (true), `engagement_id?`, `project_id?`, `create_link?` (true) | `{ id, link_url, link_expires_at, os_url }`. `link_url` is returned this once |
+| `create_rfi` | **`account_id`, `account_name`, or `client_name` for a first contact with no account**, `preset_key?` (`new_website` default, `website_rebuild`, `minimal_quick_start`), `overrides?`, `custom_items?`, `title?`, `recipient_name?`, `recipient_email?`, `recipient_phone?` (mobile for WhatsApp), `due_date?`, `intro_message?`, `strict_required?`, `reminders_enabled?` (true), `engagement_id?`, `project_id?`, `create_link?` (true) | `{ id, link_url, link_expires_at, whatsapp_url, os_url }`. `link_url` is returned this once. `whatsapp_url` opens WhatsApp with the message ready |
 | `update_rfi_items` | **`id`**, `overrides?`, `custom_items?` | counts on and required, plus answered items kept but switched off |
-| `regenerate_rfi_link` | **`id`** | a new `link_url` (once). The old link stops working |
+| `regenerate_rfi_link` | **`id`** | a new `link_url` (once) and `whatsapp_url`. The old link stops working |
 | `revoke_rfi_link` | **`id`** | `{ revoked }` |
 | `get_rfi_export` | **`id`** | `{ markdown }` for a build brief |
 

@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import EntityCombobox from '@/components/os/EntityCombobox'
 import Builder from '@/components/rfi/admin/Builder'
 import PreviewOverlay from '@/components/rfi/admin/PreviewOverlay'
-import { copyText, rfiAction, rfiFetch } from '@/components/rfi/admin/shared'
+import { copyText, rfiAction, rfiFetch, sendViaWhatsApp } from '@/components/rfi/admin/shared'
 import { DEFAULT_FROM, defaultIntro } from '@/lib/rfi/defaults'
 import { previewFromBuilder } from '@/lib/rfi/preview'
 import type { PublicRfi } from '@/lib/rfi/public'
@@ -43,6 +43,8 @@ export default function NewRfiClient({
   const [clientName, setClientName] = useState('')
   const [recipientName, setRecipientName] = useState('')
   const [recipientEmail, setRecipientEmail] = useState('')
+  const [recipientPhone, setRecipientPhone] = useState('')
+  const whatsappFirst = Boolean(recipientPhone.trim()) && !recipientEmail.trim()
   const [approverName, setApproverName] = useState('')
   const [approverEmail, setApproverEmail] = useState('')
   const [dueDate, setDueDate] = useState('')
@@ -114,7 +116,7 @@ export default function NewRfiClient({
     setStep((s) => Math.min(s + 1, STEPS.length - 1))
   }
 
-  async function create(mode: 'draft' | 'link' | 'email') {
+  async function create(mode: 'draft' | 'link' | 'email' | 'whatsapp') {
     if (!hasWho) {
       setStep(0)
       toast.error(WHO_MESSAGE)
@@ -125,6 +127,8 @@ export default function NewRfiClient({
       return
     }
     setBusy(mode)
+    // Opened inside the click so the browser does not block it as a pop-up.
+    const waWindow = mode === 'whatsapp' ? window.open('', '_blank') : undefined
     try {
       const { request } = await rfiFetch<{ request: RfiRequest }>('/api/rfi', {
         method: 'POST',
@@ -137,6 +141,7 @@ export default function NewRfiClient({
           preset_key: presetKey ?? undefined,
           recipient_name: recipientName.trim() || null,
           recipient_email: recipientEmail.trim() || null,
+          recipient_phone: recipientPhone.trim() || null,
           approver_name: approverName.trim() || null,
           approver_email: approverEmail.trim() || null,
           intro_message: effectiveIntro,
@@ -160,12 +165,16 @@ export default function NewRfiClient({
           window.location.href = result.mailto
           toast.message('Email is not set up here, so your mail app has opened with the message ready.')
         }
+      } else if (mode === 'whatsapp') {
+        await sendViaWhatsApp(request.id, waWindow ?? null)
+        toast.success('WhatsApp opened with the message ready. Press send there.')
       } else {
         toast.success('Saved as a draft')
       }
       router.push(`/rfi/${request.id}`)
       router.refresh()
     } catch (error) {
+      waWindow?.close()
       toast.error(error instanceof Error ? error.message : 'Could not create the request.')
     } finally {
       setBusy(null)
@@ -254,6 +263,18 @@ export default function NewRfiClient({
             <input className="os-input px-3 py-2 text-sm" type="email" value={recipientEmail} onChange={(e) => setRecipientEmail(e.target.value)} autoComplete="off" />
           </label>
           <label className="flex flex-col">
+            <span className="field-label">Client mobile (for WhatsApp)</span>
+            <input
+              className="os-input px-3 py-2 text-sm"
+              type="tel"
+              inputMode="tel"
+              placeholder="07..."
+              value={recipientPhone}
+              onChange={(e) => setRecipientPhone(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          <label className="flex flex-col">
             <span className="field-label">Approver name (optional)</span>
             <input className="os-input px-3 py-2 text-sm" value={approverName} onChange={(e) => setApproverName(e.target.value)} />
           </label>
@@ -326,8 +347,21 @@ export default function NewRfiClient({
               Preview as client
             </button>
             <div className="mt-2 flex flex-col gap-2">
-              <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void create('email')}>
+              <button
+                type="button"
+                className={`btn ${whatsappFirst ? 'btn-ghost' : 'btn-primary'}`}
+                disabled={busy !== null}
+                onClick={() => void create('email')}
+              >
                 {busy === 'email' ? 'Sending' : 'Create and email the client'}
+              </button>
+              <button
+                type="button"
+                className={`btn ${whatsappFirst ? 'btn-primary' : 'btn-ghost'}`}
+                disabled={busy !== null}
+                onClick={() => void create('whatsapp')}
+              >
+                {busy === 'whatsapp' ? 'Opening WhatsApp' : 'Create and send on WhatsApp'}
               </button>
               <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => void create('link')}>
                 {busy === 'link' ? 'Creating' : 'Create and copy link'}

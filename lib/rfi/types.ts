@@ -126,6 +126,8 @@ export interface RfiRequest {
   from_phone: string
   recipient_name: string | null
   recipient_email: string | null
+  /** Mobile for WhatsApp, as typed. Normalised when the wa.me link is built. */
+  recipient_phone: string | null
   approver_name: string | null
   approver_email: string | null
   preset_key: string | null
