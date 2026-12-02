@@ -84,6 +84,18 @@ import {
   updateCoworkQuote,
 } from '@/lib/cowork-quotes'
 import { getCampaignDetail, listCampaigns } from '@/lib/cowork-outreach'
+import {
+  coworkCreateRfiSchema,
+  coworkUpdateItemsSchema,
+  createCoworkRfi,
+  getCoworkRfi,
+  getCoworkRfiExport,
+  listCoworkRfis,
+  regenerateCoworkRfiLink,
+  revokeCoworkRfiLink,
+  updateCoworkRfiItems,
+} from '@/lib/cowork-rfi'
+import { RFI_REQUEST_STATUSES } from '@/lib/rfi/types'
 import { listCoworkActivity, recordCoworkWrite } from '@/lib/cowork-audit'
 import {
   ENGAGEMENT_TASK_PRIORITIES,
@@ -1707,6 +1719,96 @@ export const listQueueTool = defineTool({
   },
 })
 
+/* ------------------------------------------------------------------ */
+/* Information requests (RFI)                                          */
+/* ------------------------------------------------------------------ */
+
+export const listRfisTool = defineTool({
+  name: 'list_rfis',
+  description:
+    'List information requests (client checklists for logos, photos, wording, logins), newest activity first, with status, link state and progress (required done of total, answered, need help). Filter by status, account_name (exact) or account_id. Never returns the client link: regenerate_rfi_link mints a new one if you need it.',
+  inputSchema: z.object({
+    status: z.enum(RFI_REQUEST_STATUSES).optional(),
+    account_name: z.string().optional(),
+    account_id: z.string().uuid().optional(),
+    include_archived: z.boolean().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  }),
+  handler: async (input) => listCoworkRfis(input),
+})
+
+export const getRfiTool = defineTool({
+  name: 'get_rfi',
+  description:
+    'One information request by id: status, account, recipient, link state and expiry, progress, every item (key, section, label, type, enabled, required, answered) and the answers grouped by section. Use the item keys with update_rfi_items.',
+  inputSchema: z.object({ id: z.string().uuid() }),
+  handler: async ({ id }) => getCoworkRfi(id),
+})
+
+export const createRfiTool = defineTool({
+  name: 'create_rfi',
+  description:
+    'Create an information request for an account from a preset (new_website is the default; website_rebuild; minimal_quick_start). overrides switch library items by key ({key, enabled?, required?, label?, help_text?}); custom_items add questions to a section ({section_key, label, type, help_text?, options?, show_if?, required?}). By default it also creates the client link and returns link_url ONCE: share it or store it now, later reads never include it. create_link: false leaves a draft. Does not email the client. Reminders default on.',
+  inputSchema: coworkCreateRfiSchema,
+  handler: async (input) => {
+    const result = await createCoworkRfi(input)
+    void recordCoworkWrite({
+      action: 'create', entity: 'rfi', entityId: result.id, entityLabel: result.title,
+      summary: `Created information request "${result.title}"${result.link_url ? ' and its client link' : ''}`,
+      payload: { ...input },
+    })
+    return result
+  },
+})
+
+export const updateRfiItemsTool = defineTool({
+  name: 'update_rfi_items',
+  description:
+    'Change the checklist on an information request: overrides by item key ({key, enabled?, required?, label?, help_text?}) and custom_items to add. Items the client has already answered are never deleted, only switched off. Live requests change for the client immediately.',
+  inputSchema: z.object({ id: z.string().uuid() }).merge(coworkUpdateItemsSchema),
+  handler: async ({ id, ...changes }) => {
+    const result = await updateCoworkRfiItems(id, changes)
+    void recordCoworkWrite({
+      action: 'update', entity: 'rfi', entityId: id, entityLabel: result.title,
+      summary: `Changed the checklist on "${result.title}": ${result.items_on} items on, ${result.required} required`,
+      payload: changes,
+    })
+    return result
+  },
+})
+
+export const regenerateRfiLinkTool = defineTool({
+  name: 'regenerate_rfi_link',
+  description:
+    'Create a new client link for an information request and return link_url once (30 days). Any previous link stops working immediately. Moves a draft to sent. Does not email the client.',
+  inputSchema: z.object({ id: z.string().uuid() }),
+  handler: async ({ id }) => {
+    const result = await regenerateCoworkRfiLink(id)
+    void recordCoworkWrite({ action: 'update', entity: 'rfi', entityId: id, entityLabel: result.title, summary: `New client link for "${result.title}"` })
+    return result
+  },
+})
+
+export const revokeRfiLinkTool = defineTool({
+  name: 'revoke_rfi_link',
+  description:
+    'Revoke an information request\'s client link. The client then sees "This link is no longer active" with Rob\'s contact details. Answers are kept. Returns { revoked: false } when there was no live link.',
+  inputSchema: z.object({ id: z.string().uuid() }),
+  handler: async ({ id }) => {
+    const result = await revokeCoworkRfiLink(id)
+    if (result.revoked) void recordCoworkWrite({ action: 'update', entity: 'rfi', entityId: id, entityLabel: result.title, summary: `Revoked the client link for "${result.title}"` })
+    return result
+  },
+})
+
+export const getRfiExportTool = defineTool({
+  name: 'get_rfi_export',
+  description:
+    'The answers of an information request as markdown for a build brief: "Label: answer" lines by section, items the client does not have or needs help with, and every uploaded filename.',
+  inputSchema: z.object({ id: z.string().uuid() }),
+  handler: async ({ id }) => getCoworkRfiExport(id),
+})
+
 export const tools: McpTool[] = [
   whoami,
   listProjects,
@@ -1752,6 +1854,13 @@ export const tools: McpTool[] = [
   deleteQuoteTool,
   publishQuoteTool,
   revokeQuoteLinkTool,
+  listRfisTool,
+  getRfiTool,
+  createRfiTool,
+  updateRfiItemsTool,
+  regenerateRfiLinkTool,
+  revokeRfiLinkTool,
+  getRfiExportTool,
   findAccountTool,
   createAccountTool,
   updateAccountTool,

@@ -22,6 +22,7 @@
     "test:mcp-connector": "tsx scripts/mcp-connector-guard.ts",
     "test:cowork-quotes": "tsx scripts/cowork-quotes-unit.ts",
     "test:growth-publish": "tsx scripts/growth-publish-guard.ts",
+    "rfi:seed-sql": "tsx scripts/rfi-seed-sql.ts",
     "test": "vitest run"
   },
   "dependencies": {

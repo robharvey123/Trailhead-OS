@@ -166,6 +166,29 @@ Create a 3-item quote:
       ]}}}
 ```
 
+### Information request (RFI) tools
+
+Thin adapters over `lib/cowork-rfi.ts`, shared with the REST twin at
+`/api/cowork/rfis` (`GET` list, `POST` create), `/api/cowork/rfis/{id}` (`GET`),
+`/api/cowork/rfis/{id}/items` (`PATCH`), `/api/cowork/rfis/{id}/link` (`POST` new
+link, `DELETE` revoke) and `/api/cowork/rfis/{id}/export` (`GET`). Requests are
+addressed by uuid.
+
+| Tool | Input (required **bold**) | Returns |
+|---|---|---|
+| `list_rfis` | `status?`, `account_name?`, `account_id?`, `include_archived?`, `limit?` | rows with status, link state and progress. Never the link |
+| `get_rfi` | **`id`** | status, account, recipient, link state, progress, every item by key, answers by section |
+| `create_rfi` | **`account_id` or `account_name`**, `preset_key?` (`new_website` default, `website_rebuild`, `minimal_quick_start`), `overrides?`, `custom_items?`, `title?`, `recipient_name?`, `recipient_email?`, `due_date?`, `intro_message?`, `strict_required?`, `reminders_enabled?` (true), `engagement_id?`, `project_id?`, `create_link?` (true) | `{ id, link_url, link_expires_at, os_url }`. `link_url` is returned this once |
+| `update_rfi_items` | **`id`**, `overrides?`, `custom_items?` | counts on and required, plus answered items kept but switched off |
+| `regenerate_rfi_link` | **`id`** | a new `link_url` (once). The old link stops working |
+| `revoke_rfi_link` | **`id`** | `{ revoked }` |
+| `get_rfi_export` | **`id`** | `{ markdown }` for a build brief |
+
+`overrides` are `{ key, enabled?, required?, label?, help_text? }` against library
+item keys (see `get_rfi`). `custom_items` are `{ section_key, label, type,
+help_text?, options?, show_if?, required? }`. None of these tools email the
+client. Writes are logged to `cowork_activity` (entity `rfi`).
+
 ### Enums
 - project `status`: `planning` · `active` · `on_hold` · `completed` · `cancelled`
 - engagement task `status`: `backlog` · `in_progress` · `review` · `done` · `cancelled`
