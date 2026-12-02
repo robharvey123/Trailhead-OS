@@ -14,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const detail = await getRequestDetail(id)
     const input: ExportInput = {
       title: detail.request.title,
-      accountName: detail.account?.name ?? 'Client',
+      accountName: detail.account?.name ?? detail.request.client_name ?? detail.request.recipient_name ?? 'Client',
       recipientName: detail.request.recipient_name,
       submittedAt: detail.request.submitted_at,
       items: detail.items,

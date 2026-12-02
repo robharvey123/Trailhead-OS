@@ -37,8 +37,9 @@ describe('answer validation', () => {
     expect(uploadBodySchema.safeParse({ ...base, file_name: '', size_bytes: 10 }).success).toBe(false)
   })
 
-  it('needs an account to create a request', () => {
-    expect(createRequestSchema.safeParse({}).success).toBe(false)
+  it('takes an account, or a first-contact name with no account', () => {
     expect(createRequestSchema.safeParse({ account_id: '0b8e7c1e-6f3a-4c0a-9a55-2d6b1b6a9c11' }).success).toBe(true)
+    expect(createRequestSchema.safeParse({ account_id: null, client_name: 'Yasin & Co' }).success).toBe(true)
+    expect(createRequestSchema.safeParse({ account_id: 'not-a-uuid' }).success).toBe(false)
   })
 })

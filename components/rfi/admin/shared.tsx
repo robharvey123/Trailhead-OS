@@ -83,6 +83,29 @@ export function rfiAction<T = Record<string, unknown>>(id: string, action: strin
   return rfiFetch<T>(`/api/rfi/${id}/actions`, { method: 'POST', json: { action, ...extra } })
 }
 
+/**
+ * Builds the wa.me link on the server (making a live link if needed) and opens
+ * WhatsApp with the message ready. The tab is opened before the request so
+ * Safari does not treat it as a pop-up. Callers that await something else
+ * first pass a tab they opened inside the click.
+ */
+export async function sendViaWhatsApp(id: string, preopened?: Window | null): Promise<{ url: string; whatsapp_url: string }> {
+  const win = preopened === undefined ? window.open('', '_blank') : preopened
+  try {
+    const result = await rfiAction<{ url: string; whatsapp_url: string }>(id, 'send_whatsapp')
+    if (win) {
+      win.opener = null
+      win.location.href = result.whatsapp_url
+    } else {
+      window.location.href = result.whatsapp_url
+    }
+    return result
+  } catch (error) {
+    win?.close()
+    throw error
+  }
+}
+
 export async function copyText(text: string, message = 'Copied'): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)

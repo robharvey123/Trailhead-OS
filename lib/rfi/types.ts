@@ -114,7 +114,9 @@ export interface RfiPresetItem {
 
 export interface RfiRequest {
   id: string
-  account_id: string
+  /** Null for first contact, before an account exists. */
+  account_id: string | null
+  client_name: string | null
   engagement_id: string | null
   project_id: string | null
   title: string
@@ -124,6 +126,8 @@ export interface RfiRequest {
   from_phone: string
   recipient_name: string | null
   recipient_email: string | null
+  /** Mobile for WhatsApp, as typed. Normalised when the wa.me link is built. */
+  recipient_phone: string | null
   approver_name: string | null
   approver_email: string | null
   preset_key: string | null

@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import EntityCombobox from '@/components/os/EntityCombobox'
 import Builder, { type BuilderSaveState } from '@/components/rfi/admin/Builder'
 import PreviewOverlay from '@/components/rfi/admin/PreviewOverlay'
-import { Chip, LinkStatePill, ProgressBar, copyText, fmtDate, fmtDateTime, rfiAction, rfiFetch } from '@/components/rfi/admin/shared'
+import { Chip, LinkStatePill, ProgressBar, copyText, fmtDate, fmtDateTime, rfiAction, rfiFetch, sendViaWhatsApp } from '@/components/rfi/admin/shared'
 import { formatValue } from '@/lib/rfi/export'
 import { formatBytes, visibleKeys, type LogicAnswer } from '@/lib/rfi/logic'
 import { previewFromBuilder } from '@/lib/rfi/preview'
@@ -53,6 +54,20 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
   const [busy, setBusy] = useState<string | null>(null)
   const [freshLink, setFreshLink] = useState<string | null>(null)
   const linkUrl = freshLink ?? detail.link_url
+
+  async function whatsapp() {
+    setBusy('send_whatsapp')
+    try {
+      const result = await sendViaWhatsApp(request.id)
+      setFreshLink(result.url)
+      toast.success('WhatsApp opened with the message ready. Press send there.')
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'That did not work.')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function act(action: string, opts: { confirm?: string; success?: string; extra?: Record<string, unknown> } = {}) {
     if (opts.confirm && !window.confirm(opts.confirm)) return
@@ -102,7 +117,9 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
                 <Link href={`/crm/accounts/${detail.account.id}`} className="hover:underline">
                   {detail.account.name}
                 </Link>
-              ) : null}
+              ) : (
+                <span>{request.client_name ?? request.recipient_name ?? 'New client'}, no account yet</span>
+              )}
               {detail.engagement ? (
                 <>
                   {', '}
@@ -121,6 +138,7 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
               ) : null}
             </div>
           </div>
+          {!detail.account ? <LinkAccount requestId={request.id} suggestedName={request.client_name ?? ''} /> : null}
           {linkUrl ? (
             <div className="flex flex-wrap items-center gap-2">
               <input readOnly value={linkUrl} className="os-input min-w-0 flex-1 px-3 py-2 font-mono text-xs" aria-label="Client link" onFocus={(e) => e.currentTarget.select()} />
@@ -162,6 +180,15 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
                   </button>
                 </>
               ) : null}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy !== null}
+                title={request.recipient_phone ? `WhatsApp ${request.recipient_phone}` : 'No mobile saved, so WhatsApp will ask you to pick the chat'}
+                onClick={() => void whatsapp()}
+              >
+                {busy === 'send_whatsapp' ? 'Opening' : 'Send on WhatsApp'}
+              </button>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -590,7 +617,7 @@ function ActivityTab({ events, items }: { events: RfiEvent[]; items: RfiRequestI
         .map((e) => {
           const meta = e.meta ?? {}
           const label = typeof meta.item_id === 'string' ? itemLabel.get(meta.item_id) : typeof meta.label === 'string' ? meta.label : null
-          const extra = [label, typeof meta.file_name === 'string' ? meta.file_name : null, typeof meta.to === 'string' ? meta.to : null, typeof meta.state === 'string' ? meta.state.replace('_', ' ') : null]
+          const extra = [label, typeof meta.file_name === 'string' ? meta.file_name : null, meta.by === 'whatsapp' ? 'on WhatsApp' : null, typeof meta.to === 'string' ? meta.to : null, typeof meta.state === 'string' ? meta.state.replace('_', ' ') : null]
             .filter(Boolean)
             .join(', ')
           return (
@@ -719,6 +746,7 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
     title: r.title,
     recipient_name: r.recipient_name ?? '',
     recipient_email: r.recipient_email ?? '',
+    recipient_phone: r.recipient_phone ?? '',
     approver_name: r.approver_name ?? '',
     approver_email: r.approver_email ?? '',
     due_date: r.due_date ?? '',
@@ -742,6 +770,7 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
           ...form,
           recipient_name: form.recipient_name.trim() || null,
           recipient_email: form.recipient_email.trim() || null,
+          recipient_phone: form.recipient_phone.trim() || null,
           approver_name: form.approver_name.trim() || null,
           approver_email: form.approver_email.trim() || null,
           due_date: form.due_date || null,
@@ -757,7 +786,7 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
     }
   }
 
-  const text = (k: 'title' | 'recipient_name' | 'recipient_email' | 'approver_name' | 'approver_email' | 'from_name' | 'from_email' | 'from_phone', label: string, type = 'text') => (
+  const text = (k: 'title' | 'recipient_name' | 'recipient_email' | 'recipient_phone' | 'approver_name' | 'approver_email' | 'from_name' | 'from_email' | 'from_phone', label: string, type = 'text') => (
     <label className="flex flex-col">
       <span className="field-label">{label}</span>
       <input className="os-input px-3 py-2 text-sm" type={type} value={form[k]} onChange={(e) => set(k, e.target.value)} />
@@ -775,6 +804,7 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
         </label>
         {text('recipient_name', 'Client name')}
         {text('recipient_email', 'Client email', 'email')}
+        {text('recipient_phone', 'Client mobile (for WhatsApp)', 'tel')}
         {text('approver_name', 'Approver name')}
         {text('approver_email', 'Approver email', 'email')}
         {text('from_name', 'From name')}
@@ -808,5 +838,36 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
         </button>
       </div>
     </details>
+  )
+}
+
+/** First-contact requests: link (or create) the account once the client is real. */
+function LinkAccount({ requestId, suggestedName }: { requestId: string; suggestedName: string }) {
+  const router = useRouter()
+  const [saving, setSaving] = useState(false)
+  async function link(id: string, name: string) {
+    if (!id) return
+    setSaving(true)
+    try {
+      await rfiFetch(`/api/rfi/${requestId}`, { method: 'PATCH', json: { account_id: id } })
+      toast.success(`Linked to ${name}`)
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not link the account.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="rounded-card border border-dashed border-[color:var(--border)] p-3" aria-busy={saving}>
+      <EntityCombobox
+        label="Link to an account"
+        entity="account"
+        value=""
+        placeholder={suggestedName ? `Search, or type "${suggestedName}" to create it` : 'Search, or type a name to create one'}
+        onChange={(o) => void link(o.id, o.label)}
+      />
+      <p className="mt-1 text-xs text-[color:var(--text-3)]">Linking adds touchpoints to the account and shows this request on its page.</p>
+    </div>
   )
 }
