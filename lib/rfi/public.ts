@@ -47,11 +47,11 @@ if (typeof window !== 'undefined') {
 }
 
 const REQUEST_COLUMNS =
-  'id, account_id, engagement_id, project_id, title, intro_message, from_name, from_email, from_phone, recipient_name, recipient_email, status, due_date, strict_required, token_hash, token_expires_at, revoked_at, first_opened_at, last_activity_at, submitted_at'
+  'id, account_id, client_name, engagement_id, project_id, title, intro_message, from_name, from_email, from_phone, recipient_name, recipient_email, status, due_date, strict_required, token_hash, token_expires_at, revoked_at, first_opened_at, last_activity_at, submitted_at'
 
 type LiveRequest = Pick<
   RfiRequestRow,
-  | 'id' | 'account_id' | 'engagement_id' | 'project_id' | 'title' | 'intro_message' | 'from_name' | 'from_email' | 'from_phone'
+  | 'id' | 'account_id' | 'client_name' | 'engagement_id' | 'project_id' | 'title' | 'intro_message' | 'from_name' | 'from_email' | 'from_phone'
   | 'recipient_name' | 'recipient_email' | 'status' | 'due_date' | 'strict_required' | 'token_hash' | 'token_expires_at'
   | 'revoked_at' | 'first_opened_at' | 'last_activity_at' | 'submitted_at'
 >
@@ -236,7 +236,7 @@ export async function recordOpen(request: LiveRequest): Promise<void> {
     .select('id')
   if (!data || data.length === 0) return
   await logRfiEvent(request.id, 'opened')
-  const accountName = await accountNameFor(request.account_id)
+  const accountName = await accountNameFor(request)
   await notifyInApp({
     title: `Information request opened: ${accountName}`,
     body: `${request.recipient_name ?? 'The client'} opened "${request.title}".`,
@@ -244,9 +244,13 @@ export async function recordOpen(request: LiveRequest): Promise<void> {
   })
 }
 
-async function accountNameFor(accountId: string): Promise<string> {
-  const { data } = await supabaseService.from('accounts').select('name').eq('id', accountId).maybeSingle()
-  return (data?.name as string | undefined) ?? 'client'
+/** Who the request is for: the account, else the first-contact name, else the recipient. */
+async function accountNameFor(request: Pick<LiveRequest, 'account_id' | 'client_name' | 'recipient_name'>): Promise<string> {
+  if (request.account_id) {
+    const { data } = await supabaseService.from('accounts').select('name').eq('id', request.account_id).maybeSingle()
+    if (data?.name) return data.name as string
+  }
+  return request.client_name?.trim() || request.recipient_name?.trim() || 'new client'
 }
 
 /**
@@ -260,7 +264,7 @@ async function touchActivity(request: LiveRequest): Promise<void> {
   await supabaseService.from('rfi_requests').update(patch).eq('id', request.id)
   if (wasSubmitted) {
     request.status = 'in_progress'
-    const accountName = await accountNameFor(request.account_id)
+    const accountName = await accountNameFor(request)
     await notifyInApp({
       title: `Information request updated after submit: ${accountName}`,
       body: `${request.recipient_name ?? 'The client'} changed an answer on "${request.title}".`,
@@ -343,7 +347,7 @@ export async function saveAnswer(request: LiveRequest, input: SaveAnswerInput, i
   }
 
   if (state === 'need_help' && prevState !== 'need_help') {
-    const accountName = await accountNameFor(request.account_id)
+    const accountName = await accountNameFor(request)
     await Promise.all([
       notifyInApp({
         title: `Help needed: ${item.label}`,
@@ -519,7 +523,7 @@ export async function submit(request: LiveRequest, confirmMissing: boolean): Pro
   await supabaseService.from('rfi_requests').update({ status: 'submitted', submitted_at: now, last_activity_at: now }).eq('id', request.id)
   await logRfiEvent(request.id, 'submitted', { missing_required: missing.map((m) => m.key), answered: progress.answered })
 
-  const accountName = await accountNameFor(request.account_id)
+  const accountName = await accountNameFor(request)
   const summary = `${progress.requiredDone} of ${progress.requiredVisible} required items done, ${progress.answered} answered, ${progress.needHelp} need help.`
   await Promise.all([
     notifyInApp({

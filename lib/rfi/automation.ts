@@ -76,6 +76,8 @@ export async function createRfiTask(request: Pick<RfiRequest, 'id' | 'engagement
 }
 
 export async function logRfiTouchpoint(request: Pick<RfiRequest, 'account_id' | 'engagement_id'>, subject: string, body: string): Promise<void> {
+  // Touchpoints hang off an account; a first-contact request has none yet.
+  if (!request.account_id) return
   try {
     const { error } = await supabaseService.from('touchpoints').insert({
       account_id: request.account_id,

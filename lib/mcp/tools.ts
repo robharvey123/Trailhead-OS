@@ -1748,7 +1748,7 @@ export const getRfiTool = defineTool({
 export const createRfiTool = defineTool({
   name: 'create_rfi',
   description:
-    'Create an information request for an account from a preset (new_website is the default; website_rebuild; minimal_quick_start). overrides switch library items by key ({key, enabled?, required?, label?, help_text?}); custom_items add questions to a section ({section_key, label, type, help_text?, options?, show_if?, required?}). By default it also creates the client link and returns link_url ONCE: share it or store it now, later reads never include it. create_link: false leaves a draft. Does not email the client. Reminders default on.',
+    'Create an information request for an account (account_id or exact account_name), or with no account for a first contact (client_name, the business name; link the account later in the OS), from a preset (new_website is the default; website_rebuild; minimal_quick_start). overrides switch library items by key ({key, enabled?, required?, label?, help_text?}); custom_items add questions to a section ({section_key, label, type, help_text?, options?, show_if?, required?}). By default it also creates the client link and returns link_url ONCE: share it or store it now, later reads never include it. create_link: false leaves a draft. Does not email the client. Reminders default on.',
   inputSchema: coworkCreateRfiSchema,
   handler: async (input) => {
     const result = await createCoworkRfi(input)

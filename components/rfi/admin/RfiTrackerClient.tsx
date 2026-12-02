@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import EntityCombobox from '@/components/os/EntityCombobox'
 import Builder, { type BuilderSaveState } from '@/components/rfi/admin/Builder'
 import PreviewOverlay from '@/components/rfi/admin/PreviewOverlay'
 import { Chip, LinkStatePill, ProgressBar, copyText, fmtDate, fmtDateTime, rfiAction, rfiFetch } from '@/components/rfi/admin/shared'
@@ -102,7 +103,9 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
                 <Link href={`/crm/accounts/${detail.account.id}`} className="hover:underline">
                   {detail.account.name}
                 </Link>
-              ) : null}
+              ) : (
+                <span>{request.client_name ?? request.recipient_name ?? 'New client'}, no account yet</span>
+              )}
               {detail.engagement ? (
                 <>
                   {', '}
@@ -121,6 +124,7 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
               ) : null}
             </div>
           </div>
+          {!detail.account ? <LinkAccount requestId={request.id} suggestedName={request.client_name ?? ''} /> : null}
           {linkUrl ? (
             <div className="flex flex-wrap items-center gap-2">
               <input readOnly value={linkUrl} className="os-input min-w-0 flex-1 px-3 py-2 font-mono text-xs" aria-label="Client link" onFocus={(e) => e.currentTarget.select()} />
@@ -808,5 +812,36 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
         </button>
       </div>
     </details>
+  )
+}
+
+/** First-contact requests: link (or create) the account once the client is real. */
+function LinkAccount({ requestId, suggestedName }: { requestId: string; suggestedName: string }) {
+  const router = useRouter()
+  const [saving, setSaving] = useState(false)
+  async function link(id: string, name: string) {
+    if (!id) return
+    setSaving(true)
+    try {
+      await rfiFetch(`/api/rfi/${requestId}`, { method: 'PATCH', json: { account_id: id } })
+      toast.success(`Linked to ${name}`)
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not link the account.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="rounded-card border border-dashed border-[color:var(--border)] p-3" aria-busy={saving}>
+      <EntityCombobox
+        label="Link to an account"
+        entity="account"
+        value=""
+        placeholder={suggestedName ? `Search, or type "${suggestedName}" to create it` : 'Search, or type a name to create one'}
+        onChange={(o) => void link(o.id, o.label)}
+      />
+      <p className="mt-1 text-xs text-[color:var(--text-3)]">Linking adds touchpoints to the account and shows this request on its page.</p>
+    </div>
   )
 }

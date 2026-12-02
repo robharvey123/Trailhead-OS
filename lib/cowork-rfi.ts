@@ -28,6 +28,7 @@ export const coworkCreateRfiSchema = z
   .object({
     account_id: z.string().uuid().optional(),
     account_name: z.string().min(1).optional(),
+    client_name: z.string().min(1).max(200).optional(),
     engagement_id: z.string().uuid().nullable().optional(),
     project_id: z.string().uuid().nullable().optional(),
     title: z.string().min(1).max(300).optional(),
@@ -42,7 +43,9 @@ export const coworkCreateRfiSchema = z
     custom_items: z.array(customItemSchema).max(100).optional(),
     create_link: z.boolean().optional(),
   })
-  .refine((v) => v.account_id || v.account_name, { message: 'Give account_id or account_name.' })
+  .refine((v) => v.account_id || v.account_name || v.client_name || v.recipient_name, {
+    message: 'Give account_id or account_name, or client_name (or recipient_name) for a first contact with no account yet.',
+  })
 
 export type CoworkCreateRfiInput = z.infer<typeof coworkCreateRfiSchema>
 
@@ -74,7 +77,7 @@ export async function listCoworkRfis(filters: { status?: string | null; account_
 function exportInput(detail: RfiDetail): ExportInput {
   return {
     title: detail.request.title,
-    accountName: detail.account?.name ?? 'Client',
+    accountName: detail.account?.name ?? detail.request.client_name ?? detail.request.recipient_name ?? 'Client',
     recipientName: detail.request.recipient_name,
     submittedAt: detail.request.submitted_at,
     items: detail.items,
@@ -92,6 +95,7 @@ export async function getCoworkRfi(id: string) {
     status: r.status,
     status_label: STATUS_LABEL[r.status],
     account: detail.account,
+    client_name: detail.request.client_name,
     engagement: detail.engagement,
     project: detail.project,
     recipient_name: r.recipient_name,
@@ -119,9 +123,10 @@ export async function getCoworkRfi(id: string) {
 }
 
 export async function createCoworkRfi(input: CoworkCreateRfiInput) {
-  const accountId = await resolveAccountId(input)
+  const accountId = input.account_id || input.account_name ? await resolveAccountId(input) : null
   const { request, items } = await createRequest({
     account_id: accountId,
+    client_name: accountId ? null : (input.client_name ?? null),
     engagement_id: input.engagement_id ?? null,
     project_id: input.project_id ?? null,
     title: input.title,

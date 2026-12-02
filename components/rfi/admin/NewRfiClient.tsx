@@ -40,6 +40,7 @@ export default function NewRfiClient({
   const [engagement, setEngagement] = useState<Linked | null>(initialEngagement)
   const [project, setProject] = useState<Linked | null>(initialProject)
   const [title, setTitle] = useState('')
+  const [clientName, setClientName] = useState('')
   const [recipientName, setRecipientName] = useState('')
   const [recipientEmail, setRecipientEmail] = useState('')
   const [approverName, setApproverName] = useState('')
@@ -60,7 +61,10 @@ export default function NewRfiClient({
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<PublicRfi | null>(null)
 
-  const effectiveTitle = title.trim() || (account ? `Website information request: ${account.name}` : 'Website information request')
+  const who = account?.name ?? (clientName.trim() || recipientName.trim())
+  const effectiveTitle = title.trim() || (who ? `Website information request: ${who}` : 'Website information request')
+  const hasWho = Boolean(account || clientName.trim() || recipientName.trim())
+  const WHO_MESSAGE = 'Pick or create an account, or type the business or client name.'
   const effectiveIntro = intro ?? defaultIntro(recipientName)
 
   const counts = useMemo(() => ({ on: items.filter((i) => i.enabled).length, required: items.filter((i) => i.enabled && i.required).length }), [items])
@@ -99,8 +103,8 @@ export default function NewRfiClient({
   }
 
   function next() {
-    if (step === 0 && !account) {
-      toast.error('Pick the account this request is for.')
+    if (step === 0 && !hasWho) {
+      toast.error(WHO_MESSAGE)
       return
     }
     if (step === 1 && counts.on === 0) {
@@ -111,9 +115,9 @@ export default function NewRfiClient({
   }
 
   async function create(mode: 'draft' | 'link' | 'email') {
-    if (!account) {
+    if (!hasWho) {
       setStep(0)
-      toast.error('Pick the account this request is for.')
+      toast.error(WHO_MESSAGE)
       return
     }
     if (mode === 'email' && !recipientEmail.trim()) {
@@ -125,7 +129,8 @@ export default function NewRfiClient({
       const { request } = await rfiFetch<{ request: RfiRequest }>('/api/rfi', {
         method: 'POST',
         json: {
-          account_id: account.id,
+          account_id: account?.id ?? null,
+          client_name: account ? null : clientName.trim() || null,
           engagement_id: engagement?.id ?? null,
           project_id: project?.id ?? null,
           title: effectiveTitle,
@@ -174,7 +179,7 @@ export default function NewRfiClient({
           <li key={label}>
             <button
               type="button"
-              onClick={() => (i <= step || account ? setStep(i) : undefined)}
+              onClick={() => (i <= step || hasWho ? setStep(i) : undefined)}
               aria-current={step === i ? 'step' : undefined}
               className={`rounded-pill border px-4 py-2 text-sm ${
                 step === i
@@ -190,17 +195,34 @@ export default function NewRfiClient({
 
       {step === 0 ? (
         <div className="os-card grid gap-4 p-5 md:grid-cols-2">
-          <EntityCombobox
-            label="Account (required)"
-            entity="account"
-            value={account?.id ?? ''}
-            selectedLabel={account?.name}
-            onChange={(o) => {
-              setAccount({ id: o.id, name: o.label })
-              setEngagement(null)
-              setProject(null)
-            }}
-          />
+          <div className="flex flex-col gap-2">
+            <EntityCombobox
+              label="Account (optional)"
+              entity="account"
+              value={account?.id ?? ''}
+              selectedLabel={account?.name}
+              placeholder="Search, or type a new name to create it"
+              clearable
+              onChange={(o) => {
+                setAccount(o.id ? { id: o.id, name: o.label } : null)
+                setEngagement(null)
+                setProject(null)
+              }}
+            />
+            {!account ? (
+              <label className="flex flex-col">
+                <span className="field-label">Or business name, no account yet</span>
+                <input
+                  className="os-input px-3 py-2 text-sm"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="First contact? Type their business name"
+                  autoComplete="off"
+                />
+                <span className="mt-1 text-xs text-[color:var(--text-3)]">You can link or create the account later from the request.</span>
+              </label>
+            ) : null}
+          </div>
           <label className="flex flex-col">
             <span className="field-label">Title</span>
             <input className="os-input px-3 py-2 text-sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={effectiveTitle} />

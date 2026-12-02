@@ -114,7 +114,9 @@ export interface RfiPresetItem {
 
 export interface RfiRequest {
   id: string
-  account_id: string
+  /** Null for first contact, before an account exists. */
+  account_id: string | null
+  client_name: string | null
   engagement_id: string | null
   project_id: string | null
   title: string

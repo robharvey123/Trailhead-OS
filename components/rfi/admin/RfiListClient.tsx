@@ -40,7 +40,7 @@ export default function RfiListClient({
       if (filter === 'waiting' && !(r.status === 'sent' || r.status === 'in_progress')) return false
       if (filter !== 'all' && filter !== 'waiting' && r.status !== filter) return false
       if (!term) return true
-      return [r.title, r.account?.name, r.engagement?.name, r.project?.name].some((v) => v?.toLowerCase().includes(term))
+      return [r.title, r.account?.name, r.client_name, r.engagement?.name, r.project?.name].some((v) => v?.toLowerCase().includes(term))
     })
   }, [rows, filter, search])
 
@@ -134,8 +134,12 @@ export default function RfiListClient({
                         <Link href={`/crm/accounts/${row.account.id}`} className="hover:underline">
                           {row.account.name}
                         </Link>
+                      ) : row.client_name ? (
+                        <span>
+                          {row.client_name} <span className="text-xs text-[color:var(--text-3)]">(no account yet)</span>
+                        </span>
                       ) : (
-                        '-'
+                        <span className="text-[color:var(--text-3)]">No account yet</span>
                       )}
                     </td>
                   ) : null}

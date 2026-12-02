@@ -27,7 +27,7 @@ export default async function RfiTrackerPage({ params }: { params: Promise<{ id:
     <div className="space-y-6">
       <PageHeader
         back={{ href: '/rfi', label: 'Information Requests' }}
-        eyebrow={detail.account?.name ?? 'Information request'}
+        eyebrow={detail.account?.name ?? (detail.request.client_name ? `${detail.request.client_name} (no account yet)` : 'Information request')}
         title={
           <span className="inline-flex flex-wrap items-center gap-3">
             {detail.request.title}

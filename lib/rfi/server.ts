@@ -56,7 +56,7 @@ export function rfiPublicUrl(token: string): string {
 }
 
 const REQUEST_COLUMNS =
-  'id, account_id, engagement_id, project_id, title, intro_message, from_name, from_email, from_phone, recipient_name, recipient_email, approver_name, approver_email, preset_key, status, due_date, strict_required, token_hash, token_ciphertext, token_expires_at, revoked_at, first_opened_at, last_activity_at, submitted_at, reviewed_at, closed_at, archived_at, reminders_enabled, reminder_after_days, reminders_sent, last_reminder_at, created_at, updated_at'
+  'id, account_id, client_name, engagement_id, project_id, title, intro_message, from_name, from_email, from_phone, recipient_name, recipient_email, approver_name, approver_email, preset_key, status, due_date, strict_required, token_hash, token_ciphertext, token_expires_at, revoked_at, first_opened_at, last_activity_at, submitted_at, reviewed_at, closed_at, archived_at, reminders_enabled, reminder_after_days, reminders_sent, last_reminder_at, created_at, updated_at'
 
 const ITEM_COLUMNS =
   'id, request_id, library_item_id, section_key, section_title, key, label, help_text, example_text, type, options, show_if, is_sensitive, enabled, required, sort_order, is_custom, review_status, review_note, private_note'
@@ -280,7 +280,8 @@ function assertUniqueKeys(items: readonly BuilderItem[]) {
 }
 
 export async function createRequest(input: CreateRequestInput): Promise<{ request: RfiRequest; items: number }> {
-  const account = await assertAccount(input.account_id)
+  const account = input.account_id ? await assertAccount(input.account_id) : null
+  const clientName = input.client_name?.trim() || null
   const library = await loadLibrary()
   const preset = findPreset(library, input.preset_key)
 
@@ -305,10 +306,11 @@ export async function createRequest(input: CreateRequestInput): Promise<{ reques
   const { data, error } = await supabaseService
     .from('rfi_requests')
     .insert({
-      account_id: account.id,
+      account_id: account?.id ?? null,
+      client_name: account ? null : clientName,
       engagement_id: engagementId,
       project_id: input.project_id ?? null,
-      title: input.title?.trim() || `Website information request: ${account.name}`,
+      title: input.title?.trim() || `Website information request: ${account?.name ?? clientName ?? input.recipient_name?.trim() ?? 'new client'}`,
       intro_message: input.intro_message ?? defaultIntro(input.recipient_name),
       from_name: input.from_name ?? DEFAULT_FROM.name,
       from_email: input.from_email ?? DEFAULT_FROM.email,
@@ -659,7 +661,7 @@ export async function getRequestDetail(id: string): Promise<RfiDetail> {
     ids.length ? supabaseService.from('rfi_responses').select('id, request_item_id, value, state, help_note, updated_at').in('request_item_id', ids) : Promise.resolve({ data: [], error: null }),
     ids.length ? supabaseService.from('rfi_files').select('*').in('request_item_id', ids).order('uploaded_at') : Promise.resolve({ data: [], error: null }),
     supabaseService.from('rfi_events').select('*').eq('request_id', id).order('created_at', { ascending: false }).limit(300),
-    supabaseService.from('accounts').select('id, name').eq('id', row.account_id).maybeSingle(),
+    row.account_id ? supabaseService.from('accounts').select('id, name').eq('id', row.account_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     row.engagement_id ? supabaseService.from('engagements').select('id, name').eq('id', row.engagement_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     row.project_id ? supabaseService.from('projects').select('id, name').eq('id', row.project_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ])
@@ -685,6 +687,8 @@ export interface RfiListRow {
   title: string
   status: RfiRequestStatus
   account: { id: string; name: string } | null
+  /** First-contact name when no account is linked. */
+  client_name: string | null
   engagement: { id: string; name: string } | null
   project: { id: string; name: string } | null
   link_state: RfiLinkState
@@ -751,6 +755,7 @@ export async function listRequests(filters: ListFilters = {}): Promise<RfiListRo
     return {
       id: row.id,
       title: row.title,
+      client_name: row.client_name ?? null,
       status: row.status,
       account: one<{ id: string; name: string }>(row.accounts),
       engagement: one<{ id: string; name: string }>(row.engagements),

@@ -138,7 +138,9 @@ const optionalEmail = z
   .transform((v) => (v ? v : null))
 
 export const createRequestSchema = z.object({
-  account_id: z.string().uuid(),
+  /** Optional: a first-contact request can go out before an account exists. */
+  account_id: z.string().uuid().nullable().optional(),
+  client_name: z.string().trim().max(200).nullable().optional(),
   engagement_id: z.string().uuid().nullable().optional(),
   project_id: z.string().uuid().nullable().optional(),
   title: z.string().trim().min(1).max(300).optional(),
@@ -164,7 +166,8 @@ export type CreateRequestInput = z.infer<typeof createRequestSchema>
 
 export const updateRequestSchema = z.object({
   title: z.string().trim().min(1).max(300).optional(),
-  account_id: z.string().uuid().optional(),
+  account_id: z.string().uuid().nullable().optional(),
+  client_name: z.string().trim().max(200).nullable().optional(),
   engagement_id: z.string().uuid().nullable().optional(),
   project_id: z.string().uuid().nullable().optional(),
   intro_message: z.string().max(5000).nullable().optional(),
