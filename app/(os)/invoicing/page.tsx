@@ -26,32 +26,33 @@ const INVOICE_TABS = [
 const STATUS_VALUES = new Set<InvoiceStatus>(['draft', 'sent', 'part_paid', 'paid', 'overdue', 'cancelled'])
 
 
-function getStripeState(invoice: Awaited<ReturnType<typeof getInvoices>>[number]) {
+const PILL = 'rounded-pill border px-3 py-1 text-xs font-medium whitespace-nowrap'
+
+/** Where the invoice is with the client: paid, opened, sent and unopened, or not out yet. */
+function getClientState(invoice: Awaited<ReturnType<typeof getInvoices>>[number]) {
   if (invoice.paid_at || invoice.status === 'paid') {
-    return (
-      <span className="rounded-pill border border-[color:var(--emerald)] bg-[var(--emerald-dim)] px-3 py-1 text-xs font-medium text-[color:var(--emerald-strong)]">
-        Paid
-      </span>
-    )
+    return <span className={`${PILL} border-[color:var(--emerald)] bg-[var(--emerald-dim)] text-[color:var(--emerald-strong)]`}>Paid</span>
   }
-
-  if (invoice.is_recurring) {
-    return (
-      <span className="rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]">
-        Recurring
-      </span>
-    )
+  if (invoice.status === 'draft' || invoice.status === 'cancelled') {
+    return <span className="inline-block h-2.5 w-2.5 rounded-pill bg-[var(--surface-3)]" />
   }
-
-  if (invoice.stripe_payment_link) {
-    return (
-      <span className="rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
-        Link sent
-      </span>
-    )
-  }
-
-  return <span className="inline-block h-2.5 w-2.5 rounded-pill bg-[var(--surface-3)]" />
+  const views = invoice.view_count ?? 0
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {views > 0 ? (
+        <span className={`${PILL} border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]`}>
+          Viewed{views > 1 ? ` ${views}x` : ''}
+        </span>
+      ) : invoice.public_token ? (
+        <span className={`${PILL} border-[color:var(--border)] bg-[var(--surface-2)] text-[color:var(--text-2)]`}>Not opened</span>
+      ) : null}
+      {invoice.auto_reminders ? (
+        <span className={`${PILL} border-[color:var(--border)] bg-[var(--surface-2)] text-[color:var(--text-2)]`}>Reminders on</span>
+      ) : invoice.is_recurring ? (
+        <span className={`${PILL} border-[color:var(--border)] bg-[var(--surface-2)] text-[color:var(--text-2)]`}>Recurring</span>
+      ) : null}
+    </span>
+  )
 }
 
 export default async function InvoicingPage({
@@ -99,6 +100,14 @@ export default async function InvoicingPage({
       )
       return sum + Math.max(balance, 0) * (invoice.fx_rate_to_gbp ?? 1)
     }, 0)
+  const overdueAmount = invoices
+    .filter((invoice) => invoice.status === 'overdue')
+    .reduce((sum, invoice) => {
+      const balance = roundMoney(
+        calculateTotals(invoice.line_items, invoice.vat_rate).total - (paidByInvoice.get(invoice.id) ?? 0)
+      )
+      return sum + Math.max(balance, 0) * (invoice.fx_rate_to_gbp ?? 1)
+    }, 0)
 
   return (
     <div className="space-y-6">
@@ -110,6 +119,11 @@ export default async function InvoicingPage({
             <span className="rounded-pill border border-[color:var(--amber)] bg-[var(--amber-dim)] px-3 py-1 text-sm font-medium text-[color:var(--amber-strong)]">
               Outstanding {formatMoney(outstandingAmount, 'GBP')}
             </span>
+            {overdueAmount > 0 ? (
+              <span className="rounded-pill border border-[color:var(--red)] bg-[var(--red-dim)] px-3 py-1 text-sm font-medium text-[color:var(--red-strong)]">
+                Overdue {formatMoney(overdueAmount, 'GBP')}
+              </span>
+            ) : null}
           </span>
         }
         actions={
@@ -166,7 +180,7 @@ export default async function InvoicingPage({
                   <th className="os-label pb-3">Due date</th>
                   <th className="os-label pb-3 text-right">Total</th>
                   <th className="os-label pb-3">Status</th>
-                  <th className="os-label pb-3">Stripe</th>
+                  <th className="os-label pb-3">Client</th>
                   <th className="os-label pb-3">Actions</th>
                 </tr>
               </thead>
@@ -217,7 +231,7 @@ export default async function InvoicingPage({
                       <td className="py-4 text-[color:var(--text-2)]">{invoice.due_date ?? '—'}</td>
                       <td className="py-4 text-right font-medium text-[color:var(--text)]">
                         {formatMoney(totals.total, invoice.currency)}
-                        {invoice.status === 'part_paid' ? (
+                        {invoice.status === 'part_paid' || (invoice.status === 'overdue' && (paidByInvoice.get(invoice.id) ?? 0) > 0) ? (
                           <p className="text-xs font-normal text-[color:var(--amber-strong)]">
                             {formatMoney(roundMoney(totals.total - (paidByInvoice.get(invoice.id) ?? 0)), invoice.currency)} outstanding
                           </p>
@@ -226,7 +240,7 @@ export default async function InvoicingPage({
                       <td className="py-4">
                         <StatusBadge status={invoice.status} kind="invoice" />
                       </td>
-                      <td className="py-4">{getStripeState(invoice)}</td>
+                      <td className="py-4">{getClientState(invoice)}</td>
                       <td className="py-4">
                         <div className="flex flex-wrap gap-3">
                           <Link

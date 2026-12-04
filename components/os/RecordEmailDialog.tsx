@@ -14,6 +14,13 @@ type RecordEmailDialogProps = {
   buttonClassName?: string
   fullWidth?: boolean
   onSent?: () => void | Promise<void>
+  /** Invoices: a first send or a reminder. */
+  purpose?: 'send' | 'reminder'
+  /** Invoices: show the "automatic reminders" switch, starting at this value. */
+  remindersDefault?: boolean
+  submitLabel?: string
+  /** One line under the title, e.g. what the email will contain. */
+  hint?: string
 }
 
 function parseRecipients(value: string) {
@@ -34,11 +41,16 @@ export default function RecordEmailDialog({
   buttonClassName,
   fullWidth = false,
   onSent,
+  purpose,
+  remindersDefault,
+  submitLabel = 'Send email',
+  hint,
 }: RecordEmailDialogProps) {
   const [open, setOpen] = useState(false)
   const [recipientsText, setRecipientsText] = useState(defaultRecipient ?? '')
   const [subject, setSubject] = useState(defaultSubject)
   const [message, setMessage] = useState(defaultMessage)
+  const [autoReminders, setAutoReminders] = useState(remindersDefault ?? false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -49,10 +61,11 @@ export default function RecordEmailDialog({
       setRecipientsText(defaultRecipient ?? '')
       setSubject(defaultSubject)
       setMessage(defaultMessage)
+      setAutoReminders(remindersDefault ?? false)
       setError(null)
       setSuccess(null)
     }
-  }, [defaultMessage, defaultRecipient, defaultSubject, open])
+  }, [defaultMessage, defaultRecipient, defaultSubject, open, remindersDefault])
 
   async function handleSend() {
     const recipients = parseRecipients(recipientsText)
@@ -81,6 +94,8 @@ export default function RecordEmailDialog({
           recipients,
           subject: subject.trim(),
           message: message.trim(),
+          ...(purpose ? { purpose } : {}),
+          ...(remindersDefault !== undefined ? { auto_reminders: autoReminders } : {}),
         }),
       })
 
@@ -128,6 +143,7 @@ export default function RecordEmailDialog({
           <div>
             <p className="os-eyebrow">Email</p>
             <h2 className="mt-2 os-section-title">{dialogTitle}</h2>
+            {hint ? <p className="mt-1 text-sm text-[color:var(--text-2)]">{hint}</p> : null}
           </div>
           <button
             type="button"
@@ -175,6 +191,23 @@ export default function RecordEmailDialog({
             />
           </label>
 
+          {remindersDefault !== undefined ? (
+            <label className="flex items-start gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4 text-sm">
+              <input
+                type="checkbox"
+                checked={autoReminders}
+                onChange={(event) => setAutoReminders(event.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium text-[color:var(--text)]">Send automatic reminders until paid</span>
+                <span className="mt-1 block text-[color:var(--text-2)]">
+                  Polite emails 3 days before the due date, on the day, then 7, 14 and 30 days overdue. They stop the moment it is paid.
+                </span>
+              </span>
+            </label>
+          ) : null}
+
           {error ? (
             <p id={errorId} role="alert" className="text-sm text-[color:var(--red-strong)]">
               {error}
@@ -201,7 +234,7 @@ export default function RecordEmailDialog({
               disabled={sending}
               className="btn btn-primary"
             >
-              {sending ? 'Sending...' : 'Send email'}
+              {sending ? 'Sending...' : submitLabel}
             </button>
           </div>
         </div>

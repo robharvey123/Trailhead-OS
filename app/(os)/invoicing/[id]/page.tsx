@@ -10,6 +10,8 @@ import { legacyBankLabel } from '@/lib/remittance'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import { listInvoiceEvents } from '@/lib/invoices/events'
+import { invoicePayUrl } from '@/lib/invoices/links'
 
 export const metadata = { title: 'Invoice' }
 
@@ -37,6 +39,7 @@ export default async function InvoiceDetailPage({
     getRemittanceAccountsForInvoice(invoice, supabase).catch(() => []),
     getCompanySettings(supabase).catch(() => null),
   ])
+  const events = await listInvoiceEvents(id)
   // Mirrors the PDF: chosen or default remittance accounts, else the legacy GBP block.
   const bankAccountLabel =
     printedAccounts.length > 0
@@ -69,6 +72,8 @@ export default async function InvoiceDetailPage({
       warning={resolvedSearchParams?.warning ?? null}
       isAdmin={isAdmin}
       bankAccountLabel={bankAccountLabel}
+      events={events}
+      linkUrl={invoice.public_token ? invoicePayUrl(invoice.public_token) : null}
     />
   )
 }

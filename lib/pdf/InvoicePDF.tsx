@@ -1,5 +1,6 @@
 import {
   Document,
+  Link,
   Page,
   Rect,
   Svg,
@@ -13,6 +14,7 @@ import { calculateTotals, roundMoney, type Account, type Contact, type Invoice, 
 import { OUR_CHARGES_LINE, remittanceDisplayFields } from '@/lib/remittance'
 import { formatMoney } from '@/lib/money'
 import type { CompanySettings, CompanyBankAccount } from '@/lib/company-settings'
+import type { InvoiceBundle } from '@/lib/invoices/bundle'
 
 const styles = StyleSheet.create({
   page: {
@@ -192,6 +194,40 @@ const styles = StyleSheet.create({
     color: '#475569',
     textAlign: 'right',
   },
+  payBox: {
+    marginTop: 20,
+    padding: 12,
+    borderRadius: 4,
+    backgroundColor: '#0F172A',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  payTitle: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: 700,
+    marginBottom: 3,
+  },
+  paySub: {
+    color: '#CBD5E1',
+    fontSize: 8,
+  },
+  payButton: {
+    backgroundColor: '#0EA5E9',
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: 700,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 3,
+    textDecoration: 'none',
+  },
+  payUrl: {
+    marginTop: 4,
+    fontSize: 7,
+    color: '#64748b',
+  },
   footer: {
     position: 'absolute',
     bottom: 24,
@@ -212,6 +248,7 @@ function InvoiceDocument({
   bankAccount = null,
   payments = [],
   remittanceAccounts = [],
+  payUrl = null,
 }: {
   invoice: Invoice
   contact: Contact | null
@@ -221,6 +258,8 @@ function InvoiceDocument({
   bankAccount?: CompanyBankAccount | null
   payments?: InvoicePayment[]
   remittanceAccounts?: RemittanceAccount[]
+  /** Client invoice page. Printed as a "Pay online" button while a balance is due. */
+  payUrl?: string | null
 }) {
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
   const billTo = getInvoiceBillToDisplay(invoice, contact, account)
@@ -371,6 +410,23 @@ function InvoiceDocument({
           {isSettled ? <Text style={styles.paidStamp}>PAID IN FULL</Text> : null}
         </View>
 
+        {payUrl && !isSettled && amountDue > 0.005 && invoice.status !== 'cancelled' ? (
+          <View wrap={false}>
+            <View style={styles.payBox}>
+              <View>
+                <Text style={styles.payTitle}>Pay {formatMoney(amountDue, currency)} online</Text>
+                <Text style={styles.paySub}>By card or bank transfer. Takes about a minute.</Text>
+              </View>
+              <Link src={payUrl} style={styles.payButton}>
+                Pay now
+              </Link>
+            </View>
+            <Link src={payUrl} style={styles.payUrl}>
+              {payUrl}
+            </Link>
+          </View>
+        ) : null}
+
         {invoice.vat_note ? (
           <View style={styles.fxNote}>
             <Text>{invoice.vat_note}</Text>
@@ -492,10 +548,12 @@ export async function renderInvoicePdf(
   bankAccount: CompanyBankAccount | null = null,
   account: Account | null = null,
   payments: InvoicePayment[] = [],
-  remittanceAccounts: RemittanceAccount[] = []
+  remittanceAccounts: RemittanceAccount[] = [],
+  payUrl: string | null = null
 ) {
   return renderToBuffer(
     <InvoiceDocument
+      payUrl={payUrl}
       invoice={invoice}
       contact={contact}
       account={account}
@@ -505,5 +563,20 @@ export async function renderInvoicePdf(
       payments={payments}
       remittanceAccounts={remittanceAccounts}
     />
+  )
+}
+
+/** Render from a loaded bundle (see lib/invoices/bundle.ts). */
+export function renderInvoiceBundlePdf(bundle: InvoiceBundle, payUrl: string | null = null) {
+  return renderInvoicePdf(
+    bundle.invoice,
+    bundle.contact,
+    bundle.workstream,
+    bundle.companySettings,
+    bundle.bankAccount,
+    bundle.account,
+    bundle.payments,
+    bundle.remittanceAccounts,
+    payUrl
   )
 }
