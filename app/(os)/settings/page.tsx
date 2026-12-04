@@ -18,7 +18,7 @@ import RevolutSettings from '@/components/os/RevolutSettings'
 import { revolutIsSandbox } from '@/lib/revolut/client'
 import { getRevolutStatus } from '@/lib/revolut/sync'
 import { merchantConfigured } from '@/lib/revolut/merchant'
-import { merchantWebhookRegistered } from '@/lib/revolut/card-links'
+import { cardPaymentsDefault, merchantWebhookRegistered } from '@/lib/revolut/card-links'
 import ProfileSettingsForm from '@/components/os/ProfileSettingsForm'
 import CoworkActivityPanel, { type CoworkActivityRow } from '@/components/os/CoworkActivityPanel'
 import type { PricingTier, Workstream } from '@/lib/types'
@@ -102,11 +102,13 @@ export default async function SettingsPage() {
   }
 
   let merchantWebhook = false
+  let cardDefault = true
   let revolutStatus: Awaited<ReturnType<typeof getRevolutStatus>> | null = null
   if (roleIsAdmin(profile?.role)) {
     try {
       revolutStatus = await getRevolutStatus()
       merchantWebhook = await merchantWebhookRegistered()
+      cardDefault = await cardPaymentsDefault()
     } catch {}
   }
 
@@ -238,6 +240,7 @@ export default async function SettingsPage() {
           receiptsNote={revolutStatus.receiptsNote}
           merchantConfigured={merchantConfigured()}
           merchantWebhookRegistered={merchantWebhook}
+          cardPaymentsDefault={cardDefault}
         />
       ) : null}
 

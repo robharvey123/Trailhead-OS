@@ -84,6 +84,16 @@ Then on any invoice or quote use the **Pay by card** panel:
 
 In the sandbox, pay with a Revolut test card to see the whole loop before going live.
 
+### Turning card payment on and off
+
+Card money settles through the Revolut merchant account, which can hold it before releasing it. Bank transfers land straight in the account.
+
+- **Settings, Revolut Business card, "Offer card payment on invoices".** On: clients see Pay by card on the online invoice, above bank transfer. Off: bank transfer only.
+- **Per invoice.** The Pay by card panel on an invoice has "On the online invoice": follow Settings, offer card on this invoice, or bank transfer only on this invoice.
+- A card link created by hand from the panel always works, whatever the switch says.
+
+Needs `supabase/migrations/20261204200000_card_payment_switch.sql`. Until it is run, card stays offered as before.
+
 ## 7. Supplier payments (payment drafts)
 
 Queue a payment in Trailhead OS and it appears in the Revolut app as a draft. Nothing is sent until you approve it there.

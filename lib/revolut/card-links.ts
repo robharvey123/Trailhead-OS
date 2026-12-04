@@ -7,7 +7,7 @@ import { decryptToken, encryptToken, tokenEncryptionReady } from '@/lib/crypto/t
 import { invoiceTotal, listPayments, recalcInvoicePaymentState } from '@/lib/db/invoice-payments'
 import { sendInvoicePaidNotification } from '@/lib/stripe/notifications'
 import { calculateTotals, roundMoney, type CardPaymentLink, type Invoice, type LineItem } from '@/lib/types'
-import { cancelOrder, createMerchantWebhook, createOrder, deleteMerchantWebhook, getOrder } from '@/lib/revolut/merchant'
+import { cancelOrder, createMerchantWebhook, createOrder, deleteMerchantWebhook, getOrder, merchantConfigured } from '@/lib/revolut/merchant'
 
 const PROVIDER = 'revolut_merchant'
 const LINK_SELECT = 'id, entity_type, entity_id, order_id, checkout_url, amount, currency, description, state, paid_at, created_at'
@@ -245,4 +245,60 @@ export async function merchantWebhookRegistered(): Promise<boolean> {
   const admin = createAdminClient()
   const { data } = await admin.from('bank_connections').select('webhook_id').eq('provider', PROVIDER).maybeSingle<{ webhook_id: string | null }>()
   return Boolean(data?.webhook_id)
+}
+
+// ── Offering card payment to clients ────────────────────────────────────────
+// Card money settles through the merchant account, which can hold it for a
+// while. Bank transfers land straight in the account, so card is a switch:
+// a default in Settings plus a per-invoice override.
+
+/** Card is offered when the merchant key is set and the invoice's own choice, or else the default, says so. */
+export function resolveCardOffer(input: { configured: boolean; defaultOn: boolean; override: boolean | null | undefined }): boolean {
+  if (!input.configured) return false
+  return input.override ?? input.defaultOn
+}
+
+/** The Settings default. On until someone turns it off, and on if the column is not there yet. */
+export async function cardPaymentsDefault(): Promise<boolean> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('bank_connections')
+    .select('card_payments_enabled')
+    .eq('provider', PROVIDER)
+    .maybeSingle<{ card_payments_enabled: boolean | null }>()
+  if (error || !data) return true
+  return data.card_payments_enabled !== false
+}
+
+export async function setCardPaymentsDefault(enabled: boolean): Promise<void> {
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('bank_connections')
+    .upsert({ provider: PROVIDER, card_payments_enabled: enabled }, { onConflict: 'provider' })
+  if (error) throw new Error(`Could not save the card payment setting: ${error.message}. Run the card payment switch migration in Supabase.`)
+}
+
+/** An invoice's own choice: true, false, or null to follow the default. Null if the column is not there yet. */
+export async function invoiceCardOverride(invoiceId: string): Promise<boolean | null> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('invoices')
+    .select('card_payment_override')
+    .eq('id', invoiceId)
+    .maybeSingle<{ card_payment_override: boolean | null }>()
+  if (error || !data) return null
+  return data.card_payment_override ?? null
+}
+
+export async function setInvoiceCardOverride(invoiceId: string, override: boolean | null): Promise<void> {
+  const admin = createAdminClient()
+  const { error } = await admin.from('invoices').update({ card_payment_override: override }).eq('id', invoiceId)
+  if (error) throw new Error(`Could not save the card payment choice: ${error.message}. Run the card payment switch migration in Supabase.`)
+}
+
+/** Whether the client invoice page should offer "Pay by card" for this invoice. */
+export async function cardOfferedForInvoice(invoiceId: string): Promise<boolean> {
+  if (!merchantConfigured()) return false
+  const [defaultOn, override] = await Promise.all([cardPaymentsDefault(), invoiceCardOverride(invoiceId)])
+  return resolveCardOffer({ configured: true, defaultOn, override })
 }

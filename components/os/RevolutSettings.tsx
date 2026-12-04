@@ -14,6 +14,7 @@ export default function RevolutSettings({
   receiptsNote,
   merchantConfigured,
   merchantWebhookRegistered,
+  cardPaymentsDefault,
 }: {
   configured: boolean
   sandbox: boolean
@@ -23,6 +24,7 @@ export default function RevolutSettings({
   receiptsNote: string | null
   merchantConfigured: boolean
   merchantWebhookRegistered: boolean
+  cardPaymentsDefault: boolean
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState<'sync' | 'webhook' | 'merchant-webhook' | null>(null)
@@ -39,6 +41,27 @@ export default function RevolutSettings({
       }
     } finally {
       setBusy(null)
+    }
+  }
+
+  const [savingCard, setSavingCard] = useState(false)
+
+  async function setCardDefault(enabled: boolean) {
+    setSavingCard(true)
+    try {
+      const res = await fetch('/api/bank/card-payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) toast.error(data.error ?? 'Could not save')
+      else {
+        toast.success(enabled ? 'Card payment is offered on invoices.' : 'Invoices are bank transfer only.')
+        router.refresh()
+      }
+    } finally {
+      setSavingCard(false)
     }
   }
 
@@ -93,6 +116,23 @@ export default function RevolutSettings({
 
       <div className="mt-6 border-t border-[color:var(--border)] pt-4">
         <p className="text-sm font-medium text-[color:var(--text)]">Card payments</p>
+        {merchantConfigured ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--border)] p-4">
+            <div>
+              <p className="text-sm font-medium text-[color:var(--text)]">
+                Offer card payment on invoices: {cardPaymentsDefault ? 'On' : 'Off'}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--text-3)]">
+                {cardPaymentsDefault
+                  ? 'Clients see Pay by card on the online invoice, above bank transfer. Card money settles through the merchant account.'
+                  : 'Clients see bank transfer only, which lands straight in the account. Any single invoice can still be set to offer card.'}
+              </p>
+            </div>
+            <button type="button" disabled={savingCard} onClick={() => void setCardDefault(!cardPaymentsDefault)} className="btn btn-ghost">
+              {savingCard ? 'Saving...' : cardPaymentsDefault ? 'Turn off' : 'Turn on'}
+            </button>
+          </div>
+        ) : null}
         {merchantConfigured ? (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button

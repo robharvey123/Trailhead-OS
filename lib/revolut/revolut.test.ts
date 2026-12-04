@@ -5,6 +5,7 @@ import { matchIncomingPayment, referenceNamesInvoice, type OpenInvoice } from '@
 import { normaliseTransaction, suggestCategory } from '@/lib/revolut/normalise'
 import { buildCounterparty, draftStatus, toPayees, validatePayment } from '@/lib/revolut/payments'
 import { expenseDetails, mapRevolutCategory, receiptExtension } from '@/lib/revolut/receipts'
+import { resolveCardOffer } from '@/lib/revolut/card-links'
 import { verifyRevolutSignature } from '@/lib/revolut/webhook'
 
 const invoices: OpenInvoice[] = [
@@ -217,5 +218,15 @@ describe('revolut receipts', () => {
       receipt_ids: ['r1'],
     })
     expect(expenseDetails({ id: 'e2', expense_date: '2026-12-01' })).toMatchObject({ revolut_category: null, tax_rate_percent: null, receipt_ids: [] })
+  })
+})
+
+describe('resolveCardOffer', () => {
+  it('needs the merchant key, then the invoice choice beats the default', () => {
+    expect(resolveCardOffer({ configured: false, defaultOn: true, override: true })).toBe(false)
+    expect(resolveCardOffer({ configured: true, defaultOn: true, override: null })).toBe(true)
+    expect(resolveCardOffer({ configured: true, defaultOn: false, override: undefined })).toBe(false)
+    expect(resolveCardOffer({ configured: true, defaultOn: false, override: true })).toBe(true)
+    expect(resolveCardOffer({ configured: true, defaultOn: true, override: false })).toBe(false)
   })
 })
