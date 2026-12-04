@@ -3,8 +3,10 @@ import { redirect } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import PageHeader from '@/components/ui/PageHeader'
 import BankFeedClient from '@/components/os/BankFeedClient'
+import BankGroupsClient from '@/components/os/BankGroupsClient'
 import BankImportButton from '@/components/os/BankImportButton'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import { listBankRules } from '@/lib/bank/bulk'
 import { listBankTransactions } from '@/lib/db/bank'
 import { revolutConfigured } from '@/lib/revolut/client'
 import { loadOpenInvoices } from '@/lib/revolut/sync'
@@ -21,7 +23,7 @@ const TABS: Array<{ value: BankReviewStatus | 'all'; label: string }> = [
   { value: 'all', label: 'All' },
 ]
 
-export default async function BankFeedPage({ searchParams }: { searchParams?: Promise<{ tab?: string }> }) {
+export default async function BankFeedPage({ searchParams }: { searchParams?: Promise<{ tab?: string; view?: string }> }) {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase)
   if (!roleIsAdmin(profile?.role)) redirect('/expenses')
@@ -29,9 +31,12 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
   const resolved = searchParams ? await searchParams : undefined
   const tab = TABS.find((t) => t.value === resolved?.tab)?.value ?? 'new'
 
-  const [transactions, openInvoices] = await Promise.all([
-    listBankTransactions(supabase as unknown as SupabaseClient, { status: tab, limit: 500 }).catch(() => []),
+  const grouped = tab === 'new' && resolved?.view === 'groups'
+
+  const [transactions, openInvoices, rules] = await Promise.all([
+    listBankTransactions(supabase as unknown as SupabaseClient, { status: tab, limit: grouped ? 2000 : 500 }).catch(() => []),
     loadOpenInvoices(supabase as unknown as SupabaseClient).catch(() => []),
+    grouped ? listBankRules(supabase as unknown as SupabaseClient) : Promise.resolve([]),
   ])
 
   // Invoice numbers for rows already matched (they may no longer be open).
@@ -80,12 +85,39 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
         ))}
       </div>
 
-      <BankFeedClient
-        transactions={transactions}
-        openInvoices={openInvoices}
-        invoiceNumbers={invoiceNumbers}
-        configured={revolutConfigured()}
-      />
+      {tab === 'new' ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-[color:var(--text-3)]">View</span>
+          {[
+            { href: '/expenses/bank', label: 'Line by line', active: !grouped },
+            { href: '/expenses/bank?view=groups', label: 'Grouped by merchant', active: grouped },
+          ].map((v) => (
+            <Link
+              key={v.href}
+              href={v.href}
+              className={`rounded-pill border px-3 py-1.5 transition ${
+                v.active
+                  ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
+                  : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:border-[color:var(--accent)] hover:text-[color:var(--text)]'
+              }`}
+            >
+              {v.label}
+            </Link>
+          ))}
+          {grouped ? <span className="text-[color:var(--text-3)]">Tick merchants, pick a category, and code them in one go.</span> : null}
+        </div>
+      ) : null}
+
+      {grouped ? (
+        <BankGroupsClient transactions={transactions} rules={rules} />
+      ) : (
+        <BankFeedClient
+          transactions={transactions}
+          openInvoices={openInvoices}
+          invoiceNumbers={invoiceNumbers}
+          configured={revolutConfigured()}
+        />
+      )}
     </div>
   )
 }

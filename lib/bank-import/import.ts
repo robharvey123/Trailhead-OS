@@ -1,6 +1,7 @@
 // Writes a parsed statement into the bank feed and links it to what is
 // already in the books. Runs as the signed-in admin, under RLS.
 
+import { applyBankRules } from '@/lib/bank/bulk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { planLinks, toBankRows, type LinkExpense, type LinkPayment, type LinkTx, type ParsedStatement } from './statement'
 
@@ -126,6 +127,9 @@ export async function importStatement(supabase: SupabaseClient, statement: Parse
       .update({ review_status: 'expensed', expense_id: link.expenseId, review_note: 'Linked to an expense already recorded.', reviewed_at: now })
       .eq('id', link.txKey)
   }
+
+  // Saved rules code what they recognise among the rest.
+  await applyBankRules(supabase)
 
   const linked = new Set([...plan.payments.map((p) => p.txKey), ...plan.expenses.map((e) => e.txKey)])
   const left = open.filter((r) => !linked.has(r.id))
