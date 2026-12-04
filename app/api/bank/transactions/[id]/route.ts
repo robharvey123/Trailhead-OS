@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireBankAdmin } from '@/lib/revolut/admin-route'
 import { recordBankPayment } from '@/lib/revolut/sync'
+import { checkExplainAccount } from '@/lib/books/explain'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ExpenseCategory } from '@/lib/types'
 
 export const runtime = 'nodejs'
@@ -28,6 +30,7 @@ type TxRow = {
  * Review one bank transaction.
  *   { action: 'expense', category?, description?, billable?, account_id?, engagement_id? }
  *   { action: 'match', invoice_id }
+ *   { action: 'explain', ledger_account_code }  posts the line straight to a ledger account
  *   { action: 'ignore' } | { action: 'reopen' }
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -61,12 +64,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     if (action === 'reopen') {
-      if (tx.review_status !== 'ignored') {
-        return NextResponse.json({ error: 'Only dismissed transactions can be reopened' }, { status: 400 })
+      if (tx.review_status !== 'ignored' && tx.review_status !== 'explained') {
+        return NextResponse.json({ error: 'Only dismissed or explained transactions can be reopened' }, { status: 400 })
       }
       const { error: upErr } = await auth.supabase
         .from('bank_transactions')
-        .update({ review_status: 'new', reviewed_at: null })
+        .update(tx.review_status === 'explained' ? { review_status: 'new', reviewed_at: null, ledger_account_code: null } : { review_status: 'new', reviewed_at: null })
         .eq('id', id)
       if (upErr) throw new Error(upErr.message)
       return NextResponse.json({ ok: true })
@@ -74,6 +77,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     if (tx.review_status !== 'new') {
       return NextResponse.json({ error: 'This transaction has already been reviewed' }, { status: 400 })
+    }
+
+    if (action === 'explain') {
+      const code = typeof body.ledger_account_code === 'string' ? body.ledger_account_code : null
+      const problem = await checkExplainAccount(auth.supabase as unknown as SupabaseClient, code)
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 })
+      const { error: upErr } = await auth.supabase
+        .from('bank_transactions')
+        .update({ review_status: 'explained', ledger_account_code: code, reviewed_at: now })
+        .eq('id', id)
+        .eq('review_status', 'new')
+      if (upErr) throw new Error(upErr.message)
+      return NextResponse.json({ ok: true })
     }
 
     if (action === 'expense') {

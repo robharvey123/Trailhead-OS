@@ -14,7 +14,7 @@ export interface ReconcileRow {
   currency: string
   state: string | null
   internal: boolean
-  review_status: 'new' | 'matched' | 'expensed' | 'ignored'
+  review_status: 'new' | 'matched' | 'expensed' | 'ignored' | 'explained'
 }
 
 export interface CurrencyReconciliation {

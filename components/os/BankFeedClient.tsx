@@ -23,16 +23,46 @@ function title(tx: BankTransaction): string {
   return tx.merchant_name ?? tx.description ?? tx.reference ?? (tx.direction === 'in' ? 'Money in' : 'Money out')
 }
 
+type ExplainAccount = { code: string; name: string }
+
+/** Explain a line straight to a ledger account: director's loan, transfer, tax and the like. */
+function ExplainControl({ tx, accounts, busy, act }: { tx: BankTransaction; accounts: ExplainAccount[]; busy: boolean; act: Parameters<typeof Row>[0]['act'] }) {
+  const [code, setCode] = useState('')
+  if (accounts.length === 0) return null
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <select value={code} onChange={(e) => setCode(e.target.value)} className="os-select px-3 py-2 text-sm" aria-label="Account">
+        <option value="">Or explain to an account</option>
+        {accounts.map((a) => (
+          <option key={a.code} value={a.code}>
+            {a.code} {a.name}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        disabled={busy || !code}
+        onClick={() => act(tx.id, { action: 'explain', ledger_account_code: code }, 'Explained.')}
+        className="btn btn-ghost"
+      >
+        Explain
+      </button>
+    </div>
+  )
+}
+
 function Row({
   tx,
   openInvoices,
   invoiceNumbers,
+  explainAccounts,
   busy,
   act,
 }: {
   tx: BankTransaction
   openInvoices: OpenInvoice[]
   invoiceNumbers: Record<string, string>
+  explainAccounts: ExplainAccount[]
   busy: boolean
   act: (id: string, body: Record<string, unknown>, done: string) => Promise<{ expense_id?: string } | null>
 }) {
@@ -91,6 +121,15 @@ function Row({
           <Link href={`/expenses/${tx.expense_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
             View expense
           </Link>
+        ) : tx.review_status === 'explained' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/books/accounts/${tx.ledger_account_code ?? ''}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+              {tx.ledger_account_code} {explainAccounts.find((a) => a.code === tx.ledger_account_code)?.name ?? 'Explained'}
+            </Link>
+            <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'reopen' }, 'Moved back to review.')} className="btn btn-ghost">
+              Undo
+            </button>
+          </div>
         ) : tx.review_status === 'ignored' ? (
           <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'reopen' }, 'Moved back to review.')} className="btn btn-ghost">
             Reopen
@@ -124,6 +163,7 @@ function Row({
             <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'ignore' }, 'Dismissed.')} className="btn btn-ghost">
               Dismiss
             </button>
+            <ExplainControl tx={tx} accounts={explainAccounts} busy={busy} act={act} />
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -146,6 +186,7 @@ function Row({
             <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'ignore' }, 'Dismissed.')} className="btn btn-ghost">
               Dismiss
             </button>
+            <ExplainControl tx={tx} accounts={explainAccounts} busy={busy} act={act} />
           </div>
         )}
       </td>
@@ -158,11 +199,14 @@ export default function BankFeedClient({
   openInvoices,
   invoiceNumbers,
   configured,
+  explainAccounts = [],
 }: {
   transactions: BankTransaction[]
   openInvoices: OpenInvoice[]
   invoiceNumbers: Record<string, string>
   configured: boolean
+  /** Ledger accounts a line can be explained to. Empty until the ledger migration is run. */
+  explainAccounts?: ExplainAccount[]
 }) {
   const router = useRouter()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -246,7 +290,15 @@ export default function BankFeedClient({
             </thead>
             <tbody>
               {transactions.map((tx) => (
-                <Row key={tx.id} tx={tx} openInvoices={openInvoices} invoiceNumbers={invoiceNumbers} busy={busyId === tx.id} act={act} />
+                <Row
+                  key={tx.id}
+                  tx={tx}
+                  openInvoices={openInvoices}
+                  invoiceNumbers={invoiceNumbers}
+                  explainAccounts={explainAccounts}
+                  busy={busyId === tx.id}
+                  act={act}
+                />
               ))}
             </tbody>
           </table>

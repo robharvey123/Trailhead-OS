@@ -8,6 +8,8 @@ import BankImportButton from '@/components/os/BankImportButton'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { listBankRules } from '@/lib/bank/bulk'
 import { listBankTransactions } from '@/lib/db/bank'
+import { NOT_FOR_EXPLAINING } from '@/lib/books/explain'
+import { listLedgerAccounts } from '@/lib/books/ledger-data'
 import { revolutConfigured } from '@/lib/revolut/client'
 import { loadOpenInvoices } from '@/lib/revolut/sync'
 import { createClient } from '@/lib/supabase/server'
@@ -19,6 +21,7 @@ const TABS: Array<{ value: BankReviewStatus | 'all'; label: string }> = [
   { value: 'new', label: 'To review' },
   { value: 'matched', label: 'Matched to invoices' },
   { value: 'expensed', label: 'Expenses' },
+  { value: 'explained', label: 'Explained' },
   { value: 'ignored', label: 'Dismissed' },
   { value: 'all', label: 'All' },
 ]
@@ -33,11 +36,16 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
 
   const grouped = tab === 'new' && resolved?.view === 'groups'
 
-  const [transactions, openInvoices, rules] = await Promise.all([
+  const [transactions, openInvoices, rules, ledgerAccounts] = await Promise.all([
     listBankTransactions(supabase as unknown as SupabaseClient, { status: tab, limit: grouped ? 2000 : 500 }).catch(() => []),
     loadOpenInvoices(supabase as unknown as SupabaseClient).catch(() => []),
     grouped ? listBankRules(supabase as unknown as SupabaseClient) : Promise.resolve([]),
+    // Empty until the ledger migration is run, which hides the explain controls.
+    listLedgerAccounts(supabase as unknown as SupabaseClient).catch(() => []),
   ])
+  const explainAccounts = ledgerAccounts
+    .filter((a) => !a.archived && !a.bankAccountId && !NOT_FOR_EXPLAINING.has(a.code))
+    .map((a) => ({ code: a.code, name: a.name }))
 
   // Invoice numbers for rows already matched (they may no longer be open).
   const matchedIds = [...new Set(transactions.map((t) => t.invoice_id).filter((id): id is string => Boolean(id)))]
@@ -109,13 +117,14 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
       ) : null}
 
       {grouped ? (
-        <BankGroupsClient transactions={transactions} rules={rules} />
+        <BankGroupsClient transactions={transactions} rules={rules} explainAccounts={explainAccounts} />
       ) : (
         <BankFeedClient
           transactions={transactions}
           openInvoices={openInvoices}
           invoiceNumbers={invoiceNumbers}
           configured={revolutConfigured()}
+          explainAccounts={explainAccounts}
         />
       )}
     </div>

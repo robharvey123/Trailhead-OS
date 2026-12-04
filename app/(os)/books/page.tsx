@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import BooksSalesTable from '@/components/os/BooksSalesTable'
+import BooksTabs from '@/components/os/BooksTabs'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { PERIOD_KEYS, periodRange, profitAndLoss, thresholdTracker } from '@/lib/books/books'
@@ -73,9 +74,6 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
         description="Profit and loss from your invoices and expenses, in pounds. Sales count on the invoice date, before VAT."
         actions={
           <>
-            <Link href="/books/vat" className="btn btn-ghost">
-              VAT return
-            </Link>
             <Link href="/expenses/bank/reconcile" className="btn btn-ghost">
               Reconciliation
             </Link>
@@ -84,6 +82,7 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
             </a>
           </>
         }
+        tabs={<BooksTabs active="/books" />}
       />
 
       <div className="flex flex-wrap gap-2">
