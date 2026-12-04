@@ -149,7 +149,7 @@ export default function CardPaymentPanel({
           )}
           <p className="text-xs text-[color:var(--text-3)]">
             {entityType === 'invoice'
-              ? 'The link is for the outstanding balance and is included in the invoice email. Payment is recorded on the invoice automatically.'
+              ? 'Clients can already pay by card from the online invoice. Use this for a direct checkout link for the outstanding balance. Payment is recorded on the invoice automatically.'
               : 'Use the full total or a deposit. Send the link to the client; this panel shows when it is paid.'}
           </p>
 

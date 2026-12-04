@@ -52,7 +52,10 @@ export async function createCardLink(input: {
   entityType: 'invoice' | 'quote'
   entityId: string
   amount?: number
-  userId: string
+  /** Null when the client starts checkout from the invoice page. */
+  userId: string | null
+  /** Where Revolut sends the payer afterwards. Defaults to /paid. */
+  redirectUrl?: string
 }): Promise<CardPaymentLink> {
   const admin = createAdminClient()
   let amount: number
@@ -124,7 +127,7 @@ export async function createCardLink(input: {
     description,
     reference,
     email,
-    redirectUrl: `${appUrl()}/paid`,
+    redirectUrl: input.redirectUrl ?? `${appUrl()}/paid`,
   })
   if (!order.checkout_url) throw new Error('Revolut did not return a checkout link')
 

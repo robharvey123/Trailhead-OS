@@ -7,6 +7,7 @@ import { getInvoiceById } from '@/lib/db/invoices'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { getCompanySettings, getBankAccountForCurrency } from '@/lib/company-settings'
 import { renderInvoicePdf } from '@/lib/pdf/InvoicePDF'
+import { invoicePayUrl } from '@/lib/invoices/links'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 
 export async function GET(
@@ -41,7 +42,7 @@ export async function GET(
   ])
   const workstream =
     workstreams.find((item) => item.id === invoice.workstream_id) ?? null
-  const buffer = await renderInvoicePdf(invoice, contact, workstream, companySettings, bankAccount, account, payments, remittanceAccounts)
+  const buffer = await renderInvoicePdf(invoice, contact, workstream, companySettings, bankAccount, account, payments, remittanceAccounts, invoice.public_token ? invoicePayUrl(invoice.public_token) : null)
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { supabaseService } from '@/lib/supabase/service'
 import { resend, DEFAULT_RESEND_FROM } from '@/lib/email/resend'
 import { calculateTotals, roundMoney, type Invoice } from '@/lib/types'
+import { formatMoney } from '@/lib/money'
+import { runInvoiceReminders } from '@/lib/invoices/reminders'
 
 export const maxDuration = 60
 
@@ -9,7 +11,11 @@ export const maxDuration = 60
  * Daily cron: flip sent invoices whose due date has passed to 'overdue', and
  * email Rob a one-line chase for each newly-overdue invoice. Only 'sent'
  * invoices transition, so already-overdue ones are never re-emailed. Draft and
- * paid invoices are untouched. Client-facing dunning stays manual.
+ * paid invoices are untouched.
+ *
+ * Then client reminders: every invoice with automatic reminders switched on
+ * gets the email for its stage (3 days before due, due date, 7, 14 and 30
+ * days overdue). See lib/invoices/reminders.ts.
  */
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization')
@@ -35,7 +41,8 @@ export async function GET(request: Request) {
   }
 
   if (!due || due.length === 0) {
-    return NextResponse.json({ ok: true, flagged: 0 })
+    const reminders = await runInvoiceReminders()
+    return NextResponse.json({ ok: true, flagged: 0, reminders })
   }
 
   const ids = (due as Invoice[]).filter((inv) => inv.status === 'sent').map((inv) => inv.id)
@@ -81,8 +88,9 @@ export async function GET(request: Request) {
             <p>Invoice <strong>${invoice.invoice_number}</strong> is now overdue.</p>
             <ul>
               <li>Client: ${client}</li>
-              <li>Outstanding: £${total.toFixed(2)}</li>
+              <li>Outstanding: ${formatMoney(total, invoice.currency ?? 'GBP')}</li>
               <li>Days overdue: ${daysOverdue}</li>
+              <li>Client reminders: ${invoice.auto_reminders ? 'automatic' : 'off'}</li>
               <li>Due date: ${invoice.due_date}</li>
             </ul>
             <p><a href="${(process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '')}/invoicing/${invoice.id}">Open invoice</a></p>
@@ -94,9 +102,12 @@ export async function GET(request: Request) {
     }
   }
 
+  const reminders = await runInvoiceReminders()
+
   return NextResponse.json({
     ok: true,
     flagged: ids.length,
+    reminders,
     emailed: Boolean(resend && notificationEmail),
     errors: errors.length ? errors : undefined,
   })

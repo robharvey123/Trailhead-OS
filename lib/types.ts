@@ -740,9 +740,31 @@ export interface Invoice {
   notes: string | null
   freeagent_invoice_url?: string | null
   freeagent_synced_at?: string | null
+  /** Client invoice page token (/pay/<token>). Null = no live link. */
+  public_token?: string | null
+  published_at?: string | null
+  sent_at?: string | null
+  sent_to?: string[]
+  first_viewed_at?: string | null
+  last_viewed_at?: string | null
+  view_count?: number
+  auto_reminders?: boolean
+  last_reminder_at?: string | null
   created_at: string
   updated_at: string
   deleted_at?: string | null
+}
+
+export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'revoked' | 'paid'
+export type InvoiceReminderStage = 'pre_due' | 'due' | 'overdue_7' | 'overdue_14' | 'overdue_30' | 'manual'
+
+export interface InvoiceEvent {
+  id: string
+  invoice_id: string
+  type: InvoiceEventType
+  stage: InvoiceReminderStage | null
+  meta: Record<string, unknown>
+  created_at: string
 }
 
 export interface InvoiceTotals {

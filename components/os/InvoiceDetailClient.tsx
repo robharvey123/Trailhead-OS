@@ -5,12 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { getInvoiceBillToDisplay } from '@/lib/invoice-bill-to'
-import { calculateTotals, roundMoney, type Account, type Contact, type Invoice, type InvoicePayment, type InvoiceStatus, type Workstream } from '@/lib/types'
+import { calculateTotals, roundMoney, type Account, type Contact, type Invoice, type InvoiceEvent, type InvoicePayment, type InvoiceStatus, type Workstream } from '@/lib/types'
 import { formatMoney } from '@/lib/money'
 import PageHeader from '@/components/ui/PageHeader'
 import ConfirmDialog from './ConfirmDialog'
 import CardPaymentPanel from './CardPaymentPanel'
 import InvoicePayments from './InvoicePayments'
+import InvoiceSharePanel from './InvoiceSharePanel'
 import RecordEmailDialog from './RecordEmailDialog'
 import WorkstreamBadge from './WorkstreamBadge'
 import StatusBadge from './StatusBadge'
@@ -26,6 +27,8 @@ export default function InvoiceDetailClient({
   warning,
   isAdmin = false,
   bankAccountLabel = null,
+  events = [],
+  linkUrl = null,
 }: {
   invoice: Invoice
   contact: Contact | null
@@ -37,6 +40,9 @@ export default function InvoiceDetailClient({
   isAdmin?: boolean
   /** Bank account printed on this invoice's PDF and email. */
   bankAccountLabel?: string | null
+  events?: InvoiceEvent[]
+  /** Client invoice page URL, when the invoice has a live link. */
+  linkUrl?: string | null
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -234,21 +240,24 @@ export default function InvoiceDetailClient({
             >
               Download PDF
             </a>
-            <RecordEmailDialog
-              kind="invoice"
-              recordId={invoice.id}
-              buttonLabel="Email invoice"
-              dialogTitle="Email invoice"
-              defaultRecipient={billTo.bill_to_email ?? contact?.email ?? null}
-              defaultSubject={`Invoice ${invoice.invoice_number}`}
-              defaultMessage={`Hi,\n\nPlease find the attached invoice ${invoice.invoice_number}.\n\nThank you.`}
-              buttonClassName="btn btn-ghost"
-              // Emailing the invoice IS sending it. Without this the client has
-              // the invoice while the OS still records it as a draft.
-              onSent={async () => {
-                if (invoice.status === 'draft') await updateStatus('sent')
-              }}
-            />
+            {invoice.status !== 'cancelled' ? (
+              <RecordEmailDialog
+                kind="invoice"
+                recordId={invoice.id}
+                purpose="send"
+                buttonLabel={invoice.status === 'draft' ? 'Send invoice' : 'Email invoice again'}
+                dialogTitle={invoice.status === 'draft' ? `Send ${invoice.invoice_number}` : `Email ${invoice.invoice_number} again`}
+                hint="The email carries a View and pay button (card or bank transfer), your bank details and the PDF."
+                defaultRecipient={(invoice.sent_to ?? []).join(', ') || billTo.bill_to_email || contact?.email || null}
+                defaultSubject={`Invoice ${invoice.invoice_number} from Trailhead Holdings Ltd`}
+                defaultMessage={`Hi,\n\nPlease find invoice ${invoice.invoice_number} below. You can view and pay it online, by card or bank transfer, using the button.\n\nThanks,\nRob`}
+                remindersDefault={invoice.status === 'draft' ? true : Boolean(invoice.auto_reminders)}
+                submitLabel={invoice.status === 'draft' ? 'Send invoice' : 'Send'}
+                buttonClassName={invoice.status === 'draft' ? 'btn btn-primary' : 'btn btn-ghost'}
+                // The send creates the client link and moves a draft to sent.
+                onSent={() => router.refresh()}
+              />
+            ) : null}
             {isAdmin ? (
               faUrl ? (
                 <a
@@ -282,7 +291,7 @@ export default function InvoiceDetailClient({
             {invoice.status === 'draft' ? (
               <Link
                 href={`/invoicing/${invoice.id}/edit`}
-                className="btn btn-primary"
+                className="btn btn-ghost"
               >
                 Edit
               </Link>
@@ -438,6 +447,18 @@ export default function InvoiceDetailClient({
             </dl>
           </div>
 
+          {invoice.status !== 'cancelled' ? (
+            <InvoiceSharePanel
+              invoice={invoice}
+              events={events}
+              payments={payments}
+              balance={Math.max(balance, 0)}
+              recipient={billTo.bill_to_email ?? contact?.email ?? null}
+              phone={billTo.bill_to_phone ?? contact?.phone ?? null}
+              linkUrl={linkUrl}
+            />
+          ) : null}
+
           {invoice.status !== 'draft' && invoice.status !== 'cancelled' ? (
             <InvoicePayments
               invoiceId={invoice.id}
@@ -461,7 +482,7 @@ export default function InvoiceDetailClient({
 
           <div className="os-card p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="os-section-title">Payment</h2>
+              <h2 className="os-section-title">Stripe</h2>
               {subscriptionState.isRecurring && subscriptionState.interval ? (
                 <span className="rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
                   Recurring: {formatMoney(totals.total, invoice.currency)}/{subscriptionState.interval}
@@ -514,9 +535,9 @@ export default function InvoiceDetailClient({
                   disabled={paymentLoading}
                   className="btn btn-ghost"
                 >
-                  {paymentLoading ? 'Generating...' : 'Send payment link'}
+                  {paymentLoading ? 'Generating...' : 'Create Stripe link'}
                 </button>
-                <p className="text-sm text-[color:var(--text-2)]">Client can pay online at this link.</p>
+                <p className="text-sm text-[color:var(--text-2)]">Optional. Card payments already work from the online invoice through Revolut.</p>
               </div>
             )}
 
@@ -544,7 +565,7 @@ export default function InvoiceDetailClient({
                     disabled={updatingStatus !== null}
                     className="btn btn-primary"
                   >
-                    {updatingStatus === 'sent' ? 'Updating...' : 'Mark as sent (already emailed)'}
+                    {updatingStatus === 'sent' ? 'Updating...' : 'Mark as sent (sent outside the OS)'}
                   </button>
                   <button
                     type="button"
