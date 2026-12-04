@@ -1323,7 +1323,8 @@ export interface Expense {
   invoice_id: string | null
   tax_deductible: boolean
   notes: string | null
-  source: 'os' | 'cowork' | 'import'
+  source: 'os' | 'cowork' | 'import' | 'bank'
+  bank_transaction_id?: string | null
   user_id: string
 }
 
@@ -2158,6 +2159,7 @@ export interface InvoicePayment {
   reference: string | null
   notes: string | null
   stripe_payment_intent_id: string | null
+  bank_transaction_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -2197,4 +2199,51 @@ export interface RemittanceAccount {
   print_by_default: boolean
   created_at: string
   updated_at: string
+}
+
+// ── Bank feed (Revolut) ────────────────────────────────
+
+export type BankReviewStatus = 'new' | 'matched' | 'expensed' | 'ignored'
+
+export interface BankAccount {
+  id: string
+  provider: string
+  external_id: string
+  name: string | null
+  currency: string
+  balance: number
+  state: string | null
+  synced_at: string
+}
+
+export interface BankTransaction {
+  id: string
+  external_id: string
+  type: string | null
+  state: string | null
+  direction: 'in' | 'out'
+  amount: number
+  fee: number
+  currency: string
+  bill_amount: number | null
+  bill_currency: string | null
+  description: string | null
+  reference: string | null
+  merchant_name: string | null
+  internal: boolean
+  occurred_at: string
+  completed_at: string | null
+  review_status: BankReviewStatus
+  suggested_category: ExpenseCategory | null
+  suggested_invoice_id: string | null
+  invoice_id: string | null
+  expense_id: string | null
+  review_note: string | null
+}
+
+export interface CashPosition {
+  accounts: Array<{ currency: string; balance: number; name: string | null }>
+  flows: Array<{ currency: string; in: number; out: number }>
+  syncedAt: string | null
+  toReview: number
 }

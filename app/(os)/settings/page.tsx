@@ -14,6 +14,9 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { getFreeAgentStatus } from '@/lib/freeagent/client'
 import FreeAgentSettings from '@/components/os/FreeAgentSettings'
+import RevolutSettings from '@/components/os/RevolutSettings'
+import { revolutIsSandbox } from '@/lib/revolut/client'
+import { getRevolutStatus } from '@/lib/revolut/sync'
 import ProfileSettingsForm from '@/components/os/ProfileSettingsForm'
 import CoworkActivityPanel, { type CoworkActivityRow } from '@/components/os/CoworkActivityPanel'
 import type { PricingTier, Workstream } from '@/lib/types'
@@ -93,6 +96,13 @@ export default async function SettingsPage() {
   if (roleIsAdmin(profile?.role)) {
     try {
       freeAgentStatus = await getFreeAgentStatus()
+    } catch {}
+  }
+
+  let revolutStatus: Awaited<ReturnType<typeof getRevolutStatus>> | null = null
+  if (roleIsAdmin(profile?.role)) {
+    try {
+      revolutStatus = await getRevolutStatus()
     } catch {}
   }
 
@@ -213,6 +223,16 @@ export default async function SettingsPage() {
           </div>
         </section>
       </div>
+
+      {revolutStatus ? (
+        <RevolutSettings
+          configured={revolutStatus.configured}
+          sandbox={revolutIsSandbox()}
+          webhookRegistered={revolutStatus.webhookRegistered}
+          lastSyncedAt={revolutStatus.lastSyncedAt}
+          lastSyncError={revolutStatus.lastSyncError}
+        />
+      ) : null}
 
       {freeAgentStatus ? (
         <FreeAgentSettings

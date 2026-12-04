@@ -1,0 +1,231 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { formatCurrencyWithCode } from '@/lib/format'
+import type { OpenInvoice } from '@/lib/revolut/match'
+import type { BankTransaction, ExpenseCategory } from '@/lib/types'
+
+const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  travel: 'Travel',
+  software: 'Software',
+  equipment: 'Equipment',
+  meals: 'Meals',
+  subscriptions: 'Subscriptions',
+  other: 'Other',
+}
+
+const dateFmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/London' })
+
+function title(tx: BankTransaction): string {
+  return tx.merchant_name ?? tx.description ?? tx.reference ?? (tx.direction === 'in' ? 'Money in' : 'Money out')
+}
+
+function Row({
+  tx,
+  openInvoices,
+  invoiceNumbers,
+  busy,
+  act,
+}: {
+  tx: BankTransaction
+  openInvoices: OpenInvoice[]
+  invoiceNumbers: Record<string, string>
+  busy: boolean
+  act: (id: string, body: Record<string, unknown>, done: string) => Promise<{ expense_id?: string } | null>
+}) {
+  const candidates = openInvoices.filter((i) => i.currency === tx.currency)
+  const [category, setCategory] = useState<ExpenseCategory>(tx.suggested_category ?? 'other')
+  const [billable, setBillable] = useState(false)
+  const [invoiceId, setInvoiceId] = useState(
+    tx.suggested_invoice_id && candidates.some((i) => i.id === tx.suggested_invoice_id) ? tx.suggested_invoice_id : ''
+  )
+  const pending = tx.state !== 'completed'
+  const sub = [tx.reference && tx.reference !== title(tx) ? tx.reference : null, tx.merchant_name && tx.description !== tx.merchant_name ? tx.description : null]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <tr className="border-t border-[color:var(--border)] align-top">
+      <td className="whitespace-nowrap py-4 pr-4 text-[color:var(--text-2)]">{dateFmt.format(new Date(tx.completed_at ?? tx.occurred_at))}</td>
+      <td className="py-4 pr-4">
+        <p className="font-medium text-[color:var(--text)]">{title(tx)}</p>
+        {sub ? <p className="text-xs text-[color:var(--text-3)]">{sub}</p> : null}
+        {pending ? <p className="text-xs text-[var(--amber-strong)]">Pending</p> : null}
+        {tx.review_status === 'new' && tx.direction === 'in' && tx.review_note ? (
+          <p className="text-xs text-[color:var(--text-3)]">{tx.review_note}</p>
+        ) : null}
+      </td>
+      <td className={`whitespace-nowrap py-4 pr-4 text-right font-medium ${tx.direction === 'in' ? 'text-[var(--emerald-strong)]' : 'text-[color:var(--text)]'}`}>
+        {tx.direction === 'in' ? '+' : '-'}
+        {formatCurrencyWithCode(tx.amount, tx.currency)}
+        {tx.bill_currency && tx.bill_currency !== tx.currency && tx.bill_amount != null ? (
+          <p className="text-xs font-normal text-[color:var(--text-3)]">{formatCurrencyWithCode(tx.bill_amount, tx.bill_currency)}</p>
+        ) : null}
+      </td>
+      <td className="py-4">
+        {tx.review_status === 'matched' && tx.invoice_id ? (
+          <Link href={`/invoicing/${tx.invoice_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+            Paid {invoiceNumbers[tx.invoice_id] ?? 'invoice'}
+          </Link>
+        ) : tx.review_status === 'expensed' && tx.expense_id ? (
+          <Link href={`/expenses/${tx.expense_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+            View expense
+          </Link>
+        ) : tx.review_status === 'ignored' ? (
+          <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'reopen' }, 'Moved back to review.')} className="btn btn-ghost">
+            Reopen
+          </button>
+        ) : tx.direction === 'out' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory)} className="os-select px-3 py-2 text-sm" aria-label="Category">
+              {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1.5 text-xs text-[color:var(--text-2)]">
+              <input type="checkbox" checked={billable} onChange={(e) => setBillable(e.target.checked)} />
+              Billable
+            </label>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                const res = await act(tx.id, { action: 'expense', category, billable }, 'Added to expenses.')
+                if (res?.expense_id) {
+                  toast('Attach the receipt?', { action: { label: 'Open expense', onClick: () => window.location.assign(`/expenses/${res.expense_id}`) } })
+                }
+              }}
+              className="btn btn-primary"
+            >
+              Add as expense
+            </button>
+            <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'ignore' }, 'Dismissed.')} className="btn btn-ghost">
+              Dismiss
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} className="os-select px-3 py-2 text-sm" aria-label="Invoice">
+              <option value="">{candidates.length ? 'Choose invoice' : `No open ${tx.currency} invoices`}</option>
+              {candidates.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.invoice_number} ({formatCurrencyWithCode(i.balance, i.currency)} due)
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={busy || !invoiceId || pending}
+              onClick={() => act(tx.id, { action: 'match', invoice_id: invoiceId }, 'Payment recorded on the invoice.')}
+              className="btn btn-primary"
+            >
+              Match
+            </button>
+            <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'ignore' }, 'Dismissed.')} className="btn btn-ghost">
+              Dismiss
+            </button>
+          </div>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+export default function BankFeedClient({
+  transactions,
+  openInvoices,
+  invoiceNumbers,
+  configured,
+}: {
+  transactions: BankTransaction[]
+  openInvoices: OpenInvoice[]
+  invoiceNumbers: Record<string, string>
+  configured: boolean
+}) {
+  const router = useRouter()
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
+
+  async function act(id: string, body: Record<string, unknown>, done: string) {
+    setBusyId(id)
+    try {
+      const res = await fetch(`/api/bank/transactions/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; expense_id?: string }
+      if (!res.ok) {
+        toast.error(data.error ?? 'Something went wrong')
+        return null
+      }
+      toast.success(done)
+      router.refresh()
+      return data
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function sync() {
+    setSyncing(true)
+    try {
+      const res = await fetch('/api/bank/sync', { method: 'POST' })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; transactions?: number; matched?: number }
+      if (!res.ok) toast.error(data.error ?? 'Sync failed')
+      else {
+        toast.success(`Synced ${data.transactions ?? 0} transactions${data.matched ? `, ${data.matched} matched to invoices` : ''}.`)
+        router.refresh()
+      }
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  return (
+    <div className="os-card p-6">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="text-sm text-[color:var(--text-2)]">
+          {transactions.length} transaction{transactions.length === 1 ? '' : 's'}
+        </p>
+        {configured ? (
+          <button type="button" onClick={sync} disabled={syncing} className="btn btn-ghost">
+            {syncing ? 'Syncing...' : 'Sync now'}
+          </button>
+        ) : (
+          <Link href="/settings" className="btn btn-ghost">
+            Connect Revolut
+          </Link>
+        )}
+      </div>
+      {transactions.length === 0 ? (
+        <div className="rounded-card border border-dashed border-[color:var(--border)] px-4 py-10 text-center text-sm text-[color:var(--text-3)]">
+          {configured ? 'Nothing here.' : 'Revolut is not connected yet. Add the API key in Vercel, then sync from Settings.'}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="text-left">
+              <tr>
+                <th className="os-label pb-3">Date</th>
+                <th className="os-label pb-3">Transaction</th>
+                <th className="os-label pb-3 text-right">Amount</th>
+                <th className="os-label pb-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transactions.map((tx) => (
+                <Row key={tx.id} tx={tx} openInvoices={openInvoices} invoiceNumbers={invoiceNumbers} busy={busyId === tx.id} act={act} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}

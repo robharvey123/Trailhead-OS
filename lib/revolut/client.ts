@@ -1,0 +1,183 @@
+// Revolut Business API client. Server only.
+//
+// Auth is an API key from the Revolut API Console (Authorization: Bearer) plus
+// an Ed25519 request signature. Production requires the signature; the sandbox
+// accepts requests without it but validates it when sent, so we always sign
+// when a signing key is configured.
+//
+// Signed message, no separators: timestamp(ms) + METHOD + path from /api +
+// query (no "?") + minified JSON body. Signature is the raw 64 bytes, base64.
+
+import { createPrivateKey, sign as cryptoSign, type KeyObject } from 'crypto'
+
+const DEFAULT_BASE = 'https://b2b.revolut.com'
+
+export function revolutBaseUrl(): string {
+  return (process.env.REVOLUT_BASE_URL ?? DEFAULT_BASE).replace(/\/+$/, '').replace(/\/api(\/\d\.\d)?$/, '')
+}
+
+export function revolutIsSandbox(): boolean {
+  return revolutBaseUrl().includes('sandbox')
+}
+
+export function revolutConfigured(): boolean {
+  return Boolean(process.env.REVOLUT_API_KEY)
+}
+
+let cachedKey: { pem: string; key: KeyObject } | null = null
+
+function signingKey(): KeyObject | null {
+  const raw = process.env.REVOLUT_SIGNING_PRIVATE_KEY
+  if (!raw) return null
+  // Vercel env vars often hold the PEM with literal "\n" sequences.
+  const pem = raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw
+  if (cachedKey?.pem === pem) return cachedKey.key
+  const key = createPrivateKey(pem)
+  cachedKey = { pem, key }
+  return key
+}
+
+/** Build the string Revolut expects to be signed. Exported for tests. */
+export function signingMessage(timestamp: string, method: string, pathFromApi: string, query: string, body: string): string {
+  return `${timestamp}${method.toUpperCase()}${pathFromApi}${query}${body}`
+}
+
+export function signRequest(key: KeyObject, message: string): string {
+  return cryptoSign(null, Buffer.from(message, 'utf8'), key).toString('base64')
+}
+
+export class RevolutError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+/**
+ * Call the Business API. `path` starts at /api, e.g. /api/1.0/accounts.
+ * `query` values are URL-encoded once and signed in that encoded form.
+ */
+export async function revolutFetch<T>(
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  opts: { query?: Record<string, string | number | undefined>; body?: unknown } = {}
+): Promise<T> {
+  const apiKey = process.env.REVOLUT_API_KEY
+  if (!apiKey) throw new RevolutError(0, 'Revolut is not configured. Set REVOLUT_API_KEY.')
+
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(opts.query ?? {})) {
+    if (v !== undefined && v !== '') params.set(k, String(v))
+  }
+  const query = params.toString()
+  const body = opts.body === undefined ? '' : JSON.stringify(opts.body)
+
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+  if (body) headers['Content-Type'] = 'application/json'
+
+  const key = signingKey()
+  if (key) {
+    const timestamp = String(Date.now())
+    headers['Revolut-Api-Timestamp'] = timestamp
+    headers['Revolut-Api-Signature'] = signRequest(key, signingMessage(timestamp, method, path, query, body))
+  } else if (!revolutIsSandbox()) {
+    throw new RevolutError(0, 'Revolut signing key missing. Set REVOLUT_SIGNING_PRIVATE_KEY.')
+  }
+
+  const res = await fetch(`${revolutBaseUrl()}${path}${query ? `?${query}` : ''}`, {
+    method,
+    headers,
+    body: body || undefined,
+    cache: 'no-store',
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new RevolutError(res.status, `Revolut ${method} ${path} failed (${res.status}): ${text.slice(0, 300)}`)
+  }
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
+}
+
+// ── API shapes (only the fields we read) ────────────────────────────────────
+
+export interface RevolutAccount {
+  id: string
+  name?: string
+  balance: number
+  currency: string
+  state?: string
+  public?: boolean
+}
+
+export interface RevolutLeg {
+  leg_id: string
+  account_id: string
+  amount: number
+  fee?: number
+  currency: string
+  bill_amount?: number
+  bill_currency?: string
+  description?: string
+  balance?: number
+  counterparty?: { id?: string; account_id?: string; account_type?: string }
+}
+
+export interface RevolutTransaction {
+  id: string
+  type: string
+  state: string
+  request_id?: string
+  reason_code?: string
+  created_at: string
+  updated_at?: string
+  completed_at?: string
+  reference?: string
+  merchant?: { name?: string; city?: string; category_code?: string; country?: string }
+  legs: RevolutLeg[]
+}
+
+export function listAccounts(): Promise<RevolutAccount[]> {
+  return revolutFetch<RevolutAccount[]>('GET', '/api/1.0/accounts')
+}
+
+const PAGE_SIZE = 500
+const MAX_PAGES = 10
+
+/**
+ * All transactions created in [from, to), newest first. The API pages by
+ * moving `to` back to the oldest created_at seen.
+ */
+export async function listTransactions(from: Date, to: Date = new Date()): Promise<RevolutTransaction[]> {
+  const seen = new Map<string, RevolutTransaction>()
+  let cursor = to
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const batch = await revolutFetch<RevolutTransaction[]>('GET', '/api/1.0/transactions', {
+      query: { from: from.toISOString(), to: cursor.toISOString(), count: PAGE_SIZE },
+    })
+    for (const tx of batch) seen.set(tx.id, tx)
+    if (batch.length < PAGE_SIZE) break
+    const oldest = batch.reduce((min, tx) => (tx.created_at < min ? tx.created_at : min), batch[0].created_at)
+    const next = new Date(oldest)
+    if (!(next < cursor)) break
+    cursor = next
+  }
+  return [...seen.values()]
+}
+
+export interface RevolutWebhook {
+  id: string
+  url: string
+  events?: string[]
+  signing_secret?: string
+}
+
+export function createWebhook(url: string): Promise<RevolutWebhook> {
+  return revolutFetch<RevolutWebhook>('POST', '/api/2.0/webhooks', {
+    body: { url, events: ['TransactionCreated', 'TransactionStateChanged'] },
+  })
+}
+
+export function deleteWebhook(id: string): Promise<void> {
+  return revolutFetch<void>('DELETE', `/api/2.0/webhooks/${encodeURIComponent(id)}`)
+}

@@ -31,6 +31,7 @@ const SALES_HOME = '/sales/dashboard'
 // as /api/cowork). It must be public to middleware or the 307-to-login breaks every
 // MCP call, exactly like the cron regression noted above.
 // /api/webhooks/engineer-os is HMAC-verified in the route (ENGINEER_OS_LEAD_WEBHOOK_SECRET).
+// /api/webhooks/revolut is HMAC-verified in the route (Revolut-Signature).
 // /api/webhooks/resend is Svix-signature-verified in the route (RESEND_WEBHOOK_SECRET);
 // /api/outreach/unsubscribe is public by design (List-Unsubscribe one-click). Both
 // must be public to middleware or the 307-to-login makes Resend record every event
@@ -40,7 +41,7 @@ const SALES_HOME = '/sales/dashboard'
 // /api/quotes is public.
 // /api/rfi-link/* is the client information request page's API. Each handler
 // hashes the token and checks it before touching anything; /api/rfi is OS-only.
-const publicApiPrefixes = ['/api/proposal', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/outreach/unsubscribe']
+const publicApiPrefixes = ['/api/proposal', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/outreach/unsubscribe']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
