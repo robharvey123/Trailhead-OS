@@ -6,6 +6,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCompanySettings } from '@/lib/company-settings'
+import type { Bill } from './bills'
+import { listBillLinks, listBills } from './bills-data'
 import { loadBooks } from './data'
 import {
   buildLedger,
@@ -29,6 +31,8 @@ export interface LedgerContext {
   yearEnd: YearEnd
   booksStart: string | null
   vatRegistered: boolean
+  /** Supplier bills. Empty before the bills migration. */
+  bills: Bill[]
 }
 
 const PAGE = 1000
@@ -101,10 +105,11 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
       yearEnd: { month: 12, day: 31 },
       booksStart: null,
       vatRegistered: false,
+      bills: [],
     }
   }
 
-  const [books, settings, { yearEnd, booksStart }, bankAccountRows, paymentRows, expenseRows, lineRows, journalRows, journalLineRows] =
+  const [books, settings, { yearEnd, booksStart }, bankAccountRows, paymentRows, expenseRows, lineRows, journalRows, journalLineRows, billList, billLinks] =
     await Promise.all([
       loadBooks(supabase as unknown as Parameters<typeof loadBooks>[0]),
       getCompanySettings(supabase),
@@ -165,6 +170,8 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
       all<{ journal_id: string; account_code: string; debit: number; credit: number; description: string | null; sort_order: number }>((f, t) =>
         supabase.from('journal_lines').select('journal_id, account_code, debit, credit, description, sort_order').order('id').range(f, t)
       ),
+      listBills(supabase),
+      listBillLinks(supabase),
     ])
 
   const bankAccounts: LedgerBankAccount[] = bankAccountRows.map((b) => ({
@@ -216,6 +223,7 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
     ledgerCode: l.ledger_account_code,
     amountGbp: l.amount_gbp == null ? null : Number(l.amount_gbp),
     description: l.merchant_name || l.description || l.reference || 'Bank line',
+    billId: billLinks.get(l.id) ?? null,
   }))
 
   const linesByJournal = new Map<string, LedgerJournal['lines']>()
@@ -243,9 +251,10 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
     expenses,
     bankLines,
     journals,
+    bills: billList.bills,
     vatRegistered: settings.vat_registered,
     booksStart,
   })
 
-  return { ready: true, accounts, bankAccounts, ledger, yearEnd, booksStart, vatRegistered: settings.vat_registered }
+  return { ready: true, accounts, bankAccounts, ledger, yearEnd, booksStart, vatRegistered: settings.vat_registered, bills: billList.bills }
 }

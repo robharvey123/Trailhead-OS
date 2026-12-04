@@ -9,6 +9,8 @@ import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { listBankRules } from '@/lib/bank/bulk'
 import { listBankTransactions } from '@/lib/db/bank'
 import { NOT_FOR_EXPLAINING } from '@/lib/books/explain'
+import { loadBillOptions } from '@/lib/books/bills-data'
+import { londonToday } from '@/lib/books/data'
 import { listLedgerAccounts } from '@/lib/books/ledger-data'
 import { revolutConfigured } from '@/lib/revolut/client'
 import { loadOpenInvoices } from '@/lib/revolut/sync'
@@ -36,12 +38,14 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
 
   const grouped = tab === 'new' && resolved?.view === 'groups'
 
-  const [transactions, openInvoices, rules, ledgerAccounts] = await Promise.all([
+  const [transactions, openInvoices, rules, ledgerAccounts, billOptions] = await Promise.all([
     listBankTransactions(supabase as unknown as SupabaseClient, { status: tab, limit: grouped ? 2000 : 500 }).catch(() => []),
     loadOpenInvoices(supabase as unknown as SupabaseClient).catch(() => []),
     grouped ? listBankRules(supabase as unknown as SupabaseClient) : Promise.resolve([]),
     // Empty until the ledger migration is run, which hides the explain controls.
     listLedgerAccounts(supabase as unknown as SupabaseClient).catch(() => []),
+    // Empty until the bills migration is run.
+    loadBillOptions(supabase as unknown as SupabaseClient, londonToday()).catch(() => ({ open: [], labels: {} })),
   ])
   const explainAccounts = ledgerAccounts
     .filter((a) => !a.archived && !a.bankAccountId && !NOT_FOR_EXPLAINING.has(a.code))
@@ -125,6 +129,8 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
           invoiceNumbers={invoiceNumbers}
           configured={revolutConfigured()}
           explainAccounts={explainAccounts}
+          openBills={billOptions.open}
+          billLabels={billOptions.labels}
         />
       )}
     </div>

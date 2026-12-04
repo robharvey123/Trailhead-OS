@@ -9,11 +9,14 @@
 //   Expense             Dr cost account (+ VAT)    Cr Bank, or Cr Director's loan when paid personally
 //   Bank line, other    Dr/Cr Bank                 Cr/Dr the account it is explained to, else Suspense
 //   Bank fee            Dr Bank charges            Cr Bank
+//   Supplier bill       Dr cost account (+ VAT)    Cr Trade creditors
+//   Bill paid from bank Dr Trade creditors         Cr Bank (the line is explained to 2100)
 //   Exchange or own-account transfer legs go through Transfers between own accounts.
 //
 // Manual journals (opening balances, adjustments) are stored and added as they are.
 
 import { roundMoney } from '@/lib/types'
+import { billPostings, type Bill, type BillPayment } from './bills'
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense'
 
@@ -30,6 +33,7 @@ export interface LedgerAccount {
 /** Nominal codes the automatic postings use. Seeded by the ledger migration. */
 export const CODES = {
   debtors: '1100',
+  creditors: '2100',
   notInFeed: '1250',
   transfers: '1290',
   unknownBank: '1299',
@@ -141,6 +145,8 @@ export interface LedgerBankLine {
   ledgerCode: string | null
   amountGbp: number | null
   description: string
+  /** The supplier bill this line pays, if any. */
+  billId?: string | null
 }
 
 export interface LedgerJournal {
@@ -160,6 +166,8 @@ export interface LedgerInput {
   expenses: LedgerExpense[]
   bankLines: LedgerBankLine[]
   journals: LedgerJournal[]
+  /** Supplier bills. Optional so callers from before bills still work. */
+  bills?: Bill[]
   vatRegistered: boolean
   /** The first day the books cover. Records before it are left out: the
    * opening balances journal carries them. */
@@ -168,7 +176,7 @@ export interface LedgerInput {
 
 // ── Output ───────────────────────────────────────────────
 
-export type SourceKind = 'invoice' | 'payment' | 'expense' | 'bank' | 'journal' | 'currency'
+export type SourceKind = 'invoice' | 'payment' | 'expense' | 'bank' | 'journal' | 'currency' | 'bill'
 
 export interface Posting {
   date: string
@@ -316,6 +324,24 @@ export function buildLedger(input: LedgerInput): Ledger {
     }
   }
 
+  // Supplier bills. Their bank payments post below, as lines explained to
+  // Trade creditors.
+  if (input.bills && input.bills.length > 0) {
+    const billIds = new Set(input.bills.map((b) => b.id))
+    const billPayments: BillPayment[] = liveLines
+      .filter((l) => l.billId && billIds.has(l.billId) && l.direction === 'out')
+      .map((l) => ({ billId: l.billId as string, lineId: l.id, date: l.date, amount: l.amount, currency: l.currency, amountGbp: gbp.get(l.id) ?? null }))
+    for (const bill of input.bills) {
+      for (const p of billPostings(bill, billPayments, input.vatRegistered)) {
+        const code = known.has(p.code) ? p.code : CODES.suspense
+        if (code !== p.code) {
+          issues.push({ kind: 'unknown_account', id: bill.id, date: bill.issueDate, description: p.description, amount: bill.net + bill.vat, currency: bill.currency })
+        }
+        post(p.date, code, p.amount, p.description, 'bill', bill.id)
+      }
+    }
+  }
+
   // Bank lines, and their fees.
   for (const line of liveLines) {
     const value = gbp.get(line.id)
@@ -333,7 +359,9 @@ export function buildLedger(input: LedgerInput): Ledger {
     const signed = line.direction === 'in' ? value : -value
     const contra = line.internal
       ? CODES.transfers
-      : line.ledgerCode
+      : line.billId
+        ? CODES.creditors
+        : line.ledgerCode
         ? accountOr(line.ledgerCode, CODES.suspense, { id: line.id, date: line.date, description: line.description, amount: line.amount, currency: line.currency })
         : CODES.suspense
     post(line.date, bank, signed, line.description, 'bank', line.id)

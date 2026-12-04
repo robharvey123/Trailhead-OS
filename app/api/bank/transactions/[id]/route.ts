@@ -31,6 +31,7 @@ type TxRow = {
  *   { action: 'expense', category?, description?, billable?, account_id?, engagement_id? }
  *   { action: 'match', invoice_id }
  *   { action: 'explain', ledger_account_code }  posts the line straight to a ledger account
+ *   { action: 'bill', bill_id }                 pays a supplier bill: explained to Trade creditors
  *   { action: 'ignore' } | { action: 'reopen' }
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -72,6 +73,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         .update(tx.review_status === 'explained' ? { review_status: 'new', reviewed_at: null, ledger_account_code: null } : { review_status: 'new', reviewed_at: null })
         .eq('id', id)
       if (upErr) throw new Error(upErr.message)
+      // A bill payment comes off the bill too. Allowed to fail before the
+      // bills migration, when there is no bill_id to clear.
+      if (tx.review_status === 'explained') {
+        await auth.supabase.from('bank_transactions').update({ bill_id: null }).eq('id', id)
+      }
       return NextResponse.json({ ok: true })
     }
 
@@ -86,6 +92,29 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const { error: upErr } = await auth.supabase
         .from('bank_transactions')
         .update({ review_status: 'explained', ledger_account_code: code, reviewed_at: now })
+        .eq('id', id)
+        .eq('review_status', 'new')
+      if (upErr) throw new Error(upErr.message)
+      return NextResponse.json({ ok: true })
+    }
+
+    if (action === 'bill') {
+      if (tx.direction !== 'out') {
+        return NextResponse.json({ error: 'Only money out can pay a bill' }, { status: 400 })
+      }
+      const billId = typeof body.bill_id === 'string' ? body.bill_id : ''
+      const { data: bill, error: billErr } = await auth.supabase
+        .from('bills')
+        .select('id, void, paid_personally_on')
+        .eq('id', billId)
+        .maybeSingle<{ id: string; void: boolean; paid_personally_on: string | null }>()
+      if (billErr) return NextResponse.json({ error: 'Run the bills migration first' }, { status: 400 })
+      if (!bill) return NextResponse.json({ error: 'Bill not found' }, { status: 404 })
+      if (bill.void) return NextResponse.json({ error: 'That bill is void' }, { status: 400 })
+      if (bill.paid_personally_on) return NextResponse.json({ error: 'That bill is marked as paid personally' }, { status: 400 })
+      const { error: upErr } = await auth.supabase
+        .from('bank_transactions')
+        .update({ review_status: 'explained', ledger_account_code: '2100', bill_id: bill.id, reviewed_at: now })
         .eq('id', id)
         .eq('review_status', 'new')
       if (upErr) throw new Error(upErr.message)
