@@ -71,3 +71,33 @@ Run `supabase/migrations/20261205110000_books_directors.sql` after the ledger mi
 - Record salary: Dr 7000 gross (and 7010 employer's NI), Cr the loan account with net pay and 2210 with tax and NI. Use the payroll figures.
 - Loan account warnings: overdrawn at the year end shows the s455 charge (35.75% on loans from 6 April 2026, 33.75% before) and the date it falls due, nine months and a day after the year end; overdrawn above £10,000 in the year flags a benefit in kind.
 - Corporation tax estimate: 19% to £50,000, 25% from £250,000, marginal relief between.
+
+## Bills and creditors
+
+`/books/bills` holds supplier bills: what the company owes before it pays.
+Run `supabase/migrations/20261205120000_books_bills.sql` first.
+
+- A bill posts on its date: Dr the cost account (net, plus VAT when not VAT
+  registered), Dr 2200 VAT (when registered), Cr 2100 Trade creditors.
+- Pay it from the bank feed with **Pay bill** on a money-out line. The line is
+  explained to 2100 and carries `bill_id`, so it posts Dr 2100, Cr bank. Undo
+  on the line takes the payment off the bill.
+- **Paid personally**: a director paid from their own money. Dr 2100, Cr their
+  loan account (2500 or their own 25xx) on the day they paid.
+- A foreign currency bill is booked at the rate entered. Once it is paid in
+  full from the bank, the difference in pounds goes to 6950.
+- Void keeps the bill on file and takes it out of the books. A bill with a
+  payment against it cannot be voided or deleted until the payment is undone.
+- Status (due, overdue, part paid, paid) is worked out from the payments, never stored.
+
+## Aged debtors, creditors and cash forecast
+
+`/books/aged` shows unpaid invoices and bills by how far past due they are
+(not yet due, 1 to 30, 31 to 60, 61 to 90, over 90 days), by customer or supplier.
+
+The 13 week cash forecast starts from today's bank balances (as the bank
+reports them for pound accounts, the ledger's pound value for currency
+accounts), adds unpaid invoices on their due dates, takes off unpaid bills on
+theirs, and takes off average weekly running costs from the last 12 weeks
+(expenses and bank lines coded to cost accounts). Anything overdue lands in
+week one. Salary, dividends and tax are not forecast.

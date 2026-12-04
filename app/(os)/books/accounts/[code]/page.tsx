@@ -29,6 +29,8 @@ function sourceHref(p: Posting): string | null {
       return `/books/journals#${p.source.id}`
     case 'bank':
       return '/expenses/bank?tab=all'
+    case 'bill':
+      return `/books/bills#${p.source.id}`
     default:
       return null
   }
@@ -41,6 +43,7 @@ const SOURCE_LABEL: Record<Posting['source']['kind'], string> = {
   bank: 'Bank',
   journal: 'Journal',
   currency: 'Currency',
+  bill: 'Bill',
 }
 
 export default async function AccountPage({

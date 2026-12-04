@@ -24,6 +24,39 @@ function title(tx: BankTransaction): string {
 }
 
 type ExplainAccount = { code: string; name: string }
+type OpenBill = { id: string; label: string; currency: string; outstanding: number; dueDate: string }
+
+/** Pay a supplier bill entered in Books: the line goes to Trade creditors. */
+function BillControl({ tx, bills, busy, act }: { tx: BankTransaction; bills: OpenBill[]; busy: boolean; act: Parameters<typeof Row>[0]['act'] }) {
+  // Same currency first, and an exact amount match first of all.
+  const options = [...bills].sort((a, b) => {
+    const score = (x: OpenBill) => (x.currency === tx.currency ? (Math.abs(x.outstanding - tx.amount) < 0.005 ? 0 : 1) : 2)
+    return score(a) - score(b) || a.dueDate.localeCompare(b.dueDate)
+  })
+  const exact = options.find((b) => b.currency === tx.currency && Math.abs(b.outstanding - tx.amount) < 0.005)
+  const [billId, setBillId] = useState(exact?.id ?? '')
+  if (bills.length === 0) return null
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <select value={billId} onChange={(e) => setBillId(e.target.value)} className="os-select px-3 py-2 text-sm" aria-label="Bill">
+        <option value="">Or pay a bill</option>
+        {options.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.label} ({formatCurrencyWithCode(b.outstanding, b.currency)} due)
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        disabled={busy || !billId}
+        onClick={() => act(tx.id, { action: 'bill', bill_id: billId }, 'Recorded against the bill.')}
+        className="btn btn-ghost"
+      >
+        Pay bill
+      </button>
+    </div>
+  )
+}
 
 /** Explain a line straight to a ledger account: director's loan, transfer, tax and the like. */
 function ExplainControl({ tx, accounts, busy, act }: { tx: BankTransaction; accounts: ExplainAccount[]; busy: boolean; act: Parameters<typeof Row>[0]['act'] }) {
@@ -56,6 +89,8 @@ function Row({
   openInvoices,
   invoiceNumbers,
   explainAccounts,
+  openBills,
+  billLabels,
   busy,
   act,
 }: {
@@ -63,6 +98,8 @@ function Row({
   openInvoices: OpenInvoice[]
   invoiceNumbers: Record<string, string>
   explainAccounts: ExplainAccount[]
+  openBills: OpenBill[]
+  billLabels: Record<string, string>
   busy: boolean
   act: (id: string, body: Record<string, unknown>, done: string) => Promise<{ expense_id?: string } | null>
 }) {
@@ -123,9 +160,15 @@ function Row({
           </Link>
         ) : tx.review_status === 'explained' ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/books/accounts/${tx.ledger_account_code ?? ''}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
-              {tx.ledger_account_code} {explainAccounts.find((a) => a.code === tx.ledger_account_code)?.name ?? 'Explained'}
-            </Link>
+            {tx.bill_id ? (
+              <Link href={`/books/bills#${tx.bill_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+                Paid bill {billLabels[tx.bill_id] ?? ''}
+              </Link>
+            ) : (
+              <Link href={`/books/accounts/${tx.ledger_account_code ?? ''}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+                {tx.ledger_account_code} {explainAccounts.find((a) => a.code === tx.ledger_account_code)?.name ?? 'Explained'}
+              </Link>
+            )}
             <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'reopen' }, 'Moved back to review.')} className="btn btn-ghost">
               Undo
             </button>
@@ -163,6 +206,7 @@ function Row({
             <button type="button" disabled={busy} onClick={() => act(tx.id, { action: 'ignore' }, 'Dismissed.')} className="btn btn-ghost">
               Dismiss
             </button>
+            <BillControl tx={tx} bills={openBills} busy={busy} act={act} />
             <ExplainControl tx={tx} accounts={explainAccounts} busy={busy} act={act} />
           </div>
         ) : (
@@ -200,6 +244,8 @@ export default function BankFeedClient({
   invoiceNumbers,
   configured,
   explainAccounts = [],
+  openBills = [],
+  billLabels = {},
 }: {
   transactions: BankTransaction[]
   openInvoices: OpenInvoice[]
@@ -207,6 +253,9 @@ export default function BankFeedClient({
   configured: boolean
   /** Ledger accounts a line can be explained to. Empty until the ledger migration is run. */
   explainAccounts?: ExplainAccount[]
+  /** Unpaid supplier bills. Empty until the bills migration is run. */
+  openBills?: OpenBill[]
+  billLabels?: Record<string, string>
 }) {
   const router = useRouter()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -296,6 +345,8 @@ export default function BankFeedClient({
                   openInvoices={openInvoices}
                   invoiceNumbers={invoiceNumbers}
                   explainAccounts={explainAccounts}
+                  openBills={openBills}
+                  billLabels={billLabels}
                   busy={busyId === tx.id}
                   act={act}
                 />

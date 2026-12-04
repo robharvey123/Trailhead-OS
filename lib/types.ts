@@ -2276,6 +2276,8 @@ export interface BankTransaction {
   tax_rate_percent?: number | null
   /** The ledger account the line is explained to, when review_status is 'explained'. */
   ledger_account_code?: string | null
+  /** The supplier bill this line pays. */
+  bill_id?: string | null
 }
 
 export interface CashPosition {

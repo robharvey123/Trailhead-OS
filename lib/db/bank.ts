@@ -54,6 +54,14 @@ export async function listBankTransactions(
         .in('id', rows.filter((r) => r.review_status === 'explained').map((r) => r.id))
       const codes = new Map(((coded ?? []) as Array<{ id: string; ledger_account_code: string | null }>).map((c) => [c.id, c.ledger_account_code]))
       for (const row of rows) if (codes.has(row.id)) row.ledger_account_code = codes.get(row.id) ?? null
+      // Bill payments come with the bills migration: allowed to fail.
+      const { data: billed } = await supabase
+        .from('bank_transactions')
+        .select('id, bill_id')
+        .in('id', rows.filter((r) => r.review_status === 'explained').map((r) => r.id))
+        .not('bill_id', 'is', null)
+      const bills = new Map(((billed ?? []) as Array<{ id: string; bill_id: string }>).map((b) => [b.id, b.bill_id]))
+      for (const row of rows) if (bills.has(row.id)) row.bill_id = bills.get(row.id) ?? null
     }
   }
   return rows
