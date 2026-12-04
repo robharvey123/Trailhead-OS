@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import BooksSalesTable from '@/components/os/BooksSalesTable'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { PERIOD_KEYS, periodRange, profitAndLoss, thresholdTracker } from '@/lib/books/books'
@@ -53,7 +54,13 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
   const resolved = searchParams ? await searchParams : undefined
   const today = londonToday()
   const period = periodRange(resolved?.period, today)
-  const [books, settings] = await Promise.all([loadBooks(supabase), getCompanySettings(supabase)])
+  const [books, settings, workstreamRes] = await Promise.all([
+    loadBooks(supabase),
+    getCompanySettings(supabase),
+    supabase.from('workstreams').select('id, label').order('sort_order'),
+  ])
+  const periodSales = books.sales.filter((s) => s.date >= period.from && s.date <= period.to).reverse()
+  const uncategorised = periodSales.filter((s) => !s.workstreamId).length
   const pnl = profitAndLoss(books.sales, books.purchases, period.from, period.to, { vatRegistered: settings.vat_registered })
   const tracker = thresholdTracker(books.sales, today)
   const exportHref = `/api/books/export?from=${period.from}&to=${period.to}`
@@ -207,6 +214,31 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="os-card p-6">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="text-base font-semibold text-[color:var(--text)]">Invoices in this period</h2>
+          {uncategorised > 0 ? (
+            <p className="text-sm text-[var(--amber-strong)]">
+              {uncategorised} without a category. Pick one on the row.
+            </p>
+          ) : null}
+        </div>
+        <BooksSalesTable
+          rows={periodSales.map((s) => ({
+            id: s.id,
+            number: s.number,
+            date: s.date,
+            customer: s.customer,
+            netGbp: s.netGbp,
+            workstreamId: s.workstreamId,
+            vatCode: s.codeInferred ? null : s.code,
+            inferredCode: s.code,
+          }))}
+          workstreams={(workstreamRes.data ?? []) as Array<{ id: string; label: string }>}
+          vatReady={books.vatColumnsReady}
+        />
       </div>
 
       {books.unconverted.length > 0 ? (
