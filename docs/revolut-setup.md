@@ -32,7 +32,7 @@ openssl pkey -in private.pem -pubout -out public.pem
 3. Product: Business API. Permissions:
    - Accounts: Read
    - Transactions: Read
-   - Webhooks: Read and Write
+   - Webhooks: Read and Write, if it is offered. Carry on without it if not.
 4. Upload `public.pem` as the signing key.
 5. Leave the IP allowlist empty. Vercel does not have fixed IP addresses.
 6. Expiry: leave blank, or pick a date and put a reminder in the calendar. The key stops working the day after.
@@ -58,7 +58,7 @@ Redeploy after saving.
 
 1. In Trailhead OS open Settings. The Revolut Business card should read "Not synced yet".
 2. Press **Sync now**. The first sync pulls 90 days of transactions and the current balances.
-3. Press **Register webhook**. Revolut then pushes every new payment as it happens. Without it the feed still updates hourly.
+3. Optional: press **Register webhook**. You do not create anything in Revolut first; the button creates the webhook for you, and Revolut then pushes every new payment as it happens. If Revolut refuses (the API key screen may not offer a Webhooks permission), skip it. The feed still updates every hour and whenever you press Sync now.
 
 ## 6. Card payments (pay-by-card links)
 
