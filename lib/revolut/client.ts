@@ -24,17 +24,22 @@ export function revolutConfigured(): boolean {
   return Boolean(process.env.REVOLUT_API_KEY)
 }
 
-let cachedKey: { pem: string; key: KeyObject } | null = null
+const keyCache = new Map<string, KeyObject>()
 
-function signingKey(): KeyObject | null {
-  const raw = process.env.REVOLUT_SIGNING_PRIVATE_KEY
+/** Parse an Ed25519 private key PEM from an env var value. Exported for the Merchant client. */
+export function parseSigningKey(raw: string | undefined): KeyObject | null {
   if (!raw) return null
   // Vercel env vars often hold the PEM with literal "\n" sequences.
   const pem = raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw
-  if (cachedKey?.pem === pem) return cachedKey.key
+  const cached = keyCache.get(pem)
+  if (cached) return cached
   const key = createPrivateKey(pem)
-  cachedKey = { pem, key }
+  keyCache.set(pem, key)
   return key
+}
+
+function signingKey(): KeyObject | null {
+  return parseSigningKey(process.env.REVOLUT_SIGNING_PRIVATE_KEY)
 }
 
 /** Build the string Revolut expects to be signed. Exported for tests. */

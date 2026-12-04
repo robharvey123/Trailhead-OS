@@ -32,13 +32,13 @@ openssl pkey -in private.pem -pubout -out public.pem
 3. Product: Business API. Permissions:
    - Accounts: Read
    - Transactions: Read
-   - Webhooks: Read and Write
+   - Webhooks: Read and Write, if it is offered. Carry on without it if not.
 4. Upload `public.pem` as the signing key.
 5. Leave the IP allowlist empty. Vercel does not have fixed IP addresses.
 6. Expiry: leave blank, or pick a date and put a reminder in the calendar. The key stops working the day after.
 7. Copy the API key. Revolut shows it once.
 
-Card links and payment drafts come in later stages and will need more permissions on this key (Counterparties and Payment drafts). Do not add them yet.
+Payment drafts come in a later stage and will need more permissions on this key (Counterparties and Payment drafts). Do not add them yet.
 
 ## 4. Add the environment variables in Vercel
 
@@ -58,7 +58,31 @@ Redeploy after saving.
 
 1. In Trailhead OS open Settings. The Revolut Business card should read "Not synced yet".
 2. Press **Sync now**. The first sync pulls 90 days of transactions and the current balances.
-3. Press **Register webhook**. Revolut then pushes every new payment as it happens. Without it the feed still updates hourly.
+3. Optional: press **Register webhook**. You do not create anything in Revolut first; the button creates the webhook for you, and Revolut then pushes every new payment as it happens. If Revolut refuses (the API key screen may not offer a Webhooks permission), skip it. The feed still updates every hour and whenever you press Sync now.
+
+## 6. Card payments (pay-by-card links)
+
+This uses the Revolut Merchant API, which is separate from the Business API above and needs a Merchant account inside Revolut Business (Merchant, then get started, if you have not applied yet).
+
+1. Run `supabase/migrations/20261204140000_card_payment_links.sql` in the Supabase SQL editor.
+2. In Revolut Business go to Merchant, API (or the API Console, product Merchant API) and copy the **secret** key. Sandbox keys come from https://sandbox-business.revolut.com.
+3. Add in Vercel and redeploy:
+
+| Name | Value |
+| --- | --- |
+| `REVOLUT_MERCHANT_SECRET_KEY` | The Merchant secret key |
+| `REVOLUT_MERCHANT_BASE_URL` | Sandbox only: `https://sandbox-merchant.revolut.com`. Leave unset for live. |
+| `REVOLUT_MERCHANT_SIGNING_PRIVATE_KEY` | Only if the Merchant key was created with a signing key: the private key PEM |
+
+4. In Settings, on the Revolut Business card, press **Register card webhook**.
+
+Then on any invoice or quote use the **Pay by card** panel:
+
+- **Invoice.** The link is for the outstanding balance and goes into the invoice email automatically. When the client pays, the payment lands in the invoice ledger as a card payment and the invoice moves to paid.
+- **Quote.** Enter the full total or a deposit, create the link and send it. The panel shows when it has been paid. The payment is not on an invoice yet, so when you raise the invoice record the deposit against it.
+- Without the webhook, press **Check status** on a link to pull the result.
+
+In the sandbox, pay with a Revolut test card to see the whole loop before going live.
 
 ## What happens after that
 

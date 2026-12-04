@@ -9,6 +9,7 @@ import { calculateTotals, roundMoney, type Account, type Contact, type Invoice, 
 import { formatMoney } from '@/lib/money'
 import PageHeader from '@/components/ui/PageHeader'
 import ConfirmDialog from './ConfirmDialog'
+import CardPaymentPanel from './CardPaymentPanel'
 import InvoicePayments from './InvoicePayments'
 import RecordEmailDialog from './RecordEmailDialog'
 import WorkstreamBadge from './WorkstreamBadge'
@@ -446,6 +447,15 @@ export default function InvoiceDetailClient({
               status={invoice.status}
               recordOpen={recordPaymentOpen}
               onRecordOpenChange={setRecordPaymentOpen}
+            />
+          ) : null}
+
+          {invoice.status !== 'cancelled' ? (
+            <CardPaymentPanel
+              entityType="invoice"
+              entityId={invoice.id}
+              currency={invoice.currency ?? 'GBP'}
+              disabledReason={isPaid ? 'This invoice has been paid.' : null}
             />
           ) : null}
 

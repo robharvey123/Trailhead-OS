@@ -11,17 +11,21 @@ export default function RevolutSettings({
   webhookRegistered,
   lastSyncedAt,
   lastSyncError,
+  merchantConfigured,
+  merchantWebhookRegistered,
 }: {
   configured: boolean
   sandbox: boolean
   webhookRegistered: boolean
   lastSyncedAt: string | null
   lastSyncError: string | null
+  merchantConfigured: boolean
+  merchantWebhookRegistered: boolean
 }) {
   const router = useRouter()
-  const [busy, setBusy] = useState<'sync' | 'webhook' | null>(null)
+  const [busy, setBusy] = useState<'sync' | 'webhook' | 'merchant-webhook' | null>(null)
 
-  async function post(kind: 'sync' | 'webhook', done: (data: Record<string, unknown>) => string) {
+  async function post(kind: 'sync' | 'webhook' | 'merchant-webhook', done: (data: Record<string, unknown>) => string) {
     setBusy(kind)
     try {
       const res = await fetch(`/api/bank/${kind}`, { method: 'POST' })
@@ -83,6 +87,31 @@ export default function RevolutSettings({
           </p>
         </>
       )}
+
+      <div className="mt-6 border-t border-[color:var(--border)] pt-4">
+        <p className="text-sm font-medium text-[color:var(--text)]">Card payments</p>
+        {merchantConfigured ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => post('merchant-webhook', () => 'Card payment webhook registered.')}
+              className="btn btn-ghost"
+            >
+              {busy === 'merchant-webhook' ? 'Registering...' : merchantWebhookRegistered ? 'Re-register card webhook' : 'Register card webhook'}
+            </button>
+            <span className="text-xs text-[color:var(--text-3)]">
+              {merchantWebhookRegistered
+                ? 'Card links on invoices and quotes update as soon as the client pays.'
+                : 'Webhook off: use Check status on a link to see whether it has been paid.'}
+            </span>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-[color:var(--text-2)]">
+            Set <code>REVOLUT_MERCHANT_SECRET_KEY</code> in Vercel to create pay-by-card links on invoices and quotes.
+          </p>
+        )}
+      </div>
     </section>
   )
 }

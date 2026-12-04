@@ -18,8 +18,9 @@ import { proposalPdfFilename, renderQuotePdf } from '@/lib/pdf/QuotePDF'
 import { getPublicQuoteById } from '@/lib/quotes/public'
 import { proposalUrl, publishQuote } from '@/lib/quotes/publish'
 import { defaultSelection } from '@/lib/quotes/selection'
-import { calculateTotals, roundMoney, type Enquiry, type Invoice, type InvoicePayment, type QuoteListItem, type RemittanceAccount } from '@/lib/types'
+import { calculateTotals, roundMoney, type Enquiry, type Invoice, type CardPaymentLink, type InvoicePayment, type QuoteListItem, type RemittanceAccount } from '@/lib/types'
 import { formatMoney } from '@/lib/money'
+import { activeCardLink } from '@/lib/revolut/card-links'
 import { BRAND } from '@/lib/brand'
 
 const EmailRecordSchema = z.object({
@@ -132,7 +133,7 @@ function buildRemittanceHtml(invoice: Invoice, accounts: RemittanceAccount[]) {
   `
 }
 
-function buildInvoiceEmailHtml(message: string, invoice: Invoice, companySettings: CompanySettings, payments: InvoicePayment[], remittanceAccounts: RemittanceAccount[]) {
+function buildInvoiceEmailHtml(message: string, invoice: Invoice, companySettings: CompanySettings, payments: InvoicePayment[], remittanceAccounts: RemittanceAccount[], cardLink: CardPaymentLink | null) {
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
   const amountPaid = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0))
   const amountDue = roundMoney(totals.total - amountPaid)
@@ -145,6 +146,7 @@ function buildInvoiceEmailHtml(message: string, invoice: Invoice, companySetting
     ${renderMessageParagraphs(message)}
     <p>Please find the attached invoice <strong>${escapeHtml(invoice.invoice_number)}</strong>.</p>
     <ul>${lines.join('')}</ul>
+    ${cardLink && Math.abs(cardLink.amount - amountDue) < 0.005 ? `<p>Pay by card: <a href="${escapeHtml(cardLink.checkout_url)}">${escapeHtml(cardLink.checkout_url)}</a></p>` : ''}
     ${invoice.stripe_payment_link ? `<p>You can pay online here: <a href="${escapeHtml(invoice.stripe_payment_link)}">${escapeHtml(invoice.stripe_payment_link)}</a></p>` : ''}
     ${buildRemittanceHtml(invoice, remittanceAccounts)}
     ${renderCompanyEmailFooterHtml(companySettings)}
@@ -271,7 +273,7 @@ export async function POST(request: Request) {
       from: fromAddress,
       to: recipients,
       subject,
-      html: buildInvoiceEmailHtml(message, invoice, companySettings, payments, remittanceAccounts),
+      html: buildInvoiceEmailHtml(message, invoice, companySettings, payments, remittanceAccounts, await activeCardLink('invoice', invoice.id).catch(() => null)),
       attachments: [
         {
           filename: `${invoice.invoice_number}.pdf`,
