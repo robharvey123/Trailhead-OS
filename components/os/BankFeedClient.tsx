@@ -54,6 +54,22 @@ function Row({
         <p className="font-medium text-[color:var(--text)]">{title(tx)}</p>
         {sub ? <p className="text-xs text-[color:var(--text-3)]">{sub}</p> : null}
         {pending ? <p className="text-xs text-[var(--amber-strong)]">Pending</p> : null}
+        {tx.has_receipt || tx.revolut_category || tx.tax_rate_percent != null ? (
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-[color:var(--text-3)]">
+            {tx.has_receipt ? (
+              <a
+                href={`/api/bank/transactions/${tx.id}/receipt`}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]"
+              >
+                Receipt
+              </a>
+            ) : null}
+            {tx.revolut_category ? <span>{tx.revolut_category}</span> : null}
+            {tx.tax_rate_percent != null ? <span>VAT {tx.tax_rate_percent}%</span> : null}
+          </p>
+        ) : null}
         {tx.review_status === 'new' && tx.direction === 'in' && tx.review_note ? (
           <p className="text-xs text-[color:var(--text-3)]">{tx.review_note}</p>
         ) : null}
@@ -176,10 +192,19 @@ export default function BankFeedClient({
     setSyncing(true)
     try {
       const res = await fetch('/api/bank/sync', { method: 'POST' })
-      const data = (await res.json().catch(() => ({}))) as { error?: string; transactions?: number; matched?: number }
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string
+        transactions?: number
+        matched?: number
+        receipts?: number
+        receiptsNote?: string | null
+      }
       if (!res.ok) toast.error(data.error ?? 'Sync failed')
       else {
-        toast.success(`Synced ${data.transactions ?? 0} transactions${data.matched ? `, ${data.matched} matched to invoices` : ''}.`)
+        toast.success(
+          `Synced ${data.transactions ?? 0} transactions${data.matched ? `, ${data.matched} matched to invoices` : ''}${data.receipts ? `, ${data.receipts} receipt${data.receipts === 1 ? '' : 's'} added` : ''}.`
+        )
+        if (data.receiptsNote) toast.message(data.receiptsNote)
         router.refresh()
       }
     } finally {

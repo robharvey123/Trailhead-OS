@@ -1,3 +1,4 @@
+import { isVatCode } from '@/lib/books/books'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 import { getApiKeyAuth } from '@/lib/api/auth'
@@ -274,6 +275,12 @@ export async function PATCH(
   }
   if (body.vat_note !== undefined) {
     patch.vat_note = sanitizeText(body.vat_note)
+  }
+  if (body.vat_code !== undefined) {
+    if (body.vat_code !== null && !isVatCode(body.vat_code)) {
+      return NextResponse.json({ error: 'Invalid VAT treatment' }, { status: 400 })
+    }
+    patch.vat_code = body.vat_code
   }
 
   if (body.line_items !== undefined) {

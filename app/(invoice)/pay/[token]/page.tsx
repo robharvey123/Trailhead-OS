@@ -8,8 +8,7 @@ import { COMPANY } from '@/lib/brand'
 import { getInvoiceBillToDisplay } from '@/lib/invoice-bill-to'
 import { recordInvoiceView } from '@/lib/invoices/events'
 import { getInvoiceContextByToken } from '@/lib/invoices/public'
-import { listCardLinks, settleOrder } from '@/lib/revolut/card-links'
-import { merchantConfigured } from '@/lib/revolut/merchant'
+import { cardOfferedForInvoice, listCardLinks, settleOrder } from '@/lib/revolut/card-links'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -82,7 +81,7 @@ export default async function InvoicePayPage({
     <InvoicePayView
       ctx={ctx}
       token={token}
-      cardReady={merchantConfigured()}
+      cardReady={await cardOfferedForInvoice(ctx.invoice.id)}
       returnedFromCard={returnedFromCard}
       cardError={query.card === 'error' ? 'error' : query.card === 'unavailable' ? 'unavailable' : null}
     />

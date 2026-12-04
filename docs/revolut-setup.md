@@ -84,6 +84,16 @@ Then on any invoice or quote use the **Pay by card** panel:
 
 In the sandbox, pay with a Revolut test card to see the whole loop before going live.
 
+### Turning card payment on and off
+
+Card money settles through the Revolut merchant account, which can hold it before releasing it. Bank transfers land straight in the account.
+
+- **Settings, Revolut Business card, "Offer card payment on invoices".** On: clients see Pay by card on the online invoice as well as bank transfer. Off: bank transfer only.
+- **Per invoice.** The Pay by card panel on an invoice has "On the online invoice": follow Settings, offer card on this invoice, or bank transfer only on this invoice.
+- A card link created by hand from the panel always works, whatever the switch says.
+
+Needs `supabase/migrations/20261204200000_card_payment_switch.sql`. Until it is run, card stays offered as before.
+
 ## 7. Supplier payments (payment drafts)
 
 Queue a payment in Trailhead OS and it appears in the Revolut app as a draft. Nothing is sent until you approve it there.
@@ -97,6 +107,16 @@ Queue a payment in Trailhead OS and it appears in the Revolut app as a draft. No
 The status here moves from "Approve in Revolut" to "Paid" on the next sync, or straight away with **Check status**. **Cancel** deletes a draft that has not been approved yet. Once paid, the payment shows in the bank feed like any other money out, ready to add as an expense.
 
 If a step returns "The following scopes are required", the API key is missing that permission (step 2).
+
+## 8. Receipts from the Revolut app
+
+Photograph a receipt against a card payment in the Revolut app and it arrives in the bank feed already attached, with the category and VAT rate chosen there. When you press **Add as expense**, the receipt goes onto the expense.
+
+1. Run `supabase/migrations/20261204190000_revolut_expense_receipts.sql` in the Supabase SQL editor.
+2. In the Revolut API Console, open the Trailhead OS API key, tick the **Expenses** product and set it to **Read**.
+3. Press **Sync now**. Receipts download up to 20 per sync, so a long history fills in over a few syncs.
+
+If the Revolut card in Settings says receipts are off, it names the reason: the permission in step 2, or the Expenses feature not being enabled on the Revolut plan. The rest of the sync is unaffected.
 
 ## What happens after that
 

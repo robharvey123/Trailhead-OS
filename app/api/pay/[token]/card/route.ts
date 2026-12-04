@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
 import { logInvoiceEvent } from '@/lib/invoices/events'
 import { getInvoiceContextByToken } from '@/lib/invoices/public'
-import { createCardLink } from '@/lib/revolut/card-links'
-import { merchantConfigured } from '@/lib/revolut/merchant'
+import { cardOfferedForInvoice, createCardLink } from '@/lib/revolut/card-links'
 import { appOrigin } from '@/lib/site'
 
 export const runtime = 'nodejs'
@@ -24,7 +23,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
 
   const back = `${appOrigin()}/pay/${token}`
   if (ctx.balance <= 0.005) return NextResponse.redirect(back, 303)
-  if (!merchantConfigured()) return NextResponse.redirect(`${back}?card=unavailable`, 303)
+  // Also covers card being switched off for this invoice: the page does not show the button, and a stale form post lands here.
+  if (!(await cardOfferedForInvoice(ctx.invoice.id))) return NextResponse.redirect(`${back}?card=unavailable`, 303)
 
   try {
     const link = await createCardLink({

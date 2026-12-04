@@ -2,6 +2,7 @@
 // money received to open invoices. Server only, service role.
 
 import { refreshOpenSupplierPayments } from './payments'
+import { syncRevolutReceipts } from './receipts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { decryptToken, encryptToken, tokenEncryptionReady } from '@/lib/crypto/tokens'
@@ -22,6 +23,9 @@ export interface SyncResult {
   transactions: number
   matched: number
   suggested: number
+  /** Receipts downloaded from Revolut in this sync. */
+  receipts: number
+  receiptsNote: string | null
 }
 
 type InvoiceRow = Pick<Invoice, 'id' | 'invoice_number' | 'status' | 'currency' | 'line_items' | 'vat_rate'>
@@ -198,11 +202,25 @@ export async function syncRevolut(opts: { days?: number } = {}): Promise<SyncRes
     // Pick up approvals made in the Revolut app. Never fails the sync.
     await refreshOpenSupplierPayments().catch(() => 0)
 
+    // Receipts, categories and tax rates entered in the Revolut app. Never fails the sync.
+    // Looks back at least 30 days: a receipt is often photographed well after the payment.
+    const receiptsFrom = new Date(Math.min(from.getTime(), now.getTime() - 30 * 86400000))
+    const receipts = await syncRevolutReceipts(admin, receiptsFrom, now).catch(() => ({ expenses: 0, receipts: 0, note: null }))
+
     await admin
       .from('bank_connections')
       .upsert({ provider: PROVIDER, last_synced_at: now.toISOString(), last_sync_error: null }, { onConflict: 'provider' })
+    // Separate write: the column only exists once the receipts migration has run.
+    await admin.from('bank_connections').update({ last_receipts_note: receipts.note }).eq('provider', PROVIDER)
 
-    return { accounts: accounts.length, transactions: rows.length, matched, suggested }
+    return {
+      accounts: accounts.length,
+      transactions: rows.length,
+      matched,
+      suggested,
+      receipts: receipts.receipts,
+      receiptsNote: receipts.note,
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Sync failed'
     await admin
@@ -269,6 +287,7 @@ export interface RevolutStatus {
   webhookRegistered: boolean
   lastSyncedAt: string | null
   lastSyncError: string | null
+  receiptsNote: string | null
 }
 
 export async function getRevolutStatus(): Promise<RevolutStatus> {
@@ -278,10 +297,18 @@ export async function getRevolutStatus(): Promise<RevolutStatus> {
     .select('webhook_id, last_synced_at, last_sync_error')
     .eq('provider', PROVIDER)
     .maybeSingle<{ webhook_id: string | null; last_synced_at: string | null; last_sync_error: string | null }>()
+  // Column from a later migration: read apart so status works without it.
+  const { data: extra } = await admin
+    .from('bank_connections')
+    .select('last_receipts_note')
+    .eq('provider', PROVIDER)
+    .maybeSingle<{ last_receipts_note: string | null }>()
+  const receiptsNote = extra?.last_receipts_note ?? null
   return {
     configured: revolutConfigured(),
     webhookRegistered: Boolean(data?.webhook_id) || Boolean(process.env.REVOLUT_WEBHOOK_SECRET),
     lastSyncedAt: data?.last_synced_at ?? null,
     lastSyncError: data?.last_sync_error ?? null,
+    receiptsNote,
   }
 }

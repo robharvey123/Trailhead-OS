@@ -1,5 +1,6 @@
 'use client'
 
+import { VAT_CODES, VAT_CODE_LABELS, vatFromGross, type VatCode } from '@/lib/books/books'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import PageHeader from '@/components/ui/PageHeader'
@@ -56,6 +57,10 @@ export default function ExpenseForm({
   const [billable, setBillable] = useState(initialExpense?.billable ?? false)
   const [taxDeductible, setTaxDeductible] = useState(initialExpense?.tax_deductible ?? true)
   const [notes, setNotes] = useState(initialExpense?.notes ?? '')
+  const [vatCode, setVatCode] = useState<VatCode | ''>(initialExpense?.vat_code ?? '')
+  const [vatAmount, setVatAmount] = useState(
+    initialExpense?.vat_amount != null ? String(initialExpense.vat_amount) : ''
+  )
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -92,6 +97,13 @@ export default function ExpenseForm({
         billable,
         tax_deductible: taxDeductible,
         notes: notes.trim() || null,
+        // Left out when no VAT treatment is involved, so saving works before
+        // the VAT columns exist.
+        ...(vatCode
+          ? { vat_code: vatCode, vat_amount: vatAmount === '' ? vatFromGross(numAmount, vatCode) : Number(vatAmount) }
+          : initialExpense?.vat_code
+            ? { vat_code: null }
+            : {}),
       }
 
       let expenseId: string
@@ -224,6 +236,40 @@ export default function ExpenseForm({
               value={currency}
               disabled
               className="os-input w-full opacity-50"
+            />
+          </label>
+
+          <label className="space-y-2">
+            <span className="field-label block">VAT treatment</span>
+            <select
+              value={vatCode}
+              onChange={(e) => {
+                const next = e.target.value as VatCode | ''
+                setVatCode(next)
+                setVatAmount(next ? String(vatFromGross(Number(amount) || 0, next)) : '')
+              }}
+              className="os-select w-full"
+            >
+              <option value="">Not set</option>
+              {VAT_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {VAT_CODE_LABELS[code]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-2">
+            <span className="field-label block">VAT in the amount (£)</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={vatAmount}
+              onChange={(e) => setVatAmount(e.target.value)}
+              disabled={!vatCode || vatCode === 'reverse_charge'}
+              placeholder="0.00"
+              className="os-input w-full disabled:opacity-50"
             />
           </label>
 

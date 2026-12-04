@@ -39,15 +39,19 @@ export default function CardPaymentPanel({
   const [links, setLinks] = useState<CardPaymentLink[]>([])
   const [configured, setConfigured] = useState(true)
   const [loaded, setLoaded] = useState(false)
+  const [defaultOn, setDefaultOn] = useState(true)
+  const [override, setOverride] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [amount, setAmount] = useState(defaultAmount != null ? defaultAmount.toFixed(2) : '')
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/card-links?entity_type=${entityType}&entity_id=${entityId}`)
     if (res.ok) {
-      const data = (await res.json()) as { configured: boolean; links: CardPaymentLink[] }
+      const data = (await res.json()) as { configured: boolean; links: CardPaymentLink[]; default_on?: boolean; override?: boolean | null }
       setLinks(data.links)
       setConfigured(data.configured)
+      setDefaultOn(data.default_on !== false)
+      setOverride(data.override ?? null)
     }
     setLoaded(true)
   }, [entityType, entityId])
@@ -64,12 +68,14 @@ export default function CardPaymentPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entity_type: entityType, entity_id: entityId, ...body }),
       })
-      const data = (await res.json().catch(() => ({}))) as { error?: string; links?: CardPaymentLink[] }
+      const data = (await res.json().catch(() => ({}))) as { error?: string; links?: CardPaymentLink[]; default_on?: boolean; override?: boolean | null }
       if (!res.ok) {
         toast.error(data.error ?? 'Something went wrong')
         return
       }
       setLinks(data.links ?? [])
+      setDefaultOn(data.default_on !== false)
+      setOverride(data.override ?? null)
       toast.success(done)
       router.refresh()
     } finally {
@@ -147,9 +153,29 @@ export default function CardPaymentPanel({
               </button>
             </div>
           )}
+          {entityType === 'invoice' ? (
+            <label className="block space-y-1 text-sm">
+              <span className="field-label">On the online invoice</span>
+              <select
+                value={override === null ? 'default' : override ? 'on' : 'off'}
+                disabled={busy}
+                onChange={(e) =>
+                  void post(
+                    { action: 'offer', override: e.target.value === 'default' ? null : e.target.value === 'on' },
+                    'Saved.'
+                  )
+                }
+                className="os-select w-full px-3 py-2 text-sm"
+              >
+                <option value="default">Follow Settings ({defaultOn ? 'card offered' : 'bank transfer only'})</option>
+                <option value="on">Offer card on this invoice</option>
+                <option value="off">Bank transfer only on this invoice</option>
+              </select>
+            </label>
+          ) : null}
           <p className="text-xs text-[color:var(--text-3)]">
             {entityType === 'invoice'
-              ? 'Clients can already pay by card from the online invoice. Use this for a direct checkout link for the outstanding balance. Payment is recorded on the invoice automatically.'
+              ? 'The choice above sets whether the client sees Pay by card on the online invoice. A link created here is a direct checkout for the outstanding balance and works either way. Payment is recorded on the invoice automatically.'
               : 'Use the full total or a deposit. Send the link to the client; this panel shows when it is paid.'}
           </p>
 

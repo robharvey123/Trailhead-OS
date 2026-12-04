@@ -60,14 +60,15 @@ export class RevolutError extends Error {
 }
 
 /**
- * Call the Business API. `path` starts at /api, e.g. /api/1.0/accounts.
- * `query` values are URL-encoded once and signed in that encoded form.
+ * Call the Business API and return the raw response. `path` starts at /api,
+ * e.g. /api/1.0/accounts. `query` values are URL-encoded once and signed in
+ * that encoded form. Throws RevolutError on a non-2xx status.
  */
-export async function revolutFetch<T>(
+export async function revolutRequest(
   method: 'GET' | 'POST' | 'DELETE',
   path: string,
-  opts: { query?: Record<string, string | number | undefined>; body?: unknown } = {}
-): Promise<T> {
+  opts: { query?: Record<string, string | number | undefined>; body?: unknown; accept?: string } = {}
+): Promise<Response> {
   const apiKey = process.env.REVOLUT_API_KEY
   if (!apiKey) throw new RevolutError(0, 'Revolut is not configured. Set REVOLUT_API_KEY.')
 
@@ -77,8 +78,7 @@ export async function revolutFetch<T>(
   }
   const query = params.toString()
   const body = opts.body === undefined ? '' : JSON.stringify(opts.body)
-
-  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, Accept: opts.accept ?? 'application/json' }
   if (body) headers['Content-Type'] = 'application/json'
 
   const key = signingKey()
@@ -100,6 +100,16 @@ export async function revolutFetch<T>(
     const text = await res.text().catch(() => '')
     throw new RevolutError(res.status, `Revolut ${method} ${path} failed (${res.status}): ${text.slice(0, 300)}`)
   }
+  return res
+}
+
+/** Call the Business API and parse the JSON response. */
+export async function revolutFetch<T>(
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  opts: { query?: Record<string, string | number | undefined>; body?: unknown } = {}
+): Promise<T> {
+  const res = await revolutRequest(method, path, opts)
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
@@ -282,4 +292,59 @@ export function getPaymentDraft(id: string): Promise<RevolutPaymentDraft> {
 /** Only drafts that have not been sent can be deleted. */
 export function deletePaymentDraft(id: string): Promise<void> {
   return revolutFetch<void>('DELETE', `/api/1.0/payment-drafts/${encodeURIComponent(id)}`)
+}
+
+// ── Expenses and receipts ───────────────────────────────────────────────────
+// Read only. Revolut keeps an expense beside each card payment, holding the
+// receipt, category and tax rate entered in the Revolut app.
+
+export interface RevolutExpense {
+  id: string
+  state?: string
+  transaction_type?: string
+  transaction_id?: string
+  description?: string
+  merchant?: string
+  expense_date: string
+  receipt_ids?: string[]
+  spent_amount?: { amount: number; currency: string }
+  splits?: Array<{
+    amount?: { amount?: number; currency?: string }
+    category?: { id?: string; name?: string; code?: string }
+    tax_rate?: { id?: string; name?: string; percentage?: number }
+  }>
+}
+
+const EXPENSE_PAGE = 500
+const EXPENSE_MAX_PAGES = 6
+
+/** Expenses dated in [from, to), newest first. Pages by moving `to` back. */
+export async function listExpenses(from: Date, to: Date = new Date()): Promise<RevolutExpense[]> {
+  const seen = new Map<string, RevolutExpense>()
+  let cursor = to
+  for (let page = 0; page < EXPENSE_MAX_PAGES; page++) {
+    const batch = await revolutFetch<RevolutExpense[]>('GET', '/api/1.0/expenses', {
+      query: { from: from.toISOString(), to: cursor.toISOString(), count: EXPENSE_PAGE },
+    })
+    for (const e of batch) seen.set(e.id, e)
+    if (batch.length < EXPENSE_PAGE) break
+    const oldest = batch.reduce((min, e) => (e.expense_date < min ? e.expense_date : min), batch[0].expense_date)
+    const next = new Date(oldest)
+    if (!(next < cursor)) break
+    cursor = next
+  }
+  return [...seen.values()]
+}
+
+/** The receipt file itself. The format depends on what was uploaded in the Revolut app. */
+export async function getExpenseReceipt(expenseId: string, receiptId: string): Promise<{ bytes: Buffer; contentType: string }> {
+  const res = await revolutRequest(
+    'GET',
+    `/api/1.0/expenses/${encodeURIComponent(expenseId)}/receipts/${encodeURIComponent(receiptId)}/content`,
+    { accept: '*/*' }
+  )
+  return {
+    bytes: Buffer.from(await res.arrayBuffer()),
+    contentType: (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(),
+  }
 }

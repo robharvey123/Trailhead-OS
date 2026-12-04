@@ -28,7 +28,26 @@ export async function listBankTransactions(
   if (filter.status !== 'all') query = query.eq('review_status', filter.status)
   const { data, error } = await query
   if (error) throw new Error(error.message || 'Failed to load bank transactions')
-  return ((data ?? []) as BankTransaction[]).map(mapTx)
+  const rows = ((data ?? []) as BankTransaction[]).map(mapTx)
+
+  // Receipt details live in columns added by a later migration. Read them apart
+  // so the feed still loads if that migration has not been run.
+  if (rows.length > 0) {
+    const { data: extra } = await supabase
+      .from('bank_transactions')
+      .select('id, receipt_path, revolut_category, tax_rate_percent')
+      .in('id', rows.map((r) => r.id))
+    const byId = new Map(
+      ((extra ?? []) as Array<{ id: string; receipt_path: string | null; revolut_category: string | null; tax_rate_percent: number | null }>).map((e) => [e.id, e])
+    )
+    for (const row of rows) {
+      const e = byId.get(row.id)
+      row.has_receipt = Boolean(e?.receipt_path)
+      row.revolut_category = e?.revolut_category ?? null
+      row.tax_rate_percent = e?.tax_rate_percent == null ? null : Number(e.tax_rate_percent)
+    }
+  }
+  return rows
 }
 
 /** Balances per account plus completed money in and out over the last 30 days, per currency. */

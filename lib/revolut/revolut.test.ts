@@ -4,6 +4,9 @@ import { signRequest, signingMessage } from '@/lib/revolut/client'
 import { matchIncomingPayment, referenceNamesInvoice, type OpenInvoice } from '@/lib/revolut/match'
 import { normaliseTransaction, suggestCategory } from '@/lib/revolut/normalise'
 import { buildCounterparty, draftStatus, toPayees, validatePayment } from '@/lib/revolut/payments'
+import { expenseDetails, mapRevolutCategory, receiptExtension } from '@/lib/revolut/receipts'
+import { resolveCardOffer } from '@/lib/revolut/card-links'
+import { monthRange, reconcile, type ReconcileRow } from '@/lib/revolut/reconcile'
 import { verifyRevolutSignature } from '@/lib/revolut/webhook'
 
 const invoices: OpenInvoice[] = [
@@ -173,5 +176,113 @@ describe('supplier payments', () => {
     expect(() => validatePayment({ ...base, counterparty_id: '' }, '2026-12-04')).toThrow(/who to pay/)
     expect(() => validatePayment({ ...base, scheduled_for: '2026-12-04' }, '2026-12-04')).toThrow(/future/)
     expect(validatePayment({ ...base, scheduled_for: '2026-12-10' }, '2026-12-04').scheduled_for).toBe('2026-12-10')
+  })
+})
+
+describe('revolut receipts', () => {
+  it('maps Revolut categories onto ours', () => {
+    expect(mapRevolutCategory('Software & IT')).toBe('software')
+    expect(mapRevolutCategory('Travel and accommodation')).toBe('travel')
+    expect(mapRevolutCategory('Meals & Entertainment')).toBe('meals')
+    expect(mapRevolutCategory('Software subscriptions')).toBe('subscriptions')
+    expect(mapRevolutCategory('Office supplies')).toBe('equipment')
+    expect(mapRevolutCategory('Professional fees')).toBeNull()
+    expect(mapRevolutCategory(undefined)).toBeNull()
+  })
+
+  it('picks a file extension from the type or the first bytes', () => {
+    expect(receiptExtension('image/jpeg', new Uint8Array())).toBe('jpg')
+    expect(receiptExtension('application/pdf', new Uint8Array())).toBe('pdf')
+    expect(receiptExtension('application/octet-stream', new Uint8Array([0x25, 0x50, 0x44, 0x46]))).toBe('pdf')
+    expect(receiptExtension('', new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpg')
+    expect(receiptExtension('', new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe('png')
+    expect(receiptExtension('application/json', new Uint8Array([0x7b, 0x7d]))).toBeNull()
+  })
+
+  it('takes category and tax rate from the largest split', () => {
+    const details = expenseDetails({
+      id: 'e1',
+      state: 'approved',
+      expense_date: '2026-12-01T10:00:00Z',
+      transaction_id: 't1',
+      receipt_ids: ['r1', ''],
+      splits: [
+        { amount: { amount: 5, currency: 'GBP' }, category: { name: 'Meals' }, tax_rate: { percentage: 0 } },
+        { amount: { amount: 95, currency: 'GBP' }, category: { name: ' Software ' }, tax_rate: { percentage: 20 } },
+      ],
+    })
+    expect(details).toEqual({
+      revolut_expense_id: 'e1',
+      revolut_expense_state: 'approved',
+      revolut_category: 'Software',
+      tax_rate_percent: 20,
+      receipt_ids: ['r1'],
+    })
+    expect(expenseDetails({ id: 'e2', expense_date: '2026-12-01' })).toMatchObject({ revolut_category: null, tax_rate_percent: null, receipt_ids: [] })
+  })
+})
+
+describe('resolveCardOffer', () => {
+  it('needs the merchant key, then the invoice choice beats the default', () => {
+    expect(resolveCardOffer({ configured: false, defaultOn: true, override: true })).toBe(false)
+    expect(resolveCardOffer({ configured: true, defaultOn: true, override: null })).toBe(true)
+    expect(resolveCardOffer({ configured: true, defaultOn: false, override: undefined })).toBe(false)
+    expect(resolveCardOffer({ configured: true, defaultOn: false, override: true })).toBe(true)
+    expect(resolveCardOffer({ configured: true, defaultOn: true, override: false })).toBe(false)
+  })
+})
+
+describe('reconcile', () => {
+  const row = (o: Partial<ReconcileRow>): ReconcileRow => ({
+    direction: 'out',
+    amount: 10,
+    fee: 0,
+    currency: 'GBP',
+    state: 'completed',
+    internal: false,
+    review_status: 'new',
+    ...o,
+  })
+
+  it('totals each currency and counts what is unexplained', () => {
+    const [gbp, eur] = reconcile([
+      row({ direction: 'in', amount: 1200, review_status: 'matched' }),
+      row({ amount: 30.1, review_status: 'expensed', fee: 0.5 }),
+      row({ amount: 12.2, review_status: 'ignored' }),
+      row({ amount: 45, state: 'pending' }),
+      row({ amount: 99, state: 'declined' }),
+      row({ amount: 500, internal: true }),
+      row({ currency: 'EUR', direction: 'in', amount: 800 }),
+    ])
+    expect(gbp).toMatchObject({
+      currency: 'GBP',
+      moneyIn: 1200,
+      moneyOut: 87.3,
+      fees: 0.5,
+      matchedIn: 1200,
+      expensedOut: 30.1,
+      dismissed: 12.2,
+      unexplained: 45,
+      unexplainedCount: 1,
+      pendingCount: 1,
+      internalCount: 1,
+      lines: 4,
+      explainedPercent: 75,
+    })
+    expect(eur).toMatchObject({ currency: 'EUR', moneyIn: 800, unexplainedCount: 1, explainedPercent: 0 })
+  })
+
+  it('is fully explained when there is nothing to explain', () => {
+    expect(reconcile([row({ internal: true })])[0].explainedPercent).toBe(100)
+    expect(reconcile([])).toEqual([])
+  })
+
+  it('resolves month ranges', () => {
+    const now = new Date('2026-12-04T12:00:00Z')
+    const dec = monthRange(undefined, now)
+    expect(dec).toMatchObject({ month: '2026-12', prev: '2026-11', next: null })
+    expect(dec.start.toISOString()).toBe('2026-12-01T00:00:00.000Z')
+    expect(monthRange('2026-01', now)).toMatchObject({ month: '2026-01', prev: '2025-12', next: '2026-02' })
+    expect(monthRange('2026-13', now).month).toBe('2026-12')
   })
 })

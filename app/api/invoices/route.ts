@@ -1,3 +1,4 @@
+import { isVatCode } from '@/lib/books/books'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 import { getApiKeyAuth } from '@/lib/api/auth'
@@ -231,6 +232,8 @@ export async function POST(request: NextRequest) {
       bill_to_company_number: sanitizeText(body.bill_to_company_number) ?? derivedBillTo.bill_to_company_number,
     po_number: sanitizeText(body.po_number),
     vat_note: sanitizeText(body.vat_note),
+    // Only sent when chosen, so creating works before the VAT codes migration.
+    ...(isVatCode(body.vat_code) ? { vat_code: body.vat_code } : {}),
     remittance_account_id: remittanceChoice.value,
     notes: sanitizeText(body.notes),
     is_recurring: body.is_recurring === true,

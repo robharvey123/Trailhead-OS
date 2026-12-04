@@ -1,3 +1,4 @@
+import { vatCodeFromRate, vatFromGross } from '@/lib/books/books'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireBankAdmin } from '@/lib/revolut/admin-route'
@@ -110,6 +111,26 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (insErr) {
         if (insErr.code === '23505') return NextResponse.json({ error: 'This transaction is already an expense' }, { status: 409 })
         throw new Error(insErr.message)
+      }
+      // A receipt already pulled from Revolut goes onto the expense. Read apart
+      // from the main select so this works before the receipts migration is run.
+      const { data: receipt } = await auth.supabase
+        .from('bank_transactions')
+        .select('receipt_path, tax_rate_percent')
+        .eq('id', id)
+        .maybeSingle<{ receipt_path: string | null; tax_rate_percent: number | null }>()
+      if (receipt?.receipt_path) {
+        await auth.supabase.from('expenses').update({ receipt_url: receipt.receipt_path }).eq('id', expense.id)
+      }
+      // The VAT rate entered in the Revolut app becomes the expense's VAT code.
+      // Its own update, and allowed to fail, so this works before the VAT
+      // codes migration is run.
+      const vatCode = tx.currency === 'GBP' ? vatCodeFromRate(receipt?.tax_rate_percent == null ? null : Number(receipt.tax_rate_percent)) : null
+      if (vatCode) {
+        await auth.supabase
+          .from('expenses')
+          .update({ vat_code: vatCode, vat_amount: vatFromGross(Number(tx.amount), vatCode) })
+          .eq('id', expense.id)
       }
       const { error: upErr } = await auth.supabase
         .from('bank_transactions')
