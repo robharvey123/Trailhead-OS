@@ -2246,6 +2246,8 @@ export interface BankAccount {
 
 export interface BankTransaction {
   id: string
+  /** revolut, or the bank a statement was imported from. */
+  provider?: string
   external_id: string
   type: string | null
   state: string | null

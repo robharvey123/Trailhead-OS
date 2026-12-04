@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { roundMoney, type BankAccount, type BankReviewStatus, type BankTransaction, type CashPosition } from '@/lib/types'
 
 const TX_SELECT =
-  'id, external_id, type, state, direction, amount, fee, currency, bill_amount, bill_currency, description, reference, merchant_name, internal, occurred_at, completed_at, review_status, suggested_category, suggested_invoice_id, invoice_id, expense_id, review_note'
+  'id, provider, external_id, type, state, direction, amount, fee, currency, bill_amount, bill_currency, description, reference, merchant_name, internal, occurred_at, completed_at, review_status, suggested_category, suggested_invoice_id, invoice_id, expense_id, review_note'
 
 // States that never moved money.
 const DEAD_STATES = ['declined', 'failed', 'reverted']

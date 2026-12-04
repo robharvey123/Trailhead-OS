@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import PageHeader from '@/components/ui/PageHeader'
 import BankFeedClient from '@/components/os/BankFeedClient'
+import BankImportButton from '@/components/os/BankImportButton'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { listBankTransactions } from '@/lib/db/bank'
 import { revolutConfigured } from '@/lib/revolut/client'
@@ -29,7 +30,7 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
   const tab = TABS.find((t) => t.value === resolved?.tab)?.value ?? 'new'
 
   const [transactions, openInvoices] = await Promise.all([
-    listBankTransactions(supabase as unknown as SupabaseClient, { status: tab }).catch(() => []),
+    listBankTransactions(supabase as unknown as SupabaseClient, { status: tab, limit: 500 }).catch(() => []),
     loadOpenInvoices(supabase as unknown as SupabaseClient).catch(() => []),
   ])
 
@@ -46,9 +47,10 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
       <PageHeader
         eyebrow="Finance"
         title="Bank feed"
-        description="Revolut transactions. Money in is matched to invoices. Money out waits here until you add it as an expense or dismiss it."
+        description="Revolut transactions, plus statements imported from other banks. Money in is matched to invoices. Money out waits here until you add it as an expense or dismiss it."
         actions={
           <>
+            <BankImportButton />
             <Link href="/expenses/bank/reconcile" className="btn btn-ghost">
               Reconciliation
             </Link>
