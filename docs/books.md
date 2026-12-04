@@ -60,3 +60,14 @@ Postings are worked out from the records every time the books are read, so they 
 ## Explaining bank lines
 
 On `/expenses/bank`, any line to review can be explained to an account (for example 2500 Director's loan for money to and from a director, 3000 Share capital, 2220 Corporation tax, 1290 for a move between own accounts). The grouped view does it in bulk, and a saved rule can explain future lines the same way. Undo moves a line back to review.
+
+## Directors and shareholders
+
+Run `supabase/migrations/20261205110000_books_directors.sql` after the ledger migration. Page: `/books/directors`.
+
+- Add each director and shareholder with the shares on the register. Each can have their own loan account (2501 upwards). 2500 stays as the shared loan account for lines not yet split.
+- Explain money to and from a director in the bank feed to their loan account.
+- Declare dividend: split by shares held, posted as Dr 3200 Dividends, Cr each holder's loan account (2400 Dividends payable if they have none). Refused above the reserves the books show (retained profit plus this year's profit, less estimated corporation tax) unless overridden. The board minute and a voucher per holder are PDFs on the page. The dividend is then paid out of the bank and explained to the loan account.
+- Record salary: Dr 7000 gross (and 7010 employer's NI), Cr the loan account with net pay and 2210 with tax and NI. Use the payroll figures.
+- Loan account warnings: overdrawn at the year end shows the s455 charge (35.75% on loans from 6 April 2026, 33.75% before) and the date it falls due, nine months and a day after the year end; overdrawn above £10,000 in the year flags a benefit in kind.
+- Corporation tax estimate: 19% to £50,000, 25% from £250,000, marginal relief between.

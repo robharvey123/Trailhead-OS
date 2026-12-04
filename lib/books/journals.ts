@@ -13,7 +13,7 @@ export interface JournalLineInput {
 
 export interface JournalInput {
   date: string
-  kind: 'manual' | 'opening'
+  kind: 'manual' | 'opening' | 'dividend' | 'salary'
   reference: string | null
   description: string
   lines: JournalLineInput[]

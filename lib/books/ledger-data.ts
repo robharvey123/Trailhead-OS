@@ -159,7 +159,7 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
           .order('id')
           .range(f, t)
       ),
-      all<{ id: string; date: string; kind: 'manual' | 'opening'; reference: string | null; description: string }>((f, t) =>
+      all<{ id: string; date: string; kind: LedgerJournal['kind']; reference: string | null; description: string }>((f, t) =>
         supabase.from('journals').select('id, date, kind, reference, description').order('id').range(f, t)
       ),
       all<{ journal_id: string; account_code: string; debit: number; credit: number; description: string | null; sort_order: number }>((f, t) =>
