@@ -1,0 +1,152 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireBankAdmin } from '@/lib/revolut/admin-route'
+import { recordBankPayment } from '@/lib/revolut/sync'
+import type { ExpenseCategory } from '@/lib/types'
+
+export const runtime = 'nodejs'
+
+const CATEGORIES: ExpenseCategory[] = ['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other']
+
+type TxRow = {
+  id: string
+  direction: 'in' | 'out'
+  amount: number
+  currency: string
+  reference: string | null
+  description: string | null
+  merchant_name: string | null
+  occurred_at: string
+  completed_at: string | null
+  review_status: string
+  internal: boolean
+  suggested_category: string | null
+}
+
+/**
+ * Review one bank transaction.
+ *   { action: 'expense', category?, description?, billable?, account_id?, engagement_id? }
+ *   { action: 'match', invoice_id }
+ *   { action: 'ignore' } | { action: 'reopen' }
+ */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireBankAdmin()
+  if (!auth.ok) return auth.response
+  const { id } = await params
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const action = typeof body.action === 'string' ? body.action : ''
+
+  const { data: tx, error } = await auth.supabase
+    .from('bank_transactions')
+    .select('id, direction, amount, currency, reference, description, merchant_name, occurred_at, completed_at, review_status, internal, suggested_category')
+    .eq('id', id)
+    .maybeSingle<TxRow>()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!tx) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 })
+
+  const now = new Date().toISOString()
+
+  try {
+    if (action === 'ignore') {
+      if (tx.review_status !== 'new') {
+        return NextResponse.json({ error: 'Only unreviewed transactions can be dismissed' }, { status: 400 })
+      }
+      const { error: upErr } = await auth.supabase
+        .from('bank_transactions')
+        .update({ review_status: 'ignored', reviewed_at: now })
+        .eq('id', id)
+      if (upErr) throw new Error(upErr.message)
+      return NextResponse.json({ ok: true })
+    }
+
+    if (action === 'reopen') {
+      if (tx.review_status !== 'ignored') {
+        return NextResponse.json({ error: 'Only dismissed transactions can be reopened' }, { status: 400 })
+      }
+      const { error: upErr } = await auth.supabase
+        .from('bank_transactions')
+        .update({ review_status: 'new', reviewed_at: null })
+        .eq('id', id)
+      if (upErr) throw new Error(upErr.message)
+      return NextResponse.json({ ok: true })
+    }
+
+    if (tx.review_status !== 'new') {
+      return NextResponse.json({ error: 'This transaction has already been reviewed' }, { status: 400 })
+    }
+
+    if (action === 'expense') {
+      if (tx.direction !== 'out') {
+        return NextResponse.json({ error: 'Only money out can become an expense' }, { status: 400 })
+      }
+      const category = (typeof body.category === 'string' ? body.category : tx.suggested_category ?? 'other') as ExpenseCategory
+      if (!CATEGORIES.includes(category)) return NextResponse.json({ error: 'Invalid category' }, { status: 400 })
+      const description =
+        (typeof body.description === 'string' && body.description.trim()) ||
+        tx.merchant_name ||
+        tx.description ||
+        tx.reference ||
+        'Revolut payment'
+
+      const { data: expense, error: insErr } = await auth.supabase
+        .from('expenses')
+        .insert({
+          date: (tx.completed_at ?? tx.occurred_at).slice(0, 10),
+          description,
+          amount: Number(tx.amount),
+          currency: tx.currency,
+          category,
+          account_id: typeof body.account_id === 'string' && body.account_id ? body.account_id : null,
+          engagement_id: typeof body.engagement_id === 'string' && body.engagement_id ? body.engagement_id : null,
+          billable: Boolean(body.billable),
+          billed: false,
+          tax_deductible: true,
+          source: 'bank',
+          bank_transaction_id: tx.id,
+          user_id: auth.user.id,
+        })
+        .select('id')
+        .single<{ id: string }>()
+      if (insErr) {
+        if (insErr.code === '23505') return NextResponse.json({ error: 'This transaction is already an expense' }, { status: 409 })
+        throw new Error(insErr.message)
+      }
+      const { error: upErr } = await auth.supabase
+        .from('bank_transactions')
+        .update({ review_status: 'expensed', expense_id: expense.id, reviewed_at: now })
+        .eq('id', id)
+      if (upErr) throw new Error(upErr.message)
+      return NextResponse.json({ ok: true, expense_id: expense.id })
+    }
+
+    if (action === 'match') {
+      if (tx.direction !== 'in') {
+        return NextResponse.json({ error: 'Only money in can be matched to an invoice' }, { status: 400 })
+      }
+      const invoiceId = typeof body.invoice_id === 'string' ? body.invoice_id : ''
+      const { data: invoice } = await auth.supabase
+        .from('invoices')
+        .select('id, invoice_number, currency, status')
+        .eq('id', invoiceId)
+        .is('deleted_at', null)
+        .maybeSingle<{ id: string; invoice_number: string; currency: string | null; status: string }>()
+      if (!invoice) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
+      if ((invoice.currency ?? 'GBP') !== tx.currency) {
+        return NextResponse.json(
+          { error: `This payment is ${tx.currency} and the invoice is ${invoice.currency ?? 'GBP'}. Record the payment on the invoice by hand, then dismiss this line.` },
+          { status: 400 }
+        )
+      }
+      if (invoice.status === 'draft' || invoice.status === 'cancelled') {
+        return NextResponse.json({ error: `Invoice ${invoice.invoice_number} is ${invoice.status}` }, { status: 400 })
+      }
+      // The ledger write runs with the service role, like the Stripe webhook.
+      await recordBankPayment(createAdminClient(), { ...tx, amount: Number(tx.amount) }, invoice, 'Matched from the Revolut bank feed.')
+      return NextResponse.json({ ok: true })
+    }
+
+    return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to update transaction' }, { status: 500 })
+  }
+}

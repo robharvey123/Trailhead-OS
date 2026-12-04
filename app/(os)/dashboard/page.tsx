@@ -6,7 +6,9 @@ import PortfolioOverview from '@/components/os/PortfolioOverview'
 import { getDailyBriefData } from '@/lib/db/daily-brief'
 import { getPortfolioOverview } from '@/lib/db/portfolio'
 import { createClient } from '@/lib/supabase/server'
-import { getCurrentProfile } from '@/lib/auth/roles'
+import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import CashPosition from '@/components/os/CashPosition'
+import { getCashPosition } from '@/lib/db/bank'
 
 export const metadata = { title: 'Dashboard' }
 
@@ -31,9 +33,11 @@ export default async function DashboardPage() {
   today.setHours(0, 0, 0, 0)
   const todayLabel = formatDate(today)
   const profile = await getCurrentProfile(supabase)
-  const [dailyBrief, portfolio] = await Promise.all([
+  const [dailyBrief, portfolio, cash] = await Promise.all([
     getDailyBriefData(user.id, profile?.person_id ?? null, today, supabase),
     getPortfolioOverview(supabase).catch(() => null),
+    // Bank data is owner/admin only; null until Revolut has synced once.
+    roleIsAdmin(profile?.role) ? getCashPosition(supabase).catch(() => null) : Promise.resolve(null),
   ])
 
   // How many changes Claude made today, for the activity strip.
@@ -59,6 +63,7 @@ export default async function DashboardPage() {
           <span className="text-xs text-[color:var(--text-3)]">Review →</span>
         </Link>
       ) : null}
+      {cash ? <CashPosition data={cash} /> : null}
       {portfolio ? <PortfolioOverview data={portfolio} /> : null}
       <ActiveProjectTasks />
     </DailyBriefClient>

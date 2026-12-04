@@ -120,12 +120,14 @@ export default async function ExpensesPage({
           </span>
         }
         actions={
-          <Link
-            href="/expenses/new"
-            className="btn btn-primary"
-          >
-            Add expense
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/expenses/bank" className="btn btn-ghost">
+              Bank feed
+            </Link>
+            <Link href="/expenses/new" className="btn btn-primary">
+              Add expense
+            </Link>
+          </div>
         }
       />
 
