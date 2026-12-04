@@ -1,6 +1,7 @@
 // Revolut sync: accounts and balances, the transaction feed, and matching
 // money received to open invoices. Server only, service role.
 
+import { applyBankRules } from '@/lib/bank/bulk'
 import { refreshOpenSupplierPayments } from './payments'
 import { syncRevolutReceipts } from './receipts'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -198,6 +199,9 @@ export async function syncRevolut(opts: { days?: number } = {}): Promise<SyncRes
     }
 
     const { matched, suggested } = await reconcileIncoming(admin)
+
+    // Saved rules code the lines they recognise. Never fails the sync.
+    await applyBankRules(admin)
 
     // Pick up approvals made in the Revolut app. Never fails the sync.
     await refreshOpenSupplierPayments().catch(() => 0)
