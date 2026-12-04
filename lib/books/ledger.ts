@@ -11,12 +11,15 @@
 //   Bank fee            Dr Bank charges            Cr Bank
 //   Supplier bill       Dr cost account (+ VAT)    Cr Trade creditors
 //   Bill paid from bank Dr Trade creditors         Cr Bank (the line is explained to 2100)
+//   Fixed assets        monthly depreciation and disposals (year-end.ts)
+//   Period adjustments  accruals, prepayments and their reversals (year-end.ts)
 //   Exchange or own-account transfer legs go through Transfers between own accounts.
 //
 // Manual journals (opening balances, adjustments) are stored and added as they are.
 
 import { roundMoney } from '@/lib/types'
 import { billPostings, type Bill, type BillPayment } from './bills'
+import { adjustmentPostings, assetPostings, type FixedAsset, type PeriodAdjustment } from './year-end'
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense'
 
@@ -152,7 +155,7 @@ export interface LedgerBankLine {
 export interface LedgerJournal {
   id: string
   date: string
-  kind: 'manual' | 'opening' | 'dividend' | 'salary'
+  kind: 'manual' | 'opening' | 'dividend' | 'salary' | 'tax'
   reference: string | null
   description: string
   lines: Array<{ accountCode: string; debit: number; credit: number; description: string | null }>
@@ -168,6 +171,10 @@ export interface LedgerInput {
   journals: LedgerJournal[]
   /** Supplier bills. Optional so callers from before bills still work. */
   bills?: Bill[]
+  /** The fixed asset register, for depreciation and disposals. */
+  fixedAssets?: FixedAsset[]
+  /** Accruals, prepayments, deferred and accrued income. */
+  adjustments?: PeriodAdjustment[]
   vatRegistered: boolean
   /** The first day the books cover. Records before it are left out: the
    * opening balances journal carries them. */
@@ -176,7 +183,7 @@ export interface LedgerInput {
 
 // ── Output ───────────────────────────────────────────────
 
-export type SourceKind = 'invoice' | 'payment' | 'expense' | 'bank' | 'journal' | 'currency' | 'bill'
+export type SourceKind = 'invoice' | 'payment' | 'expense' | 'bank' | 'journal' | 'currency' | 'bill' | 'asset' | 'adjustment'
 
 export interface Posting {
   date: string
@@ -401,6 +408,14 @@ export function buildLedger(input: LedgerInput): Ledger {
         }
       }
     })
+  }
+
+  // Fixed assets and period adjustments.
+  for (const asset of input.fixedAssets ?? []) {
+    for (const p of assetPostings(asset)) post(p.date, known.has(p.code) ? p.code : CODES.suspense, p.amount, p.description, 'asset', asset.id)
+  }
+  for (const adj of input.adjustments ?? []) {
+    for (const p of adjustmentPostings(adj)) post(p.date, known.has(p.code) ? p.code : CODES.suspense, p.amount, p.description, 'adjustment', adj.id)
   }
 
   // Manual journals.
