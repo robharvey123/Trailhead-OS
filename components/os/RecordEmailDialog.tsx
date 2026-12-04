@@ -21,6 +21,9 @@ type RecordEmailDialogProps = {
   submitLabel?: string
   /** One line under the title, e.g. what the email will contain. */
   hint?: string
+  /** Controlled mode: open from elsewhere (a menu item) and hide the built-in button. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 function parseRecipients(value: string) {
@@ -45,8 +48,16 @@ export default function RecordEmailDialog({
   remindersDefault,
   submitLabel = 'Send email',
   hint,
+  open: controlledOpen,
+  onOpenChange,
 }: RecordEmailDialogProps) {
-  const [open, setOpen] = useState(false)
+  const [innerOpen, setInnerOpen] = useState(false)
+  const controlled = controlledOpen !== undefined
+  const open = controlled ? controlledOpen : innerOpen
+  const setOpen = (next: boolean) => {
+    if (!controlled) setInnerOpen(next)
+    onOpenChange?.(next)
+  }
   const [recipientsText, setRecipientsText] = useState(defaultRecipient ?? '')
   const [subject, setSubject] = useState(defaultSubject)
   const [message, setMessage] = useState(defaultMessage)
@@ -119,13 +130,15 @@ export default function RecordEmailDialog({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={buttonClassName ?? `btn btn-ghost${fullWidth ? ' w-full' : ''}`}
-      >
-        {buttonLabel}
-      </button>
+      {controlled ? null : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={buttonClassName ?? `btn btn-ghost${fullWidth ? ' w-full' : ''}`}
+        >
+          {buttonLabel}
+        </button>
+      )}
 
       <Modal
         open={open}

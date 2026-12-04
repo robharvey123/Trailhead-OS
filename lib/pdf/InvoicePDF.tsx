@@ -415,7 +415,7 @@ function InvoiceDocument({
             <View style={styles.payBox}>
               <View>
                 <Text style={styles.payTitle}>Pay {formatMoney(amountDue, currency)} online</Text>
-                <Text style={styles.paySub}>By card or bank transfer. Takes about a minute.</Text>
+                <Text style={styles.paySub}>Bank transfer details with copy buttons, or pay by card.</Text>
               </View>
               <Link src={payUrl} style={styles.payButton}>
                 Pay now

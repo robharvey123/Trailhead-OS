@@ -40,7 +40,7 @@ function bankBlock(bundle: InvoiceBundle): string {
     )
     .join('')
   return `
-    <p style="margin:22px 0 6px;font-size:13px;color:${BRAND.slate}">Prefer a bank transfer? Pay ${escapeHtml(currency)} to:</p>
+    <p style="margin:22px 0 6px;font-size:13px;color:${BRAND.slate}">Pay by bank transfer, in ${escapeHtml(currency)}, to:</p>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0">${tr}</table>
     ${swift ? `<p style="margin:6px 0 0;font-size:12px;color:${BRAND.slate}">${escapeHtml(OUR_CHARGES_LINE)}</p>` : ''}`
 }
@@ -58,7 +58,7 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
           <a href="${escapeHtml(payUrl)}" style="display:inline-block;padding:13px 28px;font-weight:600;font-size:15px;color:${BRAND.paper};text-decoration:none;border-radius:999px">View and pay invoice</a>
         </td></tr>
       </table>
-      <p style="margin:0;font-size:12px;color:${BRAND.slate}">Pay by card in under a minute, or by bank transfer. Link: ${escapeHtml(payUrl)}</p>`
+      <p style="margin:0;font-size:12px;color:${BRAND.slate}">Bank details with copy buttons, plus card payment if you prefer. Link: ${escapeHtml(payUrl)}</p>`
     : payUrl
       ? `<p style="margin:14px 0 0"><a href="${escapeHtml(payUrl)}" style="color:${BRAND.blueInk}">View invoice online</a></p>`
       : ''
@@ -78,14 +78,15 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
                 .filter(Boolean)
                 .join(' · ')
         }</p>
-        ${button}
+        __BUTTON__
       </td></tr>
     </table>`
+  const cardNoButton = card.replace('__BUTTON__', '')
 
+  const cardWithButton = card.replace('__BUTTON__', button)
   return `<div style="font-family:${EMAIL_FONT};font-size:15px;line-height:1.55;color:${BRAND.body};max-width:580px">
     ${paragraphs(message)}
-    ${card}
-    ${settled ? '' : bankBlock(bundle)}
+    ${settled ? cardWithButton : `${cardNoButton}${bankBlock(bundle)}${button}`}
     <p style="margin:22px 0 0;font-size:12px;color:${BRAND.slate}">A PDF copy is attached.</p>
     ${companySettings ? renderCompanyEmailFooterHtml(companySettings) : `<p style="margin:24px 0 0;font-size:12px;color:${BRAND.slate}">${escapeHtml(COMPANY.name)}</p>`}
   </div>`
@@ -97,7 +98,11 @@ function buildInvoiceEmailText(message: string, bundle: InvoiceBundle, payUrl: s
   const lines = [message.trim(), '', `Invoice ${bundle.invoice.invoice_number}`]
   lines.push(bundle.balance > 0.005 ? `Amount due: ${formatMoney(bundle.balance, currency)}` : 'Paid in full. Thank you.')
   if (bundle.invoice.due_date && bundle.balance > 0.005) lines.push(`Due: ${formatInvoiceDate(bundle.invoice.due_date)}`)
-  if (payUrl) lines.push('', `View and pay: ${payUrl}`)
+  if (bundle.balance > 0.005) {
+    const { rows } = bankTransferRows(bundle)
+    if (rows.length > 0) lines.push('', `Pay by bank transfer, in ${currency}:`, ...rows.map(([k, v]) => `${k}: ${v}`))
+  }
+  if (payUrl) lines.push('', `View and pay online (bank details or card): ${payUrl}`)
   return lines.join('\n')
 }
 

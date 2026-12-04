@@ -33,6 +33,7 @@ export default function InvoicePayments({
   status,
   recordOpen,
   onRecordOpenChange,
+  hideSummary = false,
 }: {
   invoiceId: string
   currency: string
@@ -41,6 +42,8 @@ export default function InvoicePayments({
   status: InvoiceStatus
   recordOpen: boolean
   onRecordOpenChange: (open: boolean) => void
+  /** The invoice page shows totals in its Balance card, so the ledger skips them. */
+  hideSummary?: boolean
 }) {
   const router = useRouter()
   const [payments, setPayments] = useState(initialPayments)
@@ -134,6 +137,7 @@ export default function InvoicePayments({
         ) : null}
       </div>
 
+      {hideSummary ? null : (
       <dl className="mt-4 grid grid-cols-3 gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4 text-sm">
         <div>
           <dt className="os-label">Total</dt>
@@ -150,6 +154,7 @@ export default function InvoicePayments({
           </dd>
         </div>
       </dl>
+      )}
 
       {payments.length === 0 ? (
         <p className="mt-4 text-sm text-[color:var(--text-3)]">No payments recorded yet.</p>
