@@ -111,6 +111,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         if (insErr.code === '23505') return NextResponse.json({ error: 'This transaction is already an expense' }, { status: 409 })
         throw new Error(insErr.message)
       }
+      // A receipt already pulled from Revolut goes onto the expense. Read apart
+      // from the main select so this works before the receipts migration is run.
+      const { data: receipt } = await auth.supabase
+        .from('bank_transactions')
+        .select('receipt_path')
+        .eq('id', id)
+        .maybeSingle<{ receipt_path: string | null }>()
+      if (receipt?.receipt_path) {
+        await auth.supabase.from('expenses').update({ receipt_url: receipt.receipt_path }).eq('id', expense.id)
+      }
       const { error: upErr } = await auth.supabase
         .from('bank_transactions')
         .update({ review_status: 'expensed', expense_id: expense.id, reviewed_at: now })

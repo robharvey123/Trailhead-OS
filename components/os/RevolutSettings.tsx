@@ -11,6 +11,7 @@ export default function RevolutSettings({
   webhookRegistered,
   lastSyncedAt,
   lastSyncError,
+  receiptsNote,
   merchantConfigured,
   merchantWebhookRegistered,
 }: {
@@ -19,6 +20,7 @@ export default function RevolutSettings({
   webhookRegistered: boolean
   lastSyncedAt: string | null
   lastSyncError: string | null
+  receiptsNote: string | null
   merchantConfigured: boolean
   merchantWebhookRegistered: boolean
 }) {
@@ -70,6 +72,7 @@ export default function RevolutSettings({
           {lastSyncError ? (
             <p className="mt-4 rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] p-3 text-sm text-[var(--amber-strong)]">{lastSyncError}</p>
           ) : null}
+          {receiptsNote ? <p className="mt-4 text-sm text-[color:var(--text-2)]">{receiptsNote}</p> : null}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button type="button" disabled={busy !== null} onClick={() => post('sync', (d) => `Synced ${Number(d.transactions ?? 0)} transactions.`)} className="btn btn-primary">
               {busy === 'sync' ? 'Syncing...' : 'Sync now'}

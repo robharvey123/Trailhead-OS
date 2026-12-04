@@ -4,6 +4,7 @@ import { signRequest, signingMessage } from '@/lib/revolut/client'
 import { matchIncomingPayment, referenceNamesInvoice, type OpenInvoice } from '@/lib/revolut/match'
 import { normaliseTransaction, suggestCategory } from '@/lib/revolut/normalise'
 import { buildCounterparty, draftStatus, toPayees, validatePayment } from '@/lib/revolut/payments'
+import { expenseDetails, mapRevolutCategory, receiptExtension } from '@/lib/revolut/receipts'
 import { verifyRevolutSignature } from '@/lib/revolut/webhook'
 
 const invoices: OpenInvoice[] = [
@@ -173,5 +174,48 @@ describe('supplier payments', () => {
     expect(() => validatePayment({ ...base, counterparty_id: '' }, '2026-12-04')).toThrow(/who to pay/)
     expect(() => validatePayment({ ...base, scheduled_for: '2026-12-04' }, '2026-12-04')).toThrow(/future/)
     expect(validatePayment({ ...base, scheduled_for: '2026-12-10' }, '2026-12-04').scheduled_for).toBe('2026-12-10')
+  })
+})
+
+describe('revolut receipts', () => {
+  it('maps Revolut categories onto ours', () => {
+    expect(mapRevolutCategory('Software & IT')).toBe('software')
+    expect(mapRevolutCategory('Travel and accommodation')).toBe('travel')
+    expect(mapRevolutCategory('Meals & Entertainment')).toBe('meals')
+    expect(mapRevolutCategory('Software subscriptions')).toBe('subscriptions')
+    expect(mapRevolutCategory('Office supplies')).toBe('equipment')
+    expect(mapRevolutCategory('Professional fees')).toBeNull()
+    expect(mapRevolutCategory(undefined)).toBeNull()
+  })
+
+  it('picks a file extension from the type or the first bytes', () => {
+    expect(receiptExtension('image/jpeg', new Uint8Array())).toBe('jpg')
+    expect(receiptExtension('application/pdf', new Uint8Array())).toBe('pdf')
+    expect(receiptExtension('application/octet-stream', new Uint8Array([0x25, 0x50, 0x44, 0x46]))).toBe('pdf')
+    expect(receiptExtension('', new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpg')
+    expect(receiptExtension('', new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe('png')
+    expect(receiptExtension('application/json', new Uint8Array([0x7b, 0x7d]))).toBeNull()
+  })
+
+  it('takes category and tax rate from the largest split', () => {
+    const details = expenseDetails({
+      id: 'e1',
+      state: 'approved',
+      expense_date: '2026-12-01T10:00:00Z',
+      transaction_id: 't1',
+      receipt_ids: ['r1', ''],
+      splits: [
+        { amount: { amount: 5, currency: 'GBP' }, category: { name: 'Meals' }, tax_rate: { percentage: 0 } },
+        { amount: { amount: 95, currency: 'GBP' }, category: { name: ' Software ' }, tax_rate: { percentage: 20 } },
+      ],
+    })
+    expect(details).toEqual({
+      revolut_expense_id: 'e1',
+      revolut_expense_state: 'approved',
+      revolut_category: 'Software',
+      tax_rate_percent: 20,
+      receipt_ids: ['r1'],
+    })
+    expect(expenseDetails({ id: 'e2', expense_date: '2026-12-01' })).toMatchObject({ revolut_category: null, tax_rate_percent: null, receipt_ids: [] })
   })
 })

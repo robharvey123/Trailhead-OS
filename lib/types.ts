@@ -2262,6 +2262,11 @@ export interface BankTransaction {
   invoice_id: string | null
   expense_id: string | null
   review_note: string | null
+  /** A receipt pulled from Revolut is stored for this line. */
+  has_receipt?: boolean
+  /** Category and tax rate entered in the Revolut app, when there is one. */
+  revolut_category?: string | null
+  tax_rate_percent?: number | null
 }
 
 export interface CashPosition {

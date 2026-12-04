@@ -98,6 +98,16 @@ The status here moves from "Approve in Revolut" to "Paid" on the next sync, or s
 
 If a step returns "The following scopes are required", the API key is missing that permission (step 2).
 
+## 8. Receipts from the Revolut app
+
+Photograph a receipt against a card payment in the Revolut app and it arrives in the bank feed already attached, with the category and VAT rate chosen there. When you press **Add as expense**, the receipt goes onto the expense.
+
+1. Run `supabase/migrations/20261204190000_revolut_expense_receipts.sql` in the Supabase SQL editor.
+2. In the Revolut API Console, open the Trailhead OS API key, tick the **Expenses** product and set it to **Read**.
+3. Press **Sync now**. Receipts download up to 20 per sync, so a long history fills in over a few syncs.
+
+If the Revolut card in Settings says receipts are off, it names the reason: the permission in step 2, or the Expenses feature not being enabled on the Revolut plan. The rest of the sync is unaffected.
+
 ## What happens after that
 
 - **Invoices.** Money in is checked against open invoices in the same currency. If the payment reference contains the invoice number (TH-0027, th0027, TH 27 all work) and the amount is no more than the balance, the payment is recorded and the invoice moves to paid or part paid. If only the amount matches, it is suggested in the bank feed for one click. Anything else waits in the feed.

@@ -235,6 +235,7 @@ export default async function SettingsPage() {
           webhookRegistered={revolutStatus.webhookRegistered}
           lastSyncedAt={revolutStatus.lastSyncedAt}
           lastSyncError={revolutStatus.lastSyncError}
+          receiptsNote={revolutStatus.receiptsNote}
           merchantConfigured={merchantConfigured()}
           merchantWebhookRegistered={merchantWebhook}
         />
