@@ -48,9 +48,14 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
         title="Bank feed"
         description="Revolut transactions. Money in is matched to invoices. Money out waits here until you add it as an expense or dismiss it."
         actions={
-          <Link href="/expenses" className="btn btn-ghost">
-            Back to expenses
-          </Link>
+          <>
+            <Link href="/expenses/payments" className="btn btn-ghost">
+              Payments
+            </Link>
+            <Link href="/expenses" className="btn btn-ghost">
+              Back to expenses
+            </Link>
+          </>
         }
       />
 

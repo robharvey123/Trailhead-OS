@@ -124,6 +124,9 @@ export default async function ExpensesPage({
             <Link href="/expenses/bank" className="btn btn-ghost">
               Bank feed
             </Link>
+            <Link href="/expenses/payments" className="btn btn-ghost">
+              Payments
+            </Link>
             <Link href="/expenses/new" className="btn btn-primary">
               Add expense
             </Link>

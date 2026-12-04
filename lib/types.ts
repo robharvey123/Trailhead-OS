@@ -2249,6 +2249,36 @@ export interface CashPosition {
   toReview: number
 }
 
+export type SupplierPaymentStatus = 'awaiting_approval' | 'processing' | 'paid' | 'failed' | 'cancelled'
+
+export interface SupplierPayment {
+  id: string
+  payee_name: string
+  counterparty_id: string
+  counterparty_account_id: string | null
+  source_account_id: string
+  amount: number
+  currency: string
+  reference: string
+  note: string | null
+  scheduled_for: string | null
+  draft_id: string
+  status: SupplierPaymentStatus
+  status_detail: string | null
+  status_checked_at: string | null
+  created_at: string
+}
+
+/** One payable destination: a Revolut counterparty and one of its accounts. */
+export interface Payee {
+  counterparty_id: string
+  account_id: string | null
+  name: string
+  currency: string | null
+  /** Masked account hint, e.g. "ending 4821". Never the full number. */
+  hint: string | null
+}
+
 export interface CardPaymentLink {
   id: string
   entity_type: 'invoice' | 'quote'

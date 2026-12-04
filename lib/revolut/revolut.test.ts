@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { signRequest, signingMessage } from '@/lib/revolut/client'
 import { matchIncomingPayment, referenceNamesInvoice, type OpenInvoice } from '@/lib/revolut/match'
 import { normaliseTransaction, suggestCategory } from '@/lib/revolut/normalise'
+import { buildCounterparty, draftStatus, toPayees, validatePayment } from '@/lib/revolut/payments'
 import { verifyRevolutSignature } from '@/lib/revolut/webhook'
 
 const invoices: OpenInvoice[] = [
@@ -114,5 +115,63 @@ describe('toMinorUnits', () => {
     expect(toMinorUnits(1200)).toBe(120000)
     expect(toMinorUnits(19.99)).toBe(1999)
     expect(toMinorUnits(0.29)).toBe(29)
+  })
+})
+
+describe('supplier payments', () => {
+  it('flattens counterparties and masks account numbers', () => {
+    const payees = toPayees([
+      { id: 'c2', name: 'Zed Ltd', created_at: '2026-01-01', accounts: [{ id: 'a1', currency: 'gbp', type: 'external', account_no: '12345678', sort_code: '040004' }] },
+      { id: 'c1', name: 'Acme', created_at: '2026-01-02', accounts: [{ id: 'a2', currency: 'EUR', type: 'external', iban: 'DE89 3704 0044 0532 0130 00' }] },
+      { id: 'c3', name: 'Revolut Pal', created_at: '2026-01-03' },
+    ])
+    expect(payees.map((p) => p.name)).toEqual(['Acme', 'Revolut Pal', 'Zed Ltd'])
+    expect(payees[0]).toMatchObject({ counterparty_id: 'c1', account_id: 'a2', currency: 'EUR', hint: 'ending 3000' })
+    expect(payees[1]).toMatchObject({ account_id: null, hint: 'Revolut account' })
+    expect(payees[2].hint).toBe('ending 5678')
+    expect(JSON.stringify(payees)).not.toContain('12345678')
+  })
+
+  it('maps draft states', () => {
+    expect(draftStatus('CREATED')).toBe('awaiting_approval')
+    expect(draftStatus(undefined)).toBe('awaiting_approval')
+    expect(draftStatus('pending')).toBe('processing')
+    expect(draftStatus('COMPLETED')).toBe('paid')
+    expect(draftStatus('DECLINED')).toBe('failed')
+    expect(draftStatus('DELETED')).toBe('cancelled')
+  })
+
+  it('builds UK and IBAN counterparties', () => {
+    expect(buildCounterparty({ kind: 'company', name: ' Acme  Ltd ', currency: 'gbp', sort_code: '04-00-04', account_no: '1234 5678' })).toEqual({
+      company_name: 'Acme Ltd',
+      bank_country: 'GB',
+      currency: 'GBP',
+      sort_code: '040004',
+      account_no: '12345678',
+    })
+    expect(buildCounterparty({ kind: 'individual', name: 'Mary Jane Smith', currency: 'EUR', iban: 'de89 3704 0044 0532 0130 00', bic: 'COBADEFF' })).toEqual({
+      individual_name: { first_name: 'Mary Jane', last_name: 'Smith' },
+      bank_country: 'DE',
+      currency: 'EUR',
+      iban: 'DE89370400440532013000',
+      bic: 'COBADEFF',
+    })
+  })
+
+  it('rejects bad payee details', () => {
+    expect(() => buildCounterparty({ kind: 'company', name: 'Acme', currency: 'GBP', sort_code: '0400', account_no: '12345678' })).toThrow(/sort code/)
+    expect(() => buildCounterparty({ kind: 'company', name: 'Acme', currency: 'GBP', sort_code: '040004', account_no: '123' })).toThrow(/account number/)
+    expect(() => buildCounterparty({ kind: 'company', name: 'Acme', currency: 'EUR' })).toThrow(/IBAN/)
+    expect(() => buildCounterparty({ kind: 'individual', name: 'Cher', currency: 'GBP', sort_code: '040004', account_no: '12345678' })).toThrow(/first and last/)
+  })
+
+  it('validates payments', () => {
+    const base = { counterparty_id: 'c1', payee_name: 'Acme', amount: 120.456, currency: 'gbp', reference: ' INV 12 ' }
+    expect(validatePayment(base, '2026-12-04')).toMatchObject({ amount: 120.46, currency: 'GBP', reference: 'INV 12', scheduled_for: null, counterparty_account_id: null })
+    expect(() => validatePayment({ ...base, amount: 0 }, '2026-12-04')).toThrow(/amount/)
+    expect(() => validatePayment({ ...base, reference: ' ' }, '2026-12-04')).toThrow(/reference/)
+    expect(() => validatePayment({ ...base, counterparty_id: '' }, '2026-12-04')).toThrow(/who to pay/)
+    expect(() => validatePayment({ ...base, scheduled_for: '2026-12-04' }, '2026-12-04')).toThrow(/future/)
+    expect(validatePayment({ ...base, scheduled_for: '2026-12-10' }, '2026-12-04').scheduled_for).toBe('2026-12-10')
   })
 })
