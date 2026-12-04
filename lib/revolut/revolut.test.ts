@@ -229,6 +229,9 @@ describe('resolveCardOffer', () => {
     expect(resolveCardOffer({ configured: true, defaultOn: false, override: undefined })).toBe(false)
     expect(resolveCardOffer({ configured: true, defaultOn: false, override: true })).toBe(true)
     expect(resolveCardOffer({ configured: true, defaultOn: true, override: false })).toBe(false)
+  })
+})
+
 describe('reconcile', () => {
   const row = (o: Partial<ReconcileRow>): ReconcileRow => ({
     direction: 'out',
