@@ -735,6 +735,8 @@ export interface Invoice {
   bill_to_company_number?: string | null
   po_number?: string | null
   vat_note?: string | null
+  /** VAT treatment for the books. Null = worked out from the rate and country. */
+  vat_code?: 'standard' | 'reduced' | 'zero' | 'exempt' | 'outside_scope' | 'reverse_charge' | null
   /** Bank account chosen for this invoice; null = default for its currency. */
   remittance_account_id?: string | null
   notes: string | null
@@ -1347,6 +1349,9 @@ export interface Expense {
   notes: string | null
   source: 'os' | 'cowork' | 'import' | 'bank'
   bank_transaction_id?: string | null
+  /** VAT treatment and the VAT inside `amount`. Null until set. */
+  vat_code?: 'standard' | 'reduced' | 'zero' | 'exempt' | 'outside_scope' | 'reverse_charge' | null
+  vat_amount?: number | null
   user_id: string
 }
 

@@ -5,6 +5,7 @@ import {
   updateExpense,
   deleteExpense,
 } from '@/lib/db/expenses'
+import { isVatCode } from '@/lib/books/books'
 import type { ExpenseCategory } from '@/lib/types'
 
 const VALID_CATEGORIES: ExpenseCategory[] = [
@@ -75,6 +76,20 @@ export async function PATCH(
     if ('invoice_id' in body) patch.invoice_id = body.invoice_id || null
     if ('tax_deductible' in body) patch.tax_deductible = Boolean(body.tax_deductible)
     if ('notes' in body) patch.notes = body.notes?.trim() || null
+    if ('vat_code' in body) {
+      if (body.vat_code !== null && !isVatCode(body.vat_code)) {
+        return NextResponse.json({ error: 'Invalid VAT code' }, { status: 400 })
+      }
+      patch.vat_code = body.vat_code
+      if (body.vat_code === null) patch.vat_amount = null
+    }
+    if ('vat_amount' in body && body.vat_amount !== null && body.vat_code !== null) {
+      const vatAmount = Number(body.vat_amount)
+      if (!Number.isFinite(vatAmount) || vatAmount < 0) {
+        return NextResponse.json({ error: 'Invalid VAT amount' }, { status: 400 })
+      }
+      patch.vat_amount = vatAmount
+    }
 
     const expense = await updateExpense(id, patch, supabase)
 

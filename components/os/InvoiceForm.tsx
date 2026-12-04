@@ -1,5 +1,6 @@
 'use client'
 
+import { VAT_CODES, VAT_CODE_LABELS, type VatCode } from '@/lib/books/books'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -190,6 +191,7 @@ export default function InvoiceForm({
   const [billOpen, setBillOpen] = useState(!(initialInvoice?.bill_to_name ?? initialDerivedBillTo.bill_to_name))
   const [poNumber, setPoNumber] = useState(initialInvoice?.po_number ?? '')
   const [vatNote, setVatNote] = useState(initialInvoice?.vat_note ?? '')
+  const [vatCode, setVatCode] = useState<VatCode | ''>(initialInvoice?.vat_code ?? '')
   // Bank account printed on the invoice. '' = the default for the currency.
   const [remittanceAccountId, setRemittanceAccountId] = useState(initialInvoice?.remittance_account_id ?? '')
   const [isRecurring, setIsRecurring] = useState(initialInvoice?.is_recurring ?? false)
@@ -428,6 +430,8 @@ export default function InvoiceForm({
         bill_to_company_number: billToCompanyNumber || null,
         po_number: poNumber || null,
         vat_note: vatNote || null,
+        // Left out unless chosen, so saving works before the VAT codes migration.
+        ...(vatCode ? { vat_code: vatCode } : initialInvoice?.vat_code ? { vat_code: null } : {}),
         remittance_account_id: effectiveRemittanceAccountId || null,
         notes,
         line_items: outLineItems,
@@ -807,6 +811,15 @@ export default function InvoiceForm({
               <label className="space-y-2">
                 <span className="field-label block">VAT rate (%)</span>
                 <input type="number" min="0" max="100" step="0.01" value={vatRate} onChange={(event) => setVatRate(event.target.value)} className="os-input w-full" />
+              </label>
+              <label className="space-y-2">
+                <span className="field-label block">VAT treatment (for the books)</span>
+                <select value={vatCode} onChange={(event) => setVatCode(event.target.value as VatCode | '')} className="os-select w-full">
+                  <option value="">Automatic, from the rate and country</option>
+                  {VAT_CODES.map((code) => (
+                    <option key={code} value={code}>{VAT_CODE_LABELS[code]}</option>
+                  ))}
+                </select>
               </label>
 
               {isForeign ? (

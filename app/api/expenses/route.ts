@@ -5,6 +5,7 @@ import {
   createExpense,
   type ExpenseFilters,
 } from '@/lib/db/expenses'
+import { isVatCode, vatFromGross } from '@/lib/books/books'
 import type { ExpenseCategory } from '@/lib/types'
 
 const VALID_CATEGORIES: ExpenseCategory[] = [
@@ -98,7 +99,22 @@ export async function POST(request: Request) {
       )
     }
 
+    // Only sent when a VAT treatment is chosen, so saving works before the
+    // VAT columns exist.
+    const vatCode = isVatCode(body.vat_code) ? body.vat_code : null
+    const vatAmount = Number(body.vat_amount)
+    const vat = vatCode
+      ? {
+          vat_code: vatCode,
+          vat_amount:
+            Number.isFinite(vatAmount) && body.vat_amount !== null && body.vat_amount !== '' && vatAmount >= 0 && vatAmount <= Number(body.amount)
+              ? vatAmount
+              : vatFromGross(Number(body.amount), vatCode),
+        }
+      : {}
+
     const payload = {
+      ...vat,
       date: body.date || new Date().toISOString().slice(0, 10),
       description: body.description.trim(),
       amount: Number(body.amount),
