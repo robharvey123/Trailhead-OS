@@ -12,6 +12,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { listInvoiceEvents } from '@/lib/invoices/events'
 import { invoicePayUrl } from '@/lib/invoices/links'
+import { buildInvoiceRows } from '@/lib/invoices/list'
+import { londonDate } from '@/lib/invoices/schedule'
 
 export const metadata = { title: 'Invoice' }
 
@@ -20,7 +22,7 @@ export default async function InvoiceDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams?: Promise<{ warning?: string }>
+  searchParams?: Promise<{ warning?: string; record?: string; send?: string }>
 }) {
   const { id } = await params
   const resolvedSearchParams = searchParams ? await searchParams : undefined
@@ -60,6 +62,13 @@ export default async function InvoiceDetailPage({
     workstreams.find((item) => item.id === invoice.workstream_id) ?? null
   const profile = await getCurrentProfile(supabase).catch(() => null)
   const isAdmin = roleIsAdmin(profile?.role)
+  const [row] = buildInvoiceRows({
+    invoices: [invoice],
+    payments: payments.map((p) => ({ invoice_id: id, amount: p.amount, currency: p.currency ?? invoice.currency ?? 'GBP', paid_on: p.paid_on, method: p.method ?? null })),
+    events: events.map((e) => ({ invoice_id: id, type: e.type, stage: e.stage, created_at: e.created_at })),
+    names: new Map([[id, { client: invoice.bill_to_name ?? account?.name ?? contact?.company ?? contact?.name ?? null, sub: workstream?.label ?? null, email: contact?.email ?? null }]]),
+    today: londonDate(),
+  })
 
   return (
     <InvoiceDetailClient
@@ -74,6 +83,10 @@ export default async function InvoiceDetailPage({
       bankAccountLabel={bankAccountLabel}
       events={events}
       linkUrl={invoice.public_token ? invoicePayUrl(invoice.public_token) : null}
+      row={row}
+      companySettings={companySettings}
+      openRecord={resolvedSearchParams?.record === '1'}
+      openSend={resolvedSearchParams?.send === '1'}
     />
   )
 }

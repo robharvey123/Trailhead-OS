@@ -1,9 +1,12 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import AccountCombobox from './AccountCombobox'
 import PageHeader from '@/components/ui/PageHeader'
+import InvoiceDocument from '@/components/invoice/InvoiceDocument'
+import type { CompanySettings } from '@/lib/company-settings'
 import UnbilledExpensesWidget from './UnbilledExpensesWidget'
 import UnbilledTimeWidget from './UnbilledTimeWidget'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
@@ -19,6 +22,11 @@ import {
   type Workstream,
 } from '@/lib/types'
 import { formatMoney, SUPPORTED_CURRENCIES } from '@/lib/money'
+import { formatInvoiceDate } from '@/lib/invoices/schedule'
+
+function formatInvoiceDateSafe(iso: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? formatInvoiceDate(iso) : iso
+}
 
 function createEmptyLineItem(): LineItem {
   return {
@@ -30,7 +38,29 @@ function createEmptyLineItem(): LineItem {
 }
 
 function getContactLabel(contact: Contact) {
-  return contact.company ? `${contact.name} — ${contact.company}` : contact.name
+  return contact.company ? `${contact.name}, ${contact.company}` : contact.name
+}
+
+const TERM_CHIPS: Array<{ days: number; label: string }> = [
+  { days: 0, label: 'On receipt' },
+  { days: 7, label: '7 days' },
+  { days: 14, label: '14 days' },
+  { days: 30, label: '30 days' },
+]
+
+function Section({ step, title, hint, children }: { step: number; title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="os-card p-5 sm:p-6">
+      <div className="flex items-baseline gap-3">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-dim)] text-xs font-semibold text-[color:var(--accent-strong)]">{step}</span>
+        <div>
+          <h2 className="text-base font-semibold text-[color:var(--text)]">{title}</h2>
+          {hint ? <p className="mt-0.5 text-sm text-[color:var(--text-3)]">{hint}</p> : null}
+        </div>
+      </div>
+      <div className="mt-5">{children}</div>
+    </section>
+  )
 }
 
 function createEmptyContact(): Contact {
@@ -78,6 +108,7 @@ export default function InvoiceForm({
   defaultPaymentTermsDays = 14,
   remittanceAccounts = [],
   legacyBankLabel = null,
+  companySettings = null,
 }: {
   accounts: Account[]
   contacts: Contact[]
@@ -92,6 +123,8 @@ export default function InvoiceForm({
   remittanceAccounts?: RemittanceAccount[]
   /** Label for the legacy GBP block on company settings, e.g. "Main account (04-06-05, ••••1234)". */
   legacyBankLabel?: string | null
+  /** For the live preview's From block. */
+  companySettings?: CompanySettings | null
 }) {
   const router = useRouter()
   const initialContact =
@@ -136,9 +169,11 @@ export default function InvoiceForm({
       ? initialInvoice.currency && initialInvoice.currency !== 'GBP'
         ? initialInvoice.line_items.map((li) => ({ ...li, unit_price: Math.round((li.unit_price / (initialQuote || 1)) * 100) / 100 }))
         : initialInvoice.line_items
-      : []
+      : initialInvoice
+        ? []
+        : [createEmptyLineItem()]
   )
-  const [savingAs, setSavingAs] = useState<'draft' | 'sent' | 'edit' | null>(null)
+  const [savingAs, setSavingAs] = useState<'draft' | 'sent' | 'edit' | 'send' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [billedExpenseIds, setBilledExpenseIds] = useState<string[]>([])
   const [billedTimeEntryIds, setBilledTimeEntryIds] = useState<string[]>([])
@@ -151,6 +186,8 @@ export default function InvoiceForm({
   const [billToPhone, setBillToPhone] = useState(initialInvoice?.bill_to_phone ?? initialDerivedBillTo.bill_to_phone ?? '')
   const [billToVatNumber, setBillToVatNumber] = useState(initialInvoice?.bill_to_vat_number ?? initialDerivedBillTo.bill_to_vat_number ?? '')
   const [billToCompanyNumber, setBillToCompanyNumber] = useState(initialInvoice?.bill_to_company_number ?? initialDerivedBillTo.bill_to_company_number ?? '')
+  // Billing details start collapsed once they are filled in from an account.
+  const [billOpen, setBillOpen] = useState(!(initialInvoice?.bill_to_name ?? initialDerivedBillTo.bill_to_name))
   const [poNumber, setPoNumber] = useState(initialInvoice?.po_number ?? '')
   const [vatNote, setVatNote] = useState(initialInvoice?.vat_note ?? '')
   // Bank account printed on the invoice. '' = the default for the currency.
@@ -286,11 +323,6 @@ export default function InvoiceForm({
     )
   }
 
-  function removeLineItem(id: string) {
-    setLineItems((current) =>
-      current.length === 1 ? current : current.filter((item) => item.id !== id)
-    )
-  }
 
   function handleExpensesSelected(expenses: ExpenseWithRelations[]) {
     const expenseLineItems: LineItem[] = expenses.map((e) => ({
@@ -309,7 +341,7 @@ export default function InvoiceForm({
       // Intentionally GBP: this is the hourly RATE, which comes from the
       // engagement, not the invoice. Rates are not multi-currency, so do not
       // "fix" this to the invoice currency — it would break the audit trail.
-      description: `${g.project_name} — ${(g.minutes / 60).toFixed(2)}h @ £${g.rate.toFixed(2)}/h`,
+      description: `${g.project_name}, ${(g.minutes / 60).toFixed(2)}h @ £${g.rate.toFixed(2)}/h`,
       qty: 1,
       // Round to 2dp at creation so the OS total, PDF, and Stripe pence agree.
       unit_price: Math.round(g.amount * 100) / 100,
@@ -318,8 +350,11 @@ export default function InvoiceForm({
     setBilledTimeEntryIds((current) => [...current, ...groups.flatMap((g) => g.entry_ids)])
   }
 
-  async function submitInvoice(nextStatus: 'draft' | 'sent' | 'edit') {
-    setSavingAs(nextStatus)
+  /** 'send' saves a draft, then opens the send dialog on the invoice page. */
+  async function submitInvoice(mode: 'draft' | 'sent' | 'edit' | 'send') {
+    const nextStatus = mode === 'send' ? (initialInvoice ? 'edit' : 'draft') : mode
+    const after = mode === 'send' ? '?send=1' : ''
+    setSavingAs(mode)
     setError(null)
 
     const sanitizedLineItems = lineItems
@@ -329,6 +364,8 @@ export default function InvoiceForm({
         qty: Number(item.qty),
         unit_price: Number(item.unit_price),
       }))
+      // A blank starter line is ignored rather than blocking the save.
+      .filter((item) => item.description || item.unit_price > 0)
 
     if (sanitizedLineItems.length === 0) {
       setError('Add at least one line item before saving.')
@@ -437,7 +474,7 @@ export default function InvoiceForm({
           })
         }
 
-        router.push(`/invoicing/${data.invoice.id}`)
+        router.push(`/invoicing/${data.invoice.id}${after}`)
         router.refresh()
         return
       }
@@ -475,7 +512,7 @@ export default function InvoiceForm({
         })
       }
 
-      router.push(`/invoicing/${data.invoice.id}`)
+      router.push(`/invoicing/${data.invoice.id}${after}`)
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save invoice')
@@ -483,530 +520,463 @@ export default function InvoiceForm({
     }
   }
 
+  const previewBillTo = {
+    bill_to_name: billToName || null,
+    bill_to_address: billToAddress || null,
+    bill_to_city: billToCity || null,
+    bill_to_postcode: billToPostcode || null,
+    bill_to_country: billToCountry || null,
+    bill_to_email: billToEmail || null,
+    bill_to_phone: billToPhone || null,
+    bill_to_vat_number: billToVatNumber || null,
+    bill_to_company_number: billToCompanyNumber || null,
+  }
+  const previewLines = foreignLineItems.filter((li) => li.description.trim() || li.unit_price > 0)
+  const previewTotals = calculateTotals(previewLines, Number(vatRate) || 0)
+  const billSummary = [billToAddress, [billToCity, billToPostcode].filter(Boolean).join(', '), billToCountry].filter((l) => l && l.trim())
+  const busy = savingAs !== null
+  const isDraft = !initialInvoice || initialInvoice.status === 'draft'
+
   return (
-    <div className="os-narrow">
-      <PageHeader eyebrow="Finance" title={initialInvoice ? 'Edit invoice' : 'New invoice'} />
-      <div className="os-card space-y-6 p-6">
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <AccountCombobox
-              label="Account"
-              value={accountId}
-              selectedName={selectedAccount?.name ?? ''}
-              onChange={(account) => setAccountId(account.id)}
-            />
-          </div>
-          <div className="space-y-2 md:col-span-2">
-            <span className="field-label block">Client selector</span>
-            <input
-              value={contactSearch}
-              onChange={(event) => setContactSearch(event.target.value)}
-              placeholder="Search contacts"
-              className="os-input w-full"
-            />
-            <select
-              value={contactId}
-              onChange={(event) => setContactId(event.target.value)}
-              className="os-select w-full"
-            >
-              <option value="">No client selected</option>
-              {filteredContacts.map((contact) => (
-                <option key={contact.id} value={contact.id}>
-                  {getContactLabel(contact)}
-                </option>
-              ))}
-            </select>
-          </div>
+    <div className="mx-auto w-full max-w-6xl">
+      <PageHeader
+        back={initialInvoice ? { href: `/invoicing/${initialInvoice.id}`, label: initialInvoice.invoice_number } : { href: '/invoicing', label: 'Invoices' }}
+        eyebrow="Finance"
+        title={initialInvoice ? `Edit ${initialInvoice.invoice_number}` : 'New invoice'}
+      />
 
-          <label className="space-y-2">
-            <span className="field-label block">Workstream</span>
-            <select
-              value={workstreamId}
-              onChange={(event) => setWorkstreamId(event.target.value)}
-              className="os-select w-full"
-            >
-              <option value="">No workstream</option>
-              {workstreams.map((workstream) => (
-                <option key={workstream.id} value={workstream.id}>
-                  {workstream.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-2">
-            <span className="field-label block">VAT rate (%)</span>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              value={vatRate}
-              onChange={(event) => setVatRate(event.target.value)}
-              className="os-input w-full"
-            />
-          </label>
-          <label className="space-y-2">
-            <span className="field-label block">Currency</span>
-            <select
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
-              className="os-select w-full"
-            >
-              {SUPPORTED_CURRENCIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          {bankAccountsForCurrency.length > 0 ? (
-            <label className="space-y-2">
-              <span className="field-label block">{currency} bank account</span>
-              <select
-                value={effectiveRemittanceAccountId}
-                onChange={(event) => setRemittanceAccountId(event.target.value)}
-                className="os-select w-full"
-              >
-                <option value="">{defaultBankOptionLabel}</option>
-                {bankAccountsForCurrency.map((a) => (
-                  <option key={a.id} value={a.id}>{a.label}</option>
-                ))}
-              </select>
-              <span className="block text-xs text-[color:var(--text-3)]">The payment details printed on the PDF and invoice email.</span>
-            </label>
-          ) : null}
-          <label className="space-y-2">
-            <span className="field-label block">Issue date</span>
-            <input
-              type="date"
-              value={issueDate}
-              onChange={(event) => setIssueDate(event.target.value)}
-              className="os-input w-full"
-            />
-          </label>
-
-          {isForeign ? (
-            <div className="md:col-span-2 rounded-card border border-[color:var(--border)] bg-[var(--surface)] p-4">
-              <p className="text-sm font-medium text-[color:var(--text)]">Exchange rate</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-[color:var(--text-2)]">
-                  Enter all amounts below in <strong>GBP</strong>. The client is billed in {currency} at this rate
-                  {fxSource ? ` — fetched automatically (${fxSource}${fxDate ? `, ${fxDate}` : ''})` : ', fetched automatically when you pick the currency'}.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void fetchRate()}
-                  disabled={fetchingRate}
-                  className="btn btn-ghost btn-sm"
-                >
-                  {fetchingRate ? 'Fetching…' : 'Refresh rate (Wise)'}
-                </button>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="min-w-0 space-y-5">
+          <Section step={1} title="Who is it for" hint="Pick the account. Billing details and terms fill in from it.">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <AccountCombobox
+                  label="Account"
+                  value={accountId}
+                  selectedName={selectedAccount?.name ?? ''}
+                  onChange={(account) => setAccountId(account.id)}
+                />
               </div>
-              {fxFetchError ? (
-                <p className="mt-2 text-xs text-[color:var(--red-strong)]">{fxFetchError}</p>
-              ) : null}
-              <div className="mt-3 grid gap-3 md:grid-cols-3">
-                <label className="space-y-1">
-                  <span className="field-label block">1 GBP = … {currency}</span>
+              <div className="space-y-2">
+                <span className="field-label block">Contact</span>
+                <select value={contactId} onChange={(event) => setContactId(event.target.value)} className="os-select w-full">
+                  <option value="">No contact</option>
+                  {filteredContacts.map((contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {getContactLabel(contact)}
+                    </option>
+                  ))}
+                </select>
+                {!accountId && contacts.length > 20 ? (
                   <input
-                    type="number" min="0" step="0.0001" inputMode="decimal"
-                    value={fxQuote}
-                    onChange={(event) => setFxQuote(event.target.value)}
-                    placeholder="e.g. 1.3481"
+                    value={contactSearch}
+                    onChange={(event) => setContactSearch(event.target.value)}
+                    placeholder="Filter contacts"
                     className="os-input w-full"
                   />
-                  {rateLooksWrong ? (
-                    <span className="text-xs text-[color:var(--red-strong)]">
-                      That looks like an amount, not a rate. 1 GBP is about 1.3 {currency}.
-                    </span>
-                  ) : null}
-                </label>
-                <label className="space-y-1">
-                  <span className="field-label block">Rate source</span>
-                  <input
-                    type="text"
-                    value={fxSource}
-                    onChange={(event) => setFxSource(event.target.value)}
-                    placeholder="e.g. Wise mid-market"
-                    className="os-input w-full"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="field-label block">Rate date</span>
-                  <input
-                    type="date"
-                    value={fxDate ?? ''}
-                    onChange={(event) => setFxDate(event.target.value)}
-                    className="os-input w-full"
-                  />
-                </label>
+                ) : null}
               </div>
             </div>
-          ) : null}
-          <label className="space-y-2">
-            <span className="field-label block">Due date</span>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(event) => {
-                dueDateTouched.current = true
-                setDueDate(event.target.value)
-              }}
-              className="os-input w-full"
-            />
-            {!dueDateTouched.current && dueDate ? (
-              <span className="text-xs text-[color:var(--text-3)]">
-                Issue date + {accountTermsDays} days{selectedAccount?.payment_terms_days ? ` (${selectedAccount.name} terms)` : ' (default terms)'}. Edit to override.
-              </span>
-            ) : null}
-          </label>
-          <label className="space-y-2">
-            <span className="field-label block">
-              PO number{poRequired ? <span className="text-[color:var(--red-strong)]"> *</span> : null}
-            </span>
-            <input
-              value={poNumber}
-              onChange={(event) => setPoNumber(event.target.value)}
-              placeholder={poRequired ? `Required by ${selectedAccount?.name ?? 'this account'}` : 'Optional'}
-              className="os-input w-full"
-            />
-          </label>
 
-          <div className="md:col-span-2">
-            <label className="flex cursor-pointer items-center gap-3">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  checked={isRecurring}
-                  onChange={(event) => setIsRecurring(event.target.checked)}
-                  className="sr-only"
-                />
-                <div
-                  className={`h-6 w-11 rounded-pill transition-colors ${isRecurring ? 'bg-[var(--accent)]' : 'bg-[var(--surface-3)]'}`}
-                />
-                <div
-                  className={`absolute top-0.5 h-5 w-5 rounded-pill bg-[var(--bg)] shadow-[var(--shadow-sm)] transition-transform ${isRecurring ? 'translate-x-5' : 'translate-x-0.5'}`}
-                />
-              </div>
-              <span className="text-sm text-[color:var(--text-2)]">Recurring invoice</span>
-            </label>
-
-            {isRecurring && (
-              <div className="mt-3">
-                <span className="os-label mb-2 block">Billing cycle</span>
-                <div className="flex gap-2">
-                  {(['month', 'year'] as const).map((interval) => (
-                    <button
-                      key={interval}
-                      type="button"
-                      onClick={() => setRecurringInterval(interval)}
-                      className={`rounded-control border px-4 py-2 text-sm transition-colors ${
-                        recurringInterval === interval
-                          ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
-                          : 'border-[color:var(--border)] bg-[var(--surface-2)] text-[color:var(--text-2)] hover:border-[color:var(--accent)]'
-                      }`}
-                    >
-                      {interval === 'month' ? 'Monthly' : 'Yearly'}
-                    </button>
+            <div className="mt-4 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 text-sm">
+                  <p className="os-label">Billed to</p>
+                  {billToName ? (
+                    <p className="mt-1.5 font-medium text-[color:var(--text)]">{billToName}</p>
+                  ) : (
+                    <p className="mt-1.5 font-medium text-[color:var(--amber-strong)]">No client name yet. Pick an account or add details.</p>
+                  )}
+                  {billSummary.map((line) => (
+                    <p key={line} className="whitespace-pre-wrap text-[color:var(--text-2)]">{line}</p>
                   ))}
+                  {billToEmail ? <p className="mt-1 text-[color:var(--text-2)]">{billToEmail}</p> : <p className="mt-1 text-xs text-[color:var(--text-3)]">No email. Add one to send it from here.</p>}
                 </div>
-                <p className="mt-2 text-xs text-[color:var(--text-2)]">
-                  A new draft invoice will be automatically created each {recurringInterval === 'month' ? 'month' : 'year'} from the issue date.
-                </p>
+                <button type="button" onClick={() => setBillOpen((v) => !v)} className="btn btn-ghost btn-sm shrink-0">
+                  {billOpen ? 'Done' : 'Edit details'}
+                </button>
+              </div>
+
+              {billOpen ? (
+                <div className="mt-4 grid gap-4 border-t border-[color:var(--border)] pt-4 md:grid-cols-2">
+                  <label className="space-y-2 md:col-span-2">
+                    <span className="field-label block">Name on invoice</span>
+                    <input value={billToName} onChange={(event) => setBillToName(event.target.value)} placeholder="Company or recipient" className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2 md:col-span-2">
+                    <span className="field-label block">Address</span>
+                    <textarea value={billToAddress} onChange={(event) => setBillToAddress(event.target.value)} rows={3} placeholder="Street address" className="os-textarea w-full" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="field-label block">City</span>
+                    <input value={billToCity} onChange={(event) => setBillToCity(event.target.value)} className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="field-label block">Postcode</span>
+                    <input value={billToPostcode} onChange={(event) => setBillToPostcode(event.target.value)} className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="field-label block">Country</span>
+                    <input value={billToCountry} onChange={(event) => setBillToCountry(event.target.value)} className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="field-label block">Email for invoices</span>
+                    <input type="email" value={billToEmail} onChange={(event) => setBillToEmail(event.target.value)} className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="field-label block">Phone</span>
+                    <input value={billToPhone} onChange={(event) => setBillToPhone(event.target.value)} className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="field-label block">VAT number</span>
+                    <input value={billToVatNumber} onChange={(event) => setBillToVatNumber(event.target.value)} placeholder="Client VAT number" className="os-input w-full" />
+                  </label>
+                  <label className="space-y-2 md:col-span-2">
+                    <span className="field-label block">Company number</span>
+                    <input value={billToCompanyNumber} onChange={(event) => setBillToCompanyNumber(event.target.value)} placeholder="Client company number" className="os-input w-full" />
+                  </label>
+                  <p className="text-xs text-[color:var(--text-3)] md:col-span-2">
+                    {selectedAccount ? `Changes apply to this invoice only. ${selectedAccount.name} itself is unchanged.` : 'Changes apply to this invoice only.'}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+
+            {nonUkVatHint ? (
+              <div className="mt-4 rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-4 py-3 text-sm text-[color:var(--amber-strong)]">
+                <p>Non-UK client. Consider 0% VAT with a reverse charge note.</p>
+                {vatNote ? (
+                  <label className="mt-2 block space-y-1">
+                    <span className="text-xs">VAT note (printed on the PDF)</span>
+                    <input value={vatNote} onChange={(event) => setVatNote(event.target.value)} className="os-input w-full" />
+                  </label>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVatNote(RC_NOTE)
+                      setVatRate('0')
+                    }}
+                    className="btn btn-ghost btn-sm mt-2"
+                  >
+                    Set 0% VAT and reverse charge note
+                  </button>
+                )}
+              </div>
+            ) : vatNote ? (
+              <label className="mt-4 block space-y-1">
+                <span className="field-label block">VAT note (printed on the PDF)</span>
+                <input value={vatNote} onChange={(event) => setVatNote(event.target.value)} className="os-input w-full" />
+              </label>
+            ) : null}
+          </Section>
+
+          <Section step={2} title="What you're billing" hint={isForeign ? `Enter prices in GBP. The client is billed in ${currency} at the rate below.` : 'Totals update as you type.'}>
+            {(accountId || initialEngagementId) && (
+              <div className="mb-4">
+                <UnbilledTimeWidget accountId={accountId} engagementId={initialEngagementId || undefined} onSelect={handleTimeSelected} />
               </div>
             )}
-          </div>
-        </div>
+            {accountId && (
+              <div className="mb-4">
+                <UnbilledExpensesWidget accountId={accountId} onSelect={handleExpensesSelected} />
+              </div>
+            )}
 
-        <div className="os-card-muted p-4">
-          <div>
-            <h2 className="os-section-title">Bill to</h2>
-            <p className="mt-1 text-sm text-[color:var(--text-2)]">
-              {selectedAccount
-                ? `Pulled from ${selectedAccount.name}. Edit here to override on this invoice only.`
-                : 'Address fields can be pulled from the selected account or contact, then edited per invoice.'}
-            </p>
-          </div>
+            <div className="hidden grid-cols-[minmax(0,1fr)_72px_120px_110px_32px] gap-2 px-1 pb-2 md:grid">
+              <span className="os-label">Description</span>
+              <span className="os-label text-right">Qty</span>
+              <span className="os-label text-right">Price (GBP)</span>
+              <span className="os-label text-right">Amount</span>
+              <span />
+            </div>
+            <div className="space-y-2">
+              {lineItems.length === 0 ? (
+                <div className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-6 text-center text-sm text-[color:var(--text-3)]">
+                  No lines yet. Add one, or pull in unbilled time and expenses above.
+                </div>
+              ) : null}
+              {lineItems.map((item) => (
+                <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_72px_110px_32px] items-center gap-2 md:grid-cols-[minmax(0,1fr)_72px_120px_110px_32px]">
+                  <input
+                    value={item.description}
+                    onChange={(event) => updateLineItem(item.id, { description: event.target.value })}
+                    placeholder="What was it for?"
+                    aria-label="Description"
+                    className="os-input col-span-4 w-full md:col-span-1"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={item.qty}
+                    aria-label="Quantity"
+                    onChange={(event) => updateLineItem(item.id, { qty: Number(event.target.value) })}
+                    className="os-input w-full text-right tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={item.unit_price}
+                    aria-label="Unit price in GBP"
+                    onChange={(event) => updateLineItem(item.id, { unit_price: Number(event.target.value) })}
+                    className="os-input w-full text-right tabular-nums"
+                  />
+                  <span className="hidden text-right text-sm tabular-nums text-[color:var(--text)] md:block">{formatMoney(item.qty * item.unit_price, 'GBP')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLineItems((current) => current.filter((li) => li.id !== item.id))}
+                    className="flex h-8 w-8 items-center justify-center rounded-control text-lg text-[color:var(--text-3)] hover:bg-[var(--red-dim)] hover:text-[color:var(--red-strong)]"
+                    aria-label="Remove line"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => setLineItems((current) => [...current, createEmptyLineItem()])} className="btn btn-ghost btn-sm mt-3">
+              + Add line
+            </button>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <label className="space-y-2 md:col-span-2">
-              <span className="field-label block">Recipient name</span>
-              <input
-                value={billToName}
-                onChange={(event) => setBillToName(event.target.value)}
-                placeholder="Company or recipient"
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2 md:col-span-2">
-              <span className="field-label block">Address</span>
+            <label className="mt-5 block space-y-2">
+              <span className="field-label block">Notes on the invoice</span>
               <textarea
-                value={billToAddress}
-                onChange={(event) => setBillToAddress(event.target.value)}
-                rows={4}
-                placeholder="Street address"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                rows={3}
+                placeholder="Optional. Printed under the totals, e.g. a project reference or thank you."
                 className="os-textarea w-full"
               />
             </label>
-            <label className="space-y-2">
-              <span className="field-label block">City</span>
-              <input
-                value={billToCity}
-                onChange={(event) => setBillToCity(event.target.value)}
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2">
-              <span className="field-label block">Postcode</span>
-              <input
-                value={billToPostcode}
-                onChange={(event) => setBillToPostcode(event.target.value)}
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2">
-              <span className="field-label block">Country</span>
-              <input
-                value={billToCountry}
-                onChange={(event) => setBillToCountry(event.target.value)}
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2">
-              <span className="field-label block">Recipient email</span>
-              <input
-                type="email"
-                value={billToEmail}
-                onChange={(event) => setBillToEmail(event.target.value)}
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2 md:col-span-2">
-              <span className="field-label block">Recipient phone</span>
-              <input
-                value={billToPhone}
-                onChange={(event) => setBillToPhone(event.target.value)}
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2">
-              <span className="field-label block">VAT number</span>
-              <input
-                value={billToVatNumber}
-                onChange={(event) => setBillToVatNumber(event.target.value)}
-                placeholder="Client VAT number"
-                className="os-input w-full"
-              />
-            </label>
-            <label className="space-y-2">
-              <span className="field-label block">Company number</span>
-              <input
-                value={billToCompanyNumber}
-                onChange={(event) => setBillToCompanyNumber(event.target.value)}
-                placeholder="Client company number"
-                className="os-input w-full"
-              />
-            </label>
-          </div>
+          </Section>
 
-          {nonUkVatHint ? (
-            <div className="mt-4 rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-4 py-3 text-sm text-[color:var(--amber-strong)]">
-              <p>Non-UK client. Consider 0% VAT with a reverse charge note.</p>
-              {vatNote ? (
-                <label className="mt-2 block space-y-1">
-                  <span className="text-xs">VAT note (printed on the PDF)</span>
-                  <input value={vatNote} onChange={(event) => setVatNote(event.target.value)} className="os-input w-full" />
-                </label>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVatNote(RC_NOTE)
-                    setVatRate('0')
-                  }}
-                  className="btn btn-ghost btn-sm mt-2"
-                >
-                  Set 0% VAT + reverse charge note
-                </button>
-              )}
-            </div>
-          ) : vatNote ? (
-            <label className="mt-4 block space-y-1">
-              <span className="field-label block">VAT note (printed on the PDF)</span>
-              <input value={vatNote} onChange={(event) => setVatNote(event.target.value)} className="os-input w-full" />
-            </label>
-          ) : null}
-        </div>
-
-        {/* Unbilled time and expenses for this account / engagement */}
-        {(accountId || initialEngagementId) && (
-          <UnbilledTimeWidget
-            accountId={accountId}
-            engagementId={initialEngagementId || undefined}
-            onSelect={handleTimeSelected}
-          />
-        )}
-
-        {accountId && (
-          <UnbilledExpensesWidget
-            accountId={accountId}
-            onSelect={handleExpensesSelected}
-          />
-        )}
-
-        <div className="os-card-muted p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="os-section-title">Line items</h2>
-              <p className="text-sm text-[color:var(--text-2)]">Calculated live in GBP.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setLineItems((current) => [...current, createEmptyLineItem()])
-              }}
-              className="btn btn-ghost btn-sm"
-            >
-              Add line item
-            </button>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {lineItems.length === 0 ? (
-              <div className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-6 text-center text-sm text-[color:var(--text-3)]">
-                Add a line item, or pull unbilled time and expenses from the account above.
-              </div>
-            ) : null}
-            {lineItems.map((item) => (
-              <div
-                key={item.id}
-                className="grid gap-3 rounded-card border border-[color:var(--border)] bg-[var(--bg)] p-4 md:grid-cols-[minmax(0,1fr)_90px_140px_140px_auto]"
-              >
-                <input
-                  value={item.description}
-                  onChange={(event) =>
-                    updateLineItem(item.id, { description: event.target.value })
-                  }
-                  placeholder="Description"
-                  className="os-input px-4 py-3 text-sm"
-                />
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={item.qty}
-                  onChange={(event) =>
-                    updateLineItem(item.id, { qty: Number(event.target.value) })
-                  }
-                  className="os-input px-4 py-3 text-sm"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={item.unit_price}
-                  onChange={(event) =>
-                    updateLineItem(item.id, {
-                      unit_price: Number(event.target.value),
-                    })
-                  }
-                  className="os-input px-4 py-3 text-sm"
-                />
-                <div className="flex items-center rounded-control border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[color:var(--text-2)]">
-                  {formatMoney(item.qty * item.unit_price, 'GBP')}
+          <Section step={3} title="Terms" hint="When it is due, and how it is paid.">
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-2">
+                <span className="field-label block">Issue date</span>
+                <input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="os-input w-full" />
+              </label>
+              <div className="space-y-2">
+                <span className="field-label block">Due</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {TERM_CHIPS.map((chip) => {
+                    const active = Boolean(issueDate) && dueDate === addDaysIso(issueDate, chip.days)
+                    return (
+                      <button
+                        key={chip.days}
+                        type="button"
+                        onClick={() => {
+                          dueDateTouched.current = true
+                          setDueDate(addDaysIso(issueDate, chip.days))
+                        }}
+                        className={`rounded-pill border px-3 py-1 text-xs font-medium transition ${
+                          active
+                            ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
+                            : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:border-[color:var(--accent)]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    )
+                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => removeLineItem(item.id)}
-                  className="btn btn-danger btn-sm self-center"
-                >
-                  Remove
-                </button>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(event) => {
+                    dueDateTouched.current = true
+                    setDueDate(event.target.value)
+                  }}
+                  className="os-input w-full"
+                />
+                {!dueDateTouched.current && dueDate ? (
+                  <span className="block text-xs text-[color:var(--text-3)]">
+                    {accountTermsDays} days{selectedAccount?.payment_terms_days ? `, ${selectedAccount.name} terms` : ', your default terms'}.
+                  </span>
+                ) : null}
               </div>
-            ))}
-          </div>
-        </div>
+              <label className="space-y-2">
+                <span className="field-label block">Currency</span>
+                <select value={currency} onChange={(event) => setCurrency(event.target.value)} className="os-select w-full">
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-2">
+                <span className="field-label block">VAT rate (%)</span>
+                <input type="number" min="0" max="100" step="0.01" value={vatRate} onChange={(event) => setVatRate(event.target.value)} className="os-input w-full" />
+              </label>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-          <label className="space-y-2">
-            <span className="field-label block">Notes</span>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={8}
-              className="os-textarea w-full"
-            />
-          </label>
-
-          <div className="os-card-muted p-5">
-            <h2 className="os-section-title">Invoice summary</h2>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[color:var(--text-2)]">Subtotal</dt>
-                <dd className="font-medium text-[color:var(--text)]">{formatMoney(totals.subtotal, 'GBP')}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[color:var(--text-2)]">VAT ({Number(vatRate) || 0}%)</dt>
-                <dd className="font-medium text-[color:var(--text)]">{formatMoney(totals.vat_amount, 'GBP')}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 border-t border-[color:var(--border)] pt-3">
-                <dt className="text-base font-semibold text-[color:var(--text)]">Total (GBP)</dt>
-                <dd className="text-lg font-semibold text-[color:var(--text)]">{formatMoney(totals.total, 'GBP')}</dd>
-              </div>
               {isForeign ? (
-                <div className="flex items-center justify-between gap-4 rounded-control bg-[var(--accent-dim)] px-3 py-2">
-                  <dt className="text-sm font-medium text-[color:var(--text)]">
-                    Client billed{fxQuote ? ` · 1 GBP = ${fxQuote} ${currency}` : ''}
-                  </dt>
-                  <dd className="text-base font-semibold text-[color:var(--text)]">
-                    {hasValidQuote ? formatMoney(foreignTotals.total, currency) : `— ${currency}`}
-                  </dd>
+                <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4 md:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-[color:var(--text)]">Exchange rate</p>
+                    <button type="button" onClick={() => void fetchRate()} disabled={fetchingRate} className="btn btn-ghost btn-sm">
+                      {fetchingRate ? 'Fetching…' : 'Refresh rate (Wise)'}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-[color:var(--text-2)]">
+                    {fxSource ? `Fetched from ${fxSource}${fxDate ? ` on ${fxDate}` : ''}.` : 'Fetched automatically when you pick the currency.'} Prices are entered in GBP.
+                  </p>
+                  {fxFetchError ? <p className="mt-2 text-xs text-[color:var(--red-strong)]">{fxFetchError}</p> : null}
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <label className="space-y-1">
+                      <span className="field-label block">1 GBP = ? {currency}</span>
+                      <input type="number" min="0" step="0.0001" inputMode="decimal" value={fxQuote} onChange={(event) => setFxQuote(event.target.value)} placeholder="e.g. 1.3481" className="os-input w-full" />
+                      {rateLooksWrong ? (
+                        <span className="text-xs text-[color:var(--red-strong)]">That looks like an amount, not a rate. 1 GBP is about 1.3 {currency}.</span>
+                      ) : null}
+                    </label>
+                    <label className="space-y-1">
+                      <span className="field-label block">Rate source</span>
+                      <input type="text" value={fxSource} onChange={(event) => setFxSource(event.target.value)} placeholder="e.g. Wise mid-market" className="os-input w-full" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="field-label block">Rate date</span>
+                      <input type="date" value={fxDate ?? ''} onChange={(event) => setFxDate(event.target.value)} className="os-input w-full" />
+                    </label>
+                  </div>
                 </div>
               ) : null}
-            </dl>
+
+              {bankAccountsForCurrency.length > 0 ? (
+                <label className="space-y-2">
+                  <span className="field-label block">Paid into</span>
+                  <select value={effectiveRemittanceAccountId} onChange={(event) => setRemittanceAccountId(event.target.value)} className="os-select w-full">
+                    <option value="">{defaultBankOptionLabel}</option>
+                    {bankAccountsForCurrency.map((a) => (
+                      <option key={a.id} value={a.id}>{a.label}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <label className="space-y-2">
+                <span className="field-label block">
+                  PO number{poRequired ? <span className="text-[color:var(--red-strong)]"> *</span> : null}
+                </span>
+                <input
+                  value={poNumber}
+                  onChange={(event) => setPoNumber(event.target.value)}
+                  placeholder={poRequired ? `Required by ${selectedAccount?.name ?? 'this account'}` : 'Optional'}
+                  className="os-input w-full"
+                />
+              </label>
+              <label className="space-y-2">
+                <span className="field-label block">Workstream</span>
+                <select value={workstreamId} onChange={(event) => setWorkstreamId(event.target.value)} className="os-select w-full">
+                  <option value="">No workstream</option>
+                  {workstreams.map((workstream) => (
+                    <option key={workstream.id} value={workstream.id}>
+                      {workstream.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="md:col-span-2">
+                <label className="flex cursor-pointer items-center gap-3">
+                  <input type="checkbox" checked={isRecurring} onChange={(event) => setIsRecurring(event.target.checked)} className="h-4 w-4" />
+                  <span className="text-sm text-[color:var(--text-2)]">Repeat this invoice</span>
+                </label>
+                {isRecurring ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {(['month', 'year'] as const).map((interval) => (
+                      <button
+                        key={interval}
+                        type="button"
+                        onClick={() => setRecurringInterval(interval)}
+                        className={`rounded-pill border px-3 py-1 text-xs font-medium transition ${
+                          recurringInterval === interval
+                            ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
+                            : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:border-[color:var(--accent)]'
+                        }`}
+                      >
+                        {interval === 'month' ? 'Monthly' : 'Yearly'}
+                      </button>
+                    ))}
+                    <span className="text-xs text-[color:var(--text-3)]">A new draft is created each {recurringInterval} from the issue date.</span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </Section>
+        </div>
+
+        <aside className="space-y-4 self-start lg:sticky lg:top-6">
+          <div className="os-card p-5">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-xs font-medium text-[color:var(--text-3)]">Total{isForeign ? ` (${currency})` : ''}</p>
+              <p className="text-xs text-[color:var(--text-3)]">
+                {totals.vat_amount > 0 ? `incl. ${formatMoney(isForeign && hasValidQuote ? foreignTotals.vat_amount : totals.vat_amount, isForeign && hasValidQuote ? currency : 'GBP')} VAT` : 'No VAT'}
+              </p>
+            </div>
+            <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-[color:var(--text)]">
+              {isForeign ? (hasValidQuote ? formatMoney(foreignTotals.total, currency) : `${currency} ?`) : formatMoney(totals.total, 'GBP')}
+            </p>
+            {isForeign ? <p className="mt-0.5 text-xs text-[color:var(--text-3)]">{formatMoney(totals.total, 'GBP')} at 1 GBP = {fxQuote || '?'} {currency}</p> : null}
+            {dueDate ? <p className="mt-2 text-sm text-[color:var(--text-2)]">Due {formatInvoiceDateSafe(dueDate)}</p> : null}
+
+            {error ? <p className="mt-3 rounded-card bg-[var(--red-dim)] px-3 py-2 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
+
+            <div className="mt-4 space-y-2">
+              {isDraft ? (
+                <button type="button" onClick={() => void submitInvoice('send')} disabled={busy} className="btn btn-primary w-full justify-center">
+                  {savingAs === 'send' ? 'Saving…' : 'Save and send'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void submitInvoice(initialInvoice ? 'edit' : 'draft')}
+                disabled={busy}
+                className="btn btn-ghost w-full justify-center"
+              >
+                {savingAs === 'draft' || savingAs === 'edit' ? 'Saving…' : initialInvoice ? 'Save changes' : 'Save as draft'}
+              </button>
+              {!initialInvoice ? (
+                <button type="button" onClick={() => void submitInvoice('sent')} disabled={busy} className="btn btn-text w-full justify-center">
+                  {savingAs === 'sent' ? 'Saving…' : 'Save as sent (sent outside the OS)'}
+                </button>
+              ) : (
+                <Link href={`/invoicing/${initialInvoice.id}`} className="btn btn-text w-full justify-center">
+                  Cancel
+                </Link>
+              )}
+            </div>
+            {isDraft ? (
+              <p className="mt-3 text-xs text-[color:var(--text-3)]">Save and send opens the email with the PDF and pay link attached, ready to check and send.</p>
+            ) : null}
           </div>
-        </div>
 
-        {error ? <p className="text-sm text-[color:var(--red-strong)]">{error}</p> : null}
-
-        <div className="flex flex-wrap gap-3">
-          {initialInvoice ? (
-            <>
-              <button
-                type="button"
-                onClick={() => submitInvoice('edit')}
-                disabled={savingAs !== null}
-                className="btn btn-primary"
-              >
-                {savingAs === 'edit' ? 'Saving...' : 'Save'}
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push(`/invoicing/${initialInvoice.id}`)}
-                className="btn btn-ghost"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => submitInvoice('draft')}
-                disabled={savingAs !== null}
-                className="btn btn-primary"
-              >
-                {savingAs === 'draft' ? 'Saving...' : 'Save as draft'}
-              </button>
-              <button
-                type="button"
-                onClick={() => submitInvoice('sent')}
-                disabled={savingAs !== null}
-                className="btn btn-ghost"
-              >
-                {savingAs === 'sent' ? 'Saving...' : 'Mark as sent'}
-              </button>
-            </>
-          )}
-        </div>
+          <div className="os-card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[color:var(--border)] px-5 py-3">
+              <p className="text-xs font-semibold text-[color:var(--text-2)]">Preview</p>
+              <p className="text-xs text-[color:var(--text-3)]">What the client sees</p>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto p-5 text-[13px]">
+              <InvoiceDocument
+                invoice={{
+                  invoice_number: initialInvoice?.invoice_number ?? 'Number on save',
+                  line_items: previewLines,
+                  vat_rate: Number(vatRate) || 0,
+                  currency: isForeign && hasValidQuote ? currency : 'GBP',
+                  issue_date: issueDate,
+                  due_date: dueDate || null,
+                  po_number: poNumber || null,
+                  notes: notes || null,
+                  vat_note: vatNote || null,
+                }}
+                billTo={previewBillTo}
+                companySettings={companySettings}
+                totals={previewTotals}
+                amountPaid={0}
+                balance={previewTotals.total}
+                heading
+              />
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   )

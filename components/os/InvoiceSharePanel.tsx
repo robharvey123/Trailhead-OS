@@ -53,6 +53,7 @@ export default function InvoiceSharePanel({
   recipient,
   phone,
   linkUrl,
+  hideReminder = false,
 }: {
   invoice: Invoice
   events: InvoiceEvent[]
@@ -62,6 +63,8 @@ export default function InvoiceSharePanel({
   phone: string | null
   /** Absolute client link, built on the server. Null when there is none. */
   linkUrl: string | null
+  /** The invoice page has Send reminder in its header. */
+  hideReminder?: boolean
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
@@ -178,9 +181,9 @@ export default function InvoiceSharePanel({
       : 'Not opened yet'
 
   return (
-    <div className="os-card p-6">
+    <div className="os-card p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="os-section-title">Online invoice</h2>
+        <h2 className="text-sm font-semibold text-[color:var(--text)]">Online invoice</h2>
         {views > 0 ? (
           <span className="rounded-pill bg-[var(--accent-dim)] px-3 py-1 text-xs font-semibold text-[color:var(--accent-strong)]">Viewed</span>
         ) : null}
@@ -206,7 +209,7 @@ export default function InvoiceSharePanel({
               Client view
             </a>
           ) : null}
-          {!settled && invoice.status !== 'draft' ? (
+          {!settled && invoice.status !== 'draft' && !hideReminder ? (
             <RecordEmailDialog
               kind="invoice"
               recordId={invoice.id}
