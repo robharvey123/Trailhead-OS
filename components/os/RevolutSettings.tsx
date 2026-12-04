@@ -124,7 +124,7 @@ export default function RevolutSettings({
               </p>
               <p className="mt-1 text-xs text-[color:var(--text-3)]">
                 {cardPaymentsDefault
-                  ? 'Clients see Pay by card on the online invoice, above bank transfer. Card money settles through the merchant account.'
+                  ? 'Clients see Pay by card on the online invoice as well as bank transfer. Card money settles through the merchant account.'
                   : 'Clients see bank transfer only, which lands straight in the account. Any single invoice can still be set to offer card.'}
               </p>
             </div>
