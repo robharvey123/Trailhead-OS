@@ -45,6 +45,7 @@ export default async function EditInvoicePage({
       defaultPaymentTermsDays={companySettings?.default_payment_terms_days ?? 14}
       remittanceAccounts={remittanceAccounts.filter((a) => a.active)}
       legacyBankLabel={legacyBankLabel(companySettings)}
+      companySettings={companySettings}
     />
   )
 }
