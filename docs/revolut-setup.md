@@ -84,6 +84,20 @@ Then on any invoice or quote use the **Pay by card** panel:
 
 In the sandbox, pay with a Revolut test card to see the whole loop before going live.
 
+## 7. Supplier payments (payment drafts)
+
+Queue a payment in Trailhead OS and it appears in the Revolut app as a draft. Nothing is sent until you approve it there.
+
+1. Run `supabase/migrations/20261204160000_supplier_payments.sql` in the Supabase SQL editor.
+2. In the Revolut API Console, open the Trailhead OS API key and add these permissions: **Counterparties** (read and write) and **Payment drafts** (read and write). If the key cannot be edited, create a new key with the same public signing key plus those permissions, then replace `REVOLUT_API_KEY` in Vercel and redeploy.
+3. Go to **Expenses > Payments**. Pick a payee already saved in Revolut, or add a new one. New payee bank details go straight to Revolut and are not stored in Trailhead OS.
+4. Enter the amount and reference and press **Create draft in Revolut**.
+5. Open the Revolut app, go to **Transfers > Drafts**, check the payment and approve it.
+
+The status here moves from "Approve in Revolut" to "Paid" on the next sync, or straight away with **Check status**. **Cancel** deletes a draft that has not been approved yet. Once paid, the payment shows in the bank feed like any other money out, ready to add as an expense.
+
+If a step returns "The following scopes are required", the API key is missing that permission (step 2).
+
 ## What happens after that
 
 - **Invoices.** Money in is checked against open invoices in the same currency. If the payment reference contains the invoice number (TH-0027, th0027, TH 27 all work) and the amount is no more than the balance, the payment is recorded and the invoice moves to paid or part paid. If only the amount matches, it is suggested in the bank feed for one click. Anything else waits in the feed.

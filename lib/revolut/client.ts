@@ -186,3 +186,100 @@ export function createWebhook(url: string): Promise<RevolutWebhook> {
 export function deleteWebhook(id: string): Promise<void> {
   return revolutFetch<void>('DELETE', `/api/2.0/webhooks/${encodeURIComponent(id)}`)
 }
+
+// ── Counterparties and payment drafts ───────────────────────────────────────
+// A payment draft moves no money. It appears in the Revolut app under
+// Transfers > Drafts and is only sent when the account owner approves it there.
+
+export interface RevolutCounterpartyAccount {
+  id: string
+  name?: string
+  currency?: string
+  type?: string
+  bank_country?: string
+  account_no?: string
+  sort_code?: string
+  iban?: string
+  bic?: string
+}
+
+export interface RevolutCounterparty {
+  id: string
+  name?: string
+  state?: string
+  profile_type?: string
+  created_at: string
+  accounts?: RevolutCounterpartyAccount[]
+}
+
+const COUNTERPARTY_PAGE = 500
+const COUNTERPARTY_MAX_PAGES = 6
+
+/** All saved counterparties, newest first. Pages by moving created_before back. */
+export async function listCounterparties(): Promise<RevolutCounterparty[]> {
+  const seen = new Map<string, RevolutCounterparty>()
+  let createdBefore: string | undefined
+  for (let page = 0; page < COUNTERPARTY_MAX_PAGES; page++) {
+    const batch = await revolutFetch<RevolutCounterparty[]>('GET', '/api/1.0/counterparties', {
+      query: { limit: COUNTERPARTY_PAGE, created_before: createdBefore },
+    })
+    for (const c of batch) seen.set(c.id, c)
+    if (batch.length < COUNTERPARTY_PAGE) break
+    const oldest = batch.reduce((min, c) => (c.created_at < min ? c.created_at : min), batch[0].created_at)
+    if (oldest === createdBefore) break
+    createdBefore = oldest
+  }
+  return [...seen.values()].filter((c) => c.state !== 'deleted')
+}
+
+export type NewCounterparty = {
+  company_name?: string
+  individual_name?: { first_name: string; last_name: string }
+  bank_country: string
+  currency: string
+  sort_code?: string
+  account_no?: string
+  iban?: string
+  bic?: string
+}
+
+export function createCounterparty(body: NewCounterparty): Promise<RevolutCounterparty> {
+  return revolutFetch<RevolutCounterparty>('POST', '/api/1.0/counterparty', { body })
+}
+
+export interface DraftPaymentInput {
+  account_id: string
+  receiver: { counterparty_id: string; account_id?: string }
+  amount: number
+  currency: string
+  reference: string
+}
+
+export interface RevolutPaymentDraft {
+  scheduled_for?: string
+  title?: string
+  payments?: Array<{
+    id: string
+    state?: string
+    reason?: string
+    error_message?: string
+    reference?: string
+  }>
+}
+
+export function createPaymentDraft(body: {
+  title?: string
+  schedule_for?: string
+  payments: DraftPaymentInput[]
+}): Promise<{ id: string }> {
+  return revolutFetch<{ id: string }>('POST', '/api/1.0/payment-drafts', { body })
+}
+
+export function getPaymentDraft(id: string): Promise<RevolutPaymentDraft> {
+  return revolutFetch<RevolutPaymentDraft>('GET', `/api/1.0/payment-drafts/${encodeURIComponent(id)}`)
+}
+
+/** Only drafts that have not been sent can be deleted. */
+export function deletePaymentDraft(id: string): Promise<void> {
+  return revolutFetch<void>('DELETE', `/api/1.0/payment-drafts/${encodeURIComponent(id)}`)
+}
