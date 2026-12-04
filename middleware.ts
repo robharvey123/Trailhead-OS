@@ -13,6 +13,7 @@ const publicRoutes = [
   '/contact',
   '/unsubscribe',
   '/unsubscribed',
+  '/paid',
 ]
 // Matched by whole segment (=== prefix or prefix + '/'), so '/proposal' opens
 // '/proposal/<token>' but never '/proposals' or anything under '/quotes'.

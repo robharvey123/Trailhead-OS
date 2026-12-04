@@ -2160,6 +2160,7 @@ export interface InvoicePayment {
   notes: string | null
   stripe_payment_intent_id: string | null
   bank_transaction_id?: string | null
+  card_payment_link_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -2246,4 +2247,18 @@ export interface CashPosition {
   flows: Array<{ currency: string; in: number; out: number }>
   syncedAt: string | null
   toReview: number
+}
+
+export interface CardPaymentLink {
+  id: string
+  entity_type: 'invoice' | 'quote'
+  entity_id: string
+  order_id: string
+  checkout_url: string
+  amount: number
+  currency: string
+  description: string | null
+  state: string
+  paid_at: string | null
+  created_at: string
 }

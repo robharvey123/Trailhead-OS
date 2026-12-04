@@ -107,3 +107,12 @@ describe('request signing', () => {
     expect(verify(null, Buffer.from(message), publicKey, Buffer.from(signature, 'base64'))).toBe(true)
   })
 })
+
+describe('toMinorUnits', () => {
+  it('rounds to whole pence without float drift', async () => {
+    const { toMinorUnits } = await import('@/lib/revolut/merchant')
+    expect(toMinorUnits(1200)).toBe(120000)
+    expect(toMinorUnits(19.99)).toBe(1999)
+    expect(toMinorUnits(0.29)).toBe(29)
+  })
+})

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
 import EmailThread from './EmailThread'
+import CardPaymentPanel from './CardPaymentPanel'
 import QuoteClientPagePanel, { type ClientPageData } from './QuoteClientPagePanel'
 import QuoteHeaderFields, { type QuoteFieldOptions } from './QuoteHeaderFields'
 import QuoteLineItemsEditor from './QuoteLineItemsEditor'
@@ -600,6 +601,8 @@ export default function QuoteDetailClient({
 
         <div className="space-y-6 xl:sticky xl:top-8 xl:self-start">
           <QuoteClientPagePanel quote={quoteState} data={clientPage} />
+
+          <CardPaymentPanel entityType="quote" entityId={quoteState.id} defaultAmount={totals.total} />
 
           <div className="os-card p-6">
             <p className="os-eyebrow">Status</p>
