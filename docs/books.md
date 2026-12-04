@@ -133,3 +133,27 @@ week one. Salary, dividends and tax are not forecast.
 - **Year end pack.** One workbook: trial balance, balance sheet, profit and
   loss, nominal ledger, chart of accounts, fixed assets, accruals and
   prepayments, the corporation tax computation, aged debtors and creditors, notes.
+
+## Charts
+
+`/books/charts`: the last twelve months from the ledger (income, costs and
+profit by month; month end cash; director loan balances), spend by account
+this financial year, ageing of what is owed each way, and the 13 week cash
+forecast. Every chart has a tooltip and a table view.
+
+## Claude (MCP)
+
+The Trailhead OS MCP server (`lib/mcp/books-tools.ts`) gives Claude the books.
+Nothing moves money; every write lands in the Cowork activity log and can be
+undone in the app.
+
+Reads: `books_overview` (start here), `books_profit_and_loss`,
+`books_monthly`, `books_balance_sheet`, `books_trial_balance`,
+`books_accounts`, `books_account_statement`, `books_bank_lines` (status new =
+in suspense), `books_bills`, `books_aged`, `books_cash_forecast`,
+`books_directors`, `books_year_end`.
+
+Writes: `books_explain_bank_line`, `books_reopen_bank_line`,
+`books_create_bill`, `books_pay_bill` (records a bank line against a bill),
+`books_create_journal`, `books_add_adjustment`. The lock date applies to
+journals, bills and adjustments.

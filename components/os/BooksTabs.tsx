@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 const TABS = [
   { href: '/books', label: 'Profit and loss' },
+  { href: '/books/charts', label: 'Charts' },
   { href: '/books/balance-sheet', label: 'Balance sheet' },
   { href: '/books/trial-balance', label: 'Trial balance' },
   { href: '/books/accounts', label: 'Accounts' },
