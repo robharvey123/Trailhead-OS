@@ -43,7 +43,8 @@ function Row({
     tx.suggested_invoice_id && candidates.some((i) => i.id === tx.suggested_invoice_id) ? tx.suggested_invoice_id : ''
   )
   const pending = tx.state !== 'completed'
-  const sub = [tx.reference && tx.reference !== title(tx) ? tx.reference : null, tx.merchant_name && tx.description !== tx.merchant_name ? tx.description : null]
+  const bank = tx.provider && tx.provider !== 'revolut' ? tx.provider.charAt(0).toUpperCase() + tx.provider.slice(1) : null
+  const sub = [bank, tx.reference && tx.reference !== title(tx) ? tx.reference : null, tx.merchant_name && tx.description !== tx.merchant_name ? tx.description : null]
     .filter(Boolean)
     .join(' · ')
 
