@@ -146,7 +146,7 @@ export interface LedgerBankLine {
 export interface LedgerJournal {
   id: string
   date: string
-  kind: 'manual' | 'opening'
+  kind: 'manual' | 'opening' | 'dividend' | 'salary'
   reference: string | null
   description: string
   lines: Array<{ accountCode: string; debit: number; credit: number; description: string | null }>

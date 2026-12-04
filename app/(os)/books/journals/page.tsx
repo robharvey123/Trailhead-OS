@@ -20,7 +20,7 @@ const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short
 interface JournalRow {
   id: string
   date: string
-  kind: 'manual' | 'opening'
+  kind: 'manual' | 'opening' | 'dividend' | 'salary'
   reference: string | null
   description: string
   journal_lines: Array<{ account_code: string; debit: number; credit: number; description: string | null; sort_order: number }>
@@ -86,7 +86,13 @@ export default async function JournalsPage() {
                     {j.reference ? `, ${j.reference}` : ''}, {formatMoney(total)}
                   </p>
                 </div>
-                <DeleteJournalButton id={j.id} />
+                {j.kind === 'dividend' ? (
+                  <Link href="/books/directors" className="btn btn-ghost btn-sm">
+                    Dividend
+                  </Link>
+                ) : (
+                  <DeleteJournalButton id={j.id} />
+                )}
               </div>
               <table className="data-table">
                 <thead>
