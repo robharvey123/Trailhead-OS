@@ -4,7 +4,9 @@ import { ACCOUNT_TYPE_LABELS, SUBTYPE_LABELS, balanceSheet, financialYear, trial
 
 const MONEY = '#,##0.00;[Red]-#,##0.00'
 
-function header(sheet: ExcelJS.Worksheet, titles: string[], widths: number[]) {
+export const XLSX_MONEY = MONEY
+
+export function header(sheet: ExcelJS.Worksheet, titles: string[], widths: number[]) {
   sheet.columns = widths.map((width) => ({ width }))
   const row = sheet.addRow(titles)
   row.eachCell((cell) => {
@@ -24,6 +26,10 @@ export async function buildLedgerXlsx(input: {
   asAt: string
   yearEnd: YearEnd
   companyName: string
+  /** More sheets for the year end pack, added before the notes. */
+  extraSheets?: (wb: ExcelJS.Workbook) => void
+  /** More lines for the notes sheet. */
+  extraNotes?: string[]
 }): Promise<Buffer> {
   const { ledger, accounts, asAt, yearEnd } = input
   const fy = financialYear(asAt, yearEnd)
@@ -78,6 +84,8 @@ export async function buildLedgerXlsx(input: {
   header(coa, ['Code', 'Account', 'Type', 'Group', 'Archived'], [10, 40, 14, 30, 10])
   for (const a of accounts) coa.addRow([a.code, a.name, ACCOUNT_TYPE_LABELS[a.type], SUBTYPE_LABELS[a.subtype] ?? a.subtype, a.archived ? 'Yes' : ''])
 
+  input.extraSheets?.(wb)
+
   // How it is worked out.
   const notes = wb.addWorksheet('Notes')
   notes.columns = [{ width: 110 }]
@@ -89,6 +97,7 @@ export async function buildLedgerXlsx(input: {
     'Currency exchanges and transfers between own accounts go through 1290, which nets to nil when both sides are present.',
     'Foreign currency is converted at the rate of the exchange, or the invoice rate. Any balance left when a currency account is back to nil is a currency gain or loss (6950).',
     'Income and costs from earlier financial years are rolled into Retained earnings (3100).',
+    ...(input.extraNotes ?? []),
   ]) {
     notes.addRow([line])
   }

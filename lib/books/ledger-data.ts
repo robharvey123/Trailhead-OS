@@ -8,6 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCompanySettings } from '@/lib/company-settings'
 import type { Bill } from './bills'
 import { listBillLinks, listBills } from './bills-data'
+import type { FixedAsset, PeriodAdjustment } from './year-end'
+import { listAdjustments, listFixedAssets, loadLockDate } from './year-end-data'
 import { loadBooks } from './data'
 import {
   buildLedger,
@@ -33,6 +35,11 @@ export interface LedgerContext {
   vatRegistered: boolean
   /** Supplier bills. Empty before the bills migration. */
   bills: Bill[]
+  /** The fixed asset register. Empty before the year end migration. */
+  fixedAssets: FixedAsset[]
+  adjustments: PeriodAdjustment[]
+  /** Nothing on or before this date can change. */
+  lockDate: string | null
 }
 
 const PAGE = 1000
@@ -106,10 +113,13 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
       booksStart: null,
       vatRegistered: false,
       bills: [],
+      fixedAssets: [],
+      adjustments: [],
+      lockDate: null,
     }
   }
 
-  const [books, settings, { yearEnd, booksStart }, bankAccountRows, paymentRows, expenseRows, lineRows, journalRows, journalLineRows, billList, billLinks] =
+  const [books, settings, { yearEnd, booksStart }, bankAccountRows, paymentRows, expenseRows, lineRows, journalRows, journalLineRows, billList, billLinks, assetList, adjustments, lockDate] =
     await Promise.all([
       loadBooks(supabase as unknown as Parameters<typeof loadBooks>[0]),
       getCompanySettings(supabase),
@@ -172,6 +182,9 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
       ),
       listBills(supabase),
       listBillLinks(supabase),
+      listFixedAssets(supabase),
+      listAdjustments(supabase),
+      loadLockDate(supabase),
     ])
 
   const bankAccounts: LedgerBankAccount[] = bankAccountRows.map((b) => ({
@@ -252,9 +265,16 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
     bankLines,
     journals,
     bills: billList.bills,
+    fixedAssets: assetList.assets,
+    adjustments,
     vatRegistered: settings.vat_registered,
     booksStart,
   })
 
-  return { ready: true, accounts, bankAccounts, ledger, yearEnd, booksStart, vatRegistered: settings.vat_registered, bills: billList.bills }
+  return { ready: true, accounts, bankAccounts, ledger, yearEnd, booksStart, vatRegistered: settings.vat_registered,
+    bills: billList.bills,
+    fixedAssets: assetList.assets,
+    adjustments,
+    lockDate,
+  }
 }

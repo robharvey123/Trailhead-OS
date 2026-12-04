@@ -101,3 +101,35 @@ accounts), adds unpaid invoices on their due dates, takes off unpaid bills on
 theirs, and takes off average weekly running costs from the last 12 weeks
 (expenses and bank lines coded to cost accounts). Anything overdue lands in
 week one. Salary, dividends and tax are not forecast.
+
+## Year end
+
+`/books/year-end` runs the close for a financial year. Run
+`supabase/migrations/20261205130000_books_year_end.sql` first.
+
+- **Fixed asset register.** Add anything capitalised (laptop, car). Code the
+  purchase itself (bank line, bill or expense) to the same asset account; the
+  checklist flags any difference between register and ledger. Depreciation
+  posts at each month end from the month of purchase: Dr 7100, Cr the
+  depreciation account. Straight line over a life in months, or reducing
+  balance at an annual rate. Disposal clears cost and depreciation; what is
+  left goes to 7100. Explain any sale proceeds in the bank feed to 7100.
+- **Accruals and prepayments.** Accrual (Dr cost, Cr 2300), prepayment
+  (Dr 1150, Cr cost), deferred income (Dr income, Cr 2310), accrued income
+  (Dr 1170, Cr income). Each posts on its date and reverses the next day
+  unless told not to.
+- **Corporation tax estimate.** Profit before tax, plus depreciation and
+  client entertaining (6910), less the Annual Investment Allowance on
+  equipment bought in the year and an 18% writing down allowance on cars.
+  19% up to £50,000, 25% from £250,000, marginal relief between, limits cut
+  down for a short period. "Book corporation tax" posts the difference from
+  what is already charged as a journal (kind `tax`): Dr 8000, Cr 2220, dated
+  the year end. Losses brought forward and balancing charges are for the accountant.
+- **Lock date.** Database triggers stop anything dated on or before it being
+  added, changed or removed in journals, bills (their figures; a bill can
+  still be paid later), the asset register (a disposal after the lock is
+  fine) and adjustments. Bank lines and expenses are not locked, so code
+  them before locking.
+- **Year end pack.** One workbook: trial balance, balance sheet, profit and
+  loss, nominal ledger, chart of accounts, fixed assets, accruals and
+  prepayments, the corporation tax computation, aged debtors and creditors, notes.

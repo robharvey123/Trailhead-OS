@@ -8,6 +8,7 @@ const TABS = [
   { href: '/books/journals', label: 'Journals' },
   { href: '/books/bills', label: 'Bills' },
   { href: '/books/aged', label: 'Aged and forecast' },
+  { href: '/books/year-end', label: 'Year end' },
   { href: '/books/directors', label: 'Directors' },
   { href: '/books/vat', label: 'VAT return' },
 ] as const
