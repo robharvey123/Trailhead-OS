@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { journalTotals, type JournalInput } from './journals'
 
-export async function insertJournal(supabase: SupabaseClient, userId: string, j: JournalInput): Promise<string> {
+export async function insertJournal(supabase: SupabaseClient, userId: string | null, j: JournalInput): Promise<string> {
   if (journalTotals(j.lines).difference !== 0) throw new Error('Debits and credits must be equal')
   const { data: journal, error } = await supabase
     .from('journals')

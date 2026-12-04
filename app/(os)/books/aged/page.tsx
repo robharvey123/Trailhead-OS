@@ -5,22 +5,12 @@ import BooksTabs from '@/components/os/BooksTabs'
 import LedgerNotReady from '@/components/os/LedgerNotReady'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
-import {
-  AGE_BUCKETS,
-  agedReport,
-  averageWeeklySpend,
-  billLabel,
-  billState,
-  cashForecast,
-  type AgedItem,
-  type AgedReport,
-} from '@/lib/books/bills'
-import { listBillPayments, listOpenInvoiceItems } from '@/lib/books/bills-data'
+import { AGE_BUCKETS, type AgedReport } from '@/lib/books/bills'
+import { agedAndForecast } from '@/lib/books/insights'
 import { londonToday } from '@/lib/books/data'
 import { loadLedger } from '@/lib/books/ledger-data'
 import { formatMoney } from '@/lib/money'
 import { createClient } from '@/lib/supabase/server'
-import { roundMoney } from '@/lib/types'
 
 export const metadata = { title: 'Aged debtors and creditors' }
 export const dynamic = 'force-dynamic'
@@ -106,7 +96,7 @@ export default async function AgedPage() {
   )
 
   const db = supabase as unknown as SupabaseClient
-  const [ctx, invoiceItems, payments] = await Promise.all([loadLedger(db), listOpenInvoiceItems(db), listBillPayments(db)])
+  const ctx = await loadLedger(db)
   if (!ctx.ready) {
     return (
       <div className="space-y-6">
@@ -117,45 +107,7 @@ export default async function AgedPage() {
   }
 
   const today = londonToday()
-  const openBills = ctx.bills.map((b) => billState(b, payments, today)).filter((s) => s.status !== 'paid' && s.status !== 'void')
-  const billItems: AgedItem[] = openBills.map((s) => ({
-    id: s.bill.id,
-    party: s.bill.supplier,
-    reference: s.bill.reference || shortDate(s.bill.issueDate),
-    dueDate: s.bill.dueDate,
-    currency: s.bill.currency,
-    outstanding: s.outstanding,
-    outstandingGbp: s.outstandingGbp,
-    href: `/books/bills#${s.bill.id}`,
-  }))
-  const debtors = agedReport(invoiceItems, today)
-  const creditors = agedReport(billItems, today)
-
-  // Opening cash: what the bank reports for pound accounts; for currency
-  // accounts, their pound value in the ledger.
-  const byCode = new Map(ctx.accounts.map((a) => [a.code, a]))
-  const bankBook = new Map<string, number>()
-  for (const p of ctx.ledger.postings) {
-    if (p.date > today) continue
-    const a = byCode.get(p.code)
-    if (a?.bankAccountId) bankBook.set(a.bankAccountId, (bankBook.get(a.bankAccountId) ?? 0) + p.amount)
-  }
-  const openingCash = roundMoney(ctx.bankAccounts.reduce((s, b) => s + (b.currency === 'GBP' ? b.balance : bankBook.get(b.id) ?? 0), 0))
-
-  // Running costs paid in the last 12 weeks: expenses and bank lines coded to
-  // cost accounts. Journals (salary, depreciation) and bill payments are left out.
-  const costs = ctx.ledger.postings
-    .filter((p) => (p.source.kind === 'expense' || p.source.kind === 'bank') && byCode.get(p.code)?.type === 'expense' && p.amount > 0)
-    .map((p) => ({ date: p.date, amountGbp: p.amount }))
-  const weeklyRegular = averageWeeklySpend(costs, today)
-
-  const forecast = cashForecast({
-    asAt: today,
-    openingCash,
-    receipts: invoiceItems.map((i) => ({ date: i.dueDate, label: `${i.reference} ${i.party}`.trim(), amountGbp: i.outstandingGbp, href: i.href })),
-    bills: openBills.map((s) => ({ date: s.bill.dueDate, label: billLabel(s.bill), amountGbp: s.outstandingGbp, href: `/books/bills#${s.bill.id}` })),
-    weeklyRegular,
-  })
+  const { debtors, creditors, openingCash, weeklyRegular, forecast } = await agedAndForecast(db, ctx, today)
 
   return (
     <div className="space-y-6">
