@@ -49,6 +49,9 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
         description="Revolut transactions. Money in is matched to invoices. Money out waits here until you add it as an expense or dismiss it."
         actions={
           <>
+            <Link href="/expenses/bank/reconcile" className="btn btn-ghost">
+              Reconciliation
+            </Link>
             <Link href="/expenses/payments" className="btn btn-ghost">
               Payments
             </Link>

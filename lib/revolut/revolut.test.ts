@@ -6,6 +6,7 @@ import { normaliseTransaction, suggestCategory } from '@/lib/revolut/normalise'
 import { buildCounterparty, draftStatus, toPayees, validatePayment } from '@/lib/revolut/payments'
 import { expenseDetails, mapRevolutCategory, receiptExtension } from '@/lib/revolut/receipts'
 import { resolveCardOffer } from '@/lib/revolut/card-links'
+import { monthRange, reconcile, type ReconcileRow } from '@/lib/revolut/reconcile'
 import { verifyRevolutSignature } from '@/lib/revolut/webhook'
 
 const invoices: OpenInvoice[] = [
@@ -228,5 +229,57 @@ describe('resolveCardOffer', () => {
     expect(resolveCardOffer({ configured: true, defaultOn: false, override: undefined })).toBe(false)
     expect(resolveCardOffer({ configured: true, defaultOn: false, override: true })).toBe(true)
     expect(resolveCardOffer({ configured: true, defaultOn: true, override: false })).toBe(false)
+describe('reconcile', () => {
+  const row = (o: Partial<ReconcileRow>): ReconcileRow => ({
+    direction: 'out',
+    amount: 10,
+    fee: 0,
+    currency: 'GBP',
+    state: 'completed',
+    internal: false,
+    review_status: 'new',
+    ...o,
+  })
+
+  it('totals each currency and counts what is unexplained', () => {
+    const [gbp, eur] = reconcile([
+      row({ direction: 'in', amount: 1200, review_status: 'matched' }),
+      row({ amount: 30.1, review_status: 'expensed', fee: 0.5 }),
+      row({ amount: 12.2, review_status: 'ignored' }),
+      row({ amount: 45, state: 'pending' }),
+      row({ amount: 99, state: 'declined' }),
+      row({ amount: 500, internal: true }),
+      row({ currency: 'EUR', direction: 'in', amount: 800 }),
+    ])
+    expect(gbp).toMatchObject({
+      currency: 'GBP',
+      moneyIn: 1200,
+      moneyOut: 87.3,
+      fees: 0.5,
+      matchedIn: 1200,
+      expensedOut: 30.1,
+      dismissed: 12.2,
+      unexplained: 45,
+      unexplainedCount: 1,
+      pendingCount: 1,
+      internalCount: 1,
+      lines: 4,
+      explainedPercent: 75,
+    })
+    expect(eur).toMatchObject({ currency: 'EUR', moneyIn: 800, unexplainedCount: 1, explainedPercent: 0 })
+  })
+
+  it('is fully explained when there is nothing to explain', () => {
+    expect(reconcile([row({ internal: true })])[0].explainedPercent).toBe(100)
+    expect(reconcile([])).toEqual([])
+  })
+
+  it('resolves month ranges', () => {
+    const now = new Date('2026-12-04T12:00:00Z')
+    const dec = monthRange(undefined, now)
+    expect(dec).toMatchObject({ month: '2026-12', prev: '2026-11', next: null })
+    expect(dec.start.toISOString()).toBe('2026-12-01T00:00:00.000Z')
+    expect(monthRange('2026-01', now)).toMatchObject({ month: '2026-01', prev: '2025-12', next: '2026-02' })
+    expect(monthRange('2026-13', now).month).toBe('2026-12')
   })
 })
