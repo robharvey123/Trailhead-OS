@@ -22,6 +22,7 @@ export interface SaleRecord extends SaleLine {
   fxRateToGbp: number
   /** True when the VAT treatment was worked out, not set on the invoice. */
   codeInferred: boolean
+  workstreamId: string | null
 }
 
 export interface PurchaseRecord extends PurchaseLine {
@@ -65,6 +66,7 @@ interface InvoiceRow {
   fx_rate_to_gbp: number | null
   bill_to_name: string | null
   bill_to_country: string | null
+  workstream_id: string | null
   workstreams: { label: string } | { label: string }[] | null
 }
 
@@ -83,7 +85,7 @@ export async function loadBooks(supabase: SupabaseClient): Promise<BooksData> {
   const [invoiceRes, expenseRes, invoiceVat, expenseVat] = await Promise.all([
     supabase
       .from('invoices')
-      .select('id, invoice_number, issue_date, status, line_items, vat_rate, currency, fx_rate_to_gbp, bill_to_name, bill_to_country, workstreams(label)')
+      .select('id, invoice_number, issue_date, status, line_items, vat_rate, currency, fx_rate_to_gbp, bill_to_name, bill_to_country, workstream_id, workstreams(label)')
       .in('status', COUNTED)
       .is('deleted_at', null)
       .order('issue_date', { ascending: true })
@@ -130,6 +132,7 @@ export async function loadBooks(supabase: SupabaseClient): Promise<BooksData> {
       vatGbp: roundMoney(totals.vat_amount * fx),
       code: set ?? inferSaleVatCode(vatRate, row.bill_to_country),
       codeInferred: !set,
+      workstreamId: row.workstream_id,
       group: workstream?.label ?? 'Unassigned',
     }
   })
