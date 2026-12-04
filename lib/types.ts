@@ -2231,7 +2231,7 @@ export interface RemittanceAccount {
 
 // ── Bank feed (Revolut) ────────────────────────────────
 
-export type BankReviewStatus = 'new' | 'matched' | 'expensed' | 'ignored'
+export type BankReviewStatus = 'new' | 'matched' | 'expensed' | 'ignored' | 'explained'
 
 export interface BankAccount {
   id: string
@@ -2274,6 +2274,8 @@ export interface BankTransaction {
   /** Category and tax rate entered in the Revolut app, when there is one. */
   revolut_category?: string | null
   tax_rate_percent?: number | null
+  /** The ledger account the line is explained to, when review_status is 'explained'. */
+  ledger_account_code?: string | null
 }
 
 export interface CashPosition {

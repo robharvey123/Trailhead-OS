@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import BooksTabs from '@/components/os/BooksTabs'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { VAT_CODE_LABELS, quarterRange, vatReturn } from '@/lib/books/books'
@@ -48,14 +49,12 @@ export default async function VatReturnPage({ searchParams }: { searchParams?: P
         description="The nine boxes for a quarter, worked out from your invoices and expenses on the invoice date."
         actions={
           <>
-            <Link href="/books" className="btn btn-ghost">
-              Books
-            </Link>
             <a href={`/api/books/export?from=${quarter.from}&to=${quarter.to}`} className="btn btn-primary">
               Export this quarter
             </a>
           </>
         }
+        tabs={<BooksTabs active="/books/vat" />}
       />
 
       <div className="flex flex-wrap items-center gap-3">

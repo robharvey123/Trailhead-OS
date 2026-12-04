@@ -46,6 +46,15 @@ export async function listBankTransactions(
       row.revolut_category = e?.revolut_category ?? null
       row.tax_rate_percent = e?.tax_rate_percent == null ? null : Number(e.tax_rate_percent)
     }
+    // The ledger account comes with the ledger migration: allowed to fail too.
+    if (rows.some((r) => r.review_status === 'explained')) {
+      const { data: coded } = await supabase
+        .from('bank_transactions')
+        .select('id, ledger_account_code')
+        .in('id', rows.filter((r) => r.review_status === 'explained').map((r) => r.id))
+      const codes = new Map(((coded ?? []) as Array<{ id: string; ledger_account_code: string | null }>).map((c) => [c.id, c.ledger_account_code]))
+      for (const row of rows) if (codes.has(row.id)) row.ledger_account_code = codes.get(row.id) ?? null
+    }
   }
   return rows
 }

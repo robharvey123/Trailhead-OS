@@ -1,0 +1,31 @@
+import Link from 'next/link'
+
+const TABS = [
+  { href: '/books', label: 'Profit and loss' },
+  { href: '/books/balance-sheet', label: 'Balance sheet' },
+  { href: '/books/trial-balance', label: 'Trial balance' },
+  { href: '/books/accounts', label: 'Accounts' },
+  { href: '/books/journals', label: 'Journals' },
+  { href: '/books/vat', label: 'VAT return' },
+] as const
+
+/** The tab strip across every Books page. */
+export default function BooksTabs({ active }: { active: (typeof TABS)[number]['href'] }) {
+  return (
+    <nav className="flex flex-wrap gap-2" aria-label="Books">
+      {TABS.map((t) => (
+        <Link
+          key={t.href}
+          href={t.href}
+          className={`rounded-pill border px-4 py-2 text-sm transition ${
+            active === t.href
+              ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
+              : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:border-[color:var(--accent)] hover:text-[color:var(--text)]'
+          }`}
+        >
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  )
+}

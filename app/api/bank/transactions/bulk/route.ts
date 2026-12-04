@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { EXPENSE_CATEGORIES, bulkReview, saveBankRule } from '@/lib/bank/bulk'
 import { isVatCode } from '@/lib/books/books'
+import { checkExplainAccount } from '@/lib/books/explain'
 import { requireBankAdmin } from '@/lib/revolut/admin-route'
 import type { ExpenseCategory } from '@/lib/types'
 
@@ -14,6 +15,7 @@ const MAX_IDS = 1000
  * Review many bank lines at once. Admin only.
  *   { ids, action: 'expense', category, vat_code?, billable?, rules?: [{ key, direction }] }
  *   { ids, action: 'ignore', rules?: [...] }
+ *   { ids, action: 'explain', ledger_account_code, rules?: [...] }
  * Each entry in rules is saved so future lines with that key are coded the same way.
  */
 export async function POST(request: NextRequest) {
@@ -25,8 +27,16 @@ export async function POST(request: NextRequest) {
   if (ids.length === 0) return NextResponse.json({ error: 'Choose at least one line.' }, { status: 400 })
   if (ids.length > MAX_IDS) return NextResponse.json({ error: `Choose ${MAX_IDS} lines or fewer at a time.` }, { status: 400 })
 
-  const action = body.action === 'expense' || body.action === 'ignore' ? body.action : null
+  const action = body.action === 'expense' || body.action === 'ignore' || body.action === 'explain' ? body.action : null
   if (!action) return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
+  const supabase = auth.supabase as unknown as SupabaseClient
+
+  let ledgerCode: string | null = null
+  if (action === 'explain') {
+    ledgerCode = typeof body.ledger_account_code === 'string' ? body.ledger_account_code : null
+    const check = await checkExplainAccount(supabase, ledgerCode)
+    if (check) return NextResponse.json({ error: check }, { status: 400 })
+  }
 
   const category = typeof body.category === 'string' ? (body.category as ExpenseCategory) : undefined
   if (action === 'expense' && (!category || !EXPENSE_CATEGORIES.includes(category))) {
@@ -34,10 +44,9 @@ export async function POST(request: NextRequest) {
   }
   const vatCode = isVatCode(body.vat_code) ? body.vat_code : null
   const billable = Boolean(body.billable)
-  const supabase = auth.supabase as unknown as SupabaseClient
 
   try {
-    const result = await bulkReview(supabase, auth.user.id, { ids, action, category, vatCode, billable })
+    const result = await bulkReview(supabase, auth.user.id, { ids, action, category, vatCode, billable, ledgerCode })
 
     const rules = Array.isArray(body.rules) ? body.rules.slice(0, 200) : []
     let rulesSaved = 0
@@ -55,6 +64,7 @@ export async function POST(request: NextRequest) {
           category: action === 'expense' ? category ?? null : null,
           vat_code: action === 'expense' ? vatCode : null,
           billable: action === 'expense' ? billable : false,
+          ...(action === 'explain' ? { ledger_account_code: ledgerCode } : {}),
         })
         rulesSaved += 1
       } catch (err) {

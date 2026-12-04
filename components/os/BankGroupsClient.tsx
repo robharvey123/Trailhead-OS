@@ -23,6 +23,7 @@ const day = (iso: string) => dateFmt.format(new Date(iso))
 
 function ruleSummary(rule: BankRule): string {
   if (rule.action === 'ignore') return 'Dismiss'
+  if (rule.action === 'explain') return `Explain to account ${rule.ledger_account_code ?? ''}`.trim()
   const parts = [rule.category ? CATEGORY_LABELS[rule.category] : 'Expense']
   if (rule.vat_code) parts.push(VAT_CODE_LABELS[rule.vat_code])
   if (rule.billable) parts.push('billable')
@@ -30,7 +31,16 @@ function ruleSummary(rule: BankRule): string {
 }
 
 /** The "To review" lines grouped by merchant, with tick boxes and one action for everything ticked. */
-export default function BankGroupsClient({ transactions, rules }: { transactions: BankTransaction[]; rules: BankRule[] }) {
+export default function BankGroupsClient({
+  transactions,
+  rules,
+  explainAccounts = [],
+}: {
+  transactions: BankTransaction[]
+  rules: BankRule[]
+  /** Ledger accounts a line can be explained to. Empty until the ledger migration is run. */
+  explainAccounts?: Array<{ code: string; name: string }>
+}) {
   const router = useRouter()
   const [direction, setDirection] = useState<'out' | 'in'>('out')
   const [search, setSearch] = useState('')
@@ -40,6 +50,7 @@ export default function BankGroupsClient({ transactions, rules }: { transactions
   const [vatCode, setVatCode] = useState<VatCode | ''>('')
   const [billable, setBillable] = useState(false)
   const [saveRule, setSaveRule] = useState(false)
+  const [explainCode, setExplainCode] = useState('')
   const [busy, setBusy] = useState(false)
 
   const groups = useMemo(() => groupTransactions(transactions), [transactions])
@@ -92,10 +103,14 @@ export default function BankGroupsClient({ transactions, rules }: { transactions
     setSelected(new Set())
   }
 
-  async function run(action: 'expense' | 'ignore') {
+  async function run(action: 'expense' | 'ignore' | 'explain') {
     if (selectedLines.length === 0) return
     if (action === 'expense' && !category) {
       toast.error('Choose a category first.')
+      return
+    }
+    if (action === 'explain' && !explainCode) {
+      toast.error('Choose an account first.')
       return
     }
     setBusy(true)
@@ -109,6 +124,7 @@ export default function BankGroupsClient({ transactions, rules }: { transactions
           category: category || undefined,
           vat_code: vatCode || undefined,
           billable,
+          ledger_account_code: action === 'explain' ? explainCode : undefined,
           rules: saveRule ? fullGroups.map((g) => ({ key: g.key, direction: g.direction })) : [],
         }),
       })
@@ -119,7 +135,9 @@ export default function BankGroupsClient({ transactions, rules }: { transactions
       }
       const done = data.done ?? 0
       toast.success(
-        `${done} line${done === 1 ? '' : 's'} ${action === 'expense' ? `added as ${CATEGORY_LABELS[category as ExpenseCategory]}` : 'dismissed'}${
+        `${done} line${done === 1 ? '' : 's'} ${
+          action === 'expense' ? `added as ${CATEGORY_LABELS[category as ExpenseCategory]}` : action === 'explain' ? `explained to ${explainCode}` : 'dismissed'
+        }${
           data.rulesSaved ? `, ${data.rulesSaved} rule${data.rulesSaved === 1 ? '' : 's'} saved` : ''
         }.`
       )
@@ -264,6 +282,21 @@ export default function BankGroupsClient({ transactions, rules }: { transactions
               <button type="button" disabled={busy} onClick={() => run('expense')} className="btn btn-primary">
                 {busy ? 'Working...' : `Add ${selectedLines.length} as expenses`}
               </button>
+            ) : null}
+            {explainAccounts.length > 0 ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <select value={explainCode} onChange={(e) => setExplainCode(e.target.value)} className="os-select px-3 py-2 text-sm" aria-label="Account">
+                  <option value="">Explain to account</option>
+                  {explainAccounts.map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.code} {a.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" disabled={busy || !explainCode} onClick={() => run('explain')} className="btn btn-ghost">
+                  Explain {selectedLines.length}
+                </button>
+              </span>
             ) : null}
             <button type="button" disabled={busy} onClick={() => run('ignore')} className="btn btn-ghost">
               Dismiss {selectedLines.length}

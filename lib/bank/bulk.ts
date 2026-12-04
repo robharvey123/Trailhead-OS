@@ -11,7 +11,9 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = ['travel', 'software', 'equ
 
 export interface BulkInput {
   ids: string[]
-  action: 'expense' | 'ignore'
+  action: 'expense' | 'ignore' | 'explain'
+  /** The ledger account an 'explain' sends the lines to. */
+  ledgerCode?: string | null
   category?: ExpenseCategory
   /** Null leaves the VAT treatment to the rate entered in the Revolut app, if any. */
   vatCode?: VatCode | null
@@ -30,10 +32,11 @@ export interface BankRule {
   id: string
   match_key: string
   direction: 'in' | 'out'
-  action: 'expense' | 'ignore'
+  action: 'expense' | 'ignore' | 'explain'
   category: ExpenseCategory | null
   vat_code: VatCode | null
   billable: boolean
+  ledger_account_code?: string | null
   created_by: string
   created_at: string
 }
@@ -83,6 +86,22 @@ export async function bulkReview(supabase: SupabaseClient, userId: string, input
   )
   const now = new Date().toISOString()
   const note = input.note ?? null
+
+  if (input.action === 'explain') {
+    if (!input.ledgerCode) return { done: 0, skipped: ids.length }
+    let done = 0
+    for (const part of chunks(open.map((r) => r.id), 200)) {
+      const { data, error } = await supabase
+        .from('bank_transactions')
+        .update({ review_status: 'explained', ledger_account_code: input.ledgerCode, reviewed_at: now, ...(note ? { review_note: note } : {}) })
+        .in('id', part)
+        .eq('review_status', 'new')
+        .select('id')
+      if (error) throw new Error(error.message)
+      done += data?.length ?? 0
+    }
+    return { done, skipped: ids.length - done }
+  }
 
   if (input.action === 'ignore') {
     let done = 0
@@ -163,10 +182,11 @@ export async function bulkReview(supabase: SupabaseClient, userId: string, input
 
 /** Saved rules, or an empty list while the rules table does not exist yet. */
 export async function listBankRules(supabase: SupabaseClient): Promise<BankRule[]> {
-  const { data, error } = await supabase
-    .from('bank_rules')
-    .select('id, match_key, direction, action, category, vat_code, billable, created_by, created_at')
-    .order('match_key', { ascending: true })
+  const cols = 'id, match_key, direction, action, category, vat_code, billable, created_by, created_at'
+  // ledger_account_code comes with the ledger migration: fall back without it.
+  const withCode = await supabase.from('bank_rules').select(`${cols}, ledger_account_code`).order('match_key', { ascending: true })
+  if (!withCode.error) return (withCode.data ?? []) as BankRule[]
+  const { data, error } = await supabase.from('bank_rules').select(cols).order('match_key', { ascending: true })
   if (error) return []
   return (data ?? []) as BankRule[]
 }
@@ -174,7 +194,7 @@ export async function listBankRules(supabase: SupabaseClient): Promise<BankRule[
 export async function saveBankRule(
   supabase: SupabaseClient,
   userId: string,
-  rule: Pick<BankRule, 'match_key' | 'direction' | 'action' | 'category' | 'vat_code' | 'billable'>
+  rule: Pick<BankRule, 'match_key' | 'direction' | 'action' | 'category' | 'vat_code' | 'billable' | 'ledger_account_code'>
 ): Promise<void> {
   const { error } = await supabase
     .from('bank_rules')
@@ -210,6 +230,7 @@ export async function applyBankRules(supabase: SupabaseClient): Promise<number> 
       const rule = index.get(`${row.direction}|${groupKey(row)}`)
       if (!rule) continue
       if (rule.action === 'expense' && row.direction !== 'out') continue
+      if (rule.action === 'explain' && !rule.ledger_account_code) continue
       byRule.set(rule.id, [...(byRule.get(rule.id) ?? []), row.id])
     }
     let done = 0
@@ -222,7 +243,8 @@ export async function applyBankRules(supabase: SupabaseClient): Promise<number> 
         category: rule.category ?? undefined,
         vatCode: rule.vat_code,
         billable: rule.billable,
-        note: rule.action === 'expense' ? 'Coded by a saved rule.' : 'Dismissed by a saved rule.',
+        ledgerCode: rule.ledger_account_code ?? null,
+        note: rule.action === 'ignore' ? 'Dismissed by a saved rule.' : 'Coded by a saved rule.',
         completedOnly: true,
       })
       done += result.done

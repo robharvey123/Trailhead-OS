@@ -5,6 +5,10 @@ Admin only. Sidebar, Reports, Books.
 ## What is there
 
 - `/books`: profit and loss by workstream and expense category for a period, month by month, plus the VAT registration threshold tracker.
+- `/books/balance-sheet`: balance sheet at any date, profit and loss by nominal account for the financial year, ledger checks and bank balances against the ledger.
+- `/books/trial-balance`: every account's balance at a date, and Export ledger (trial balance, balance sheet, nominal ledger, chart of accounts as Excel).
+- `/books/accounts`: the chart of accounts, the financial year end and the books start date. `/books/accounts/<code>` lists every posting to one account.
+- `/books/journals`: opening balances (paste a FreeAgent trial balance) and manual journals.
 - `/books/vat`: the nine VAT return boxes for a calendar quarter, with the invoices and expenses behind them.
 - `/expenses/bank/reconcile`: how much of each month's bank feed is explained.
 - Export for accountant: an Excel workbook for the period on screen (Summary, Sales, Purchases, VAT, Bank, Assumptions).
@@ -27,3 +31,32 @@ Run `supabase/migrations/20261204210000_books_vat_codes.sql` once. It adds `invo
 ## VAT threshold
 
 Taxable sales over any rolling 12 months against £90,000 (checked on gov.uk on 4 December 2026, held in `lib/books/books.ts`). Zero rated sales count. Exempt sales and sales outside the scope of UK VAT do not. The tracker turns amber at 75% and again at 90%.
+
+## The ledger
+
+Run `supabase/migrations/20261205100000_books_ledger.sql` once. Until it is run the ledger pages say so and the bank feed hides the explain controls.
+
+Postings are worked out from the records every time the books are read, so they cannot drift. Only journals are stored.
+
+| Record | Debit | Credit |
+|---|---|---|
+| Invoice (sent, part paid, paid, overdue) | 1100 Trade debtors, gross | 4000 Sales net, 2200 VAT |
+| Invoice payment matched to a bank line | The bank account | 1100 Trade debtors |
+| Invoice payment with no bank line | 1250 Payments not in the bank feed | 1100 Trade debtors |
+| Expense from a bank line | Its category's account, or the account set on it | The bank account |
+| Expense with no bank line | Its account | 2500 Director's loan (paid personally) |
+| Bank line explained to an account | Bank or that account, by direction | |
+| Bank line not yet explained | | 9999 Suspense |
+| Exchange or own-account transfer leg | 1290 Transfers between own accounts | |
+| Bank fee | 6800 Bank charges | The bank account |
+
+- Category accounts: travel 6000, meals 6010, software 6100, subscriptions 6110, equipment 6200, other 6900.
+- Each bank account gets its own code from 1200, added automatically when a bank account is created.
+- Foreign lines are valued at the pound amount of the exchange, then the invoice rate, then the nearest exchange in that currency (flagged). When a currency account returns to nil, whatever is left in pounds goes to 6950 Currency gains and losses.
+- An expense that differs from its bank line by up to £1 takes the bank's figure. A bigger difference goes to suspense and is flagged.
+- Income and cost accounts reset each financial year; earlier years roll into 3100 Retained earnings. Year end is in Settings on `/books/accounts`, default 31 December.
+- Books start: records dated before it are left out, and the opening balances journal carries them.
+
+## Explaining bank lines
+
+On `/expenses/bank`, any line to review can be explained to an account (for example 2500 Director's loan for money to and from a director, 3000 Share capital, 2220 Corporation tax, 1290 for a move between own accounts). The grouped view does it in bulk, and a saved rule can explain future lines the same way. Undo moves a line back to review.
