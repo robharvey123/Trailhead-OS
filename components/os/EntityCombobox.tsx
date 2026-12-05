@@ -79,6 +79,10 @@ export default function EntityCombobox({
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const [highlight, setHighlight] = useState(0)
+  // Label of the option picked or created here, so a brand-new record shows
+  // straight away even before the parent's own list knows about it.
+  const [picked, setPicked] = useState<EntityOption | null>(null)
+  const shownLabel = selectedLabel || (picked && picked.id === value ? picked.label : '')
   const containerRef = useRef<HTMLDivElement>(null)
   const listId = useId()
 
@@ -136,6 +140,7 @@ export default function EntityCombobox({
   const itemCount = results.length + (showCreate ? 1 : 0)
 
   function select(opt: EntityOption) {
+    setPicked(opt.id ? opt : null)
     onChange(opt)
     setOpen(false)
     setQuery('')
@@ -150,7 +155,8 @@ export default function EntityCombobox({
       const data = await apiFetch<Record<string, Row>>(cfg.create, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: term }),
+        // A contact created under an account filter belongs to that account.
+        body: JSON.stringify({ name: term, ...(entity === 'contact' && filtersRef.current?.account_id ? { account_id: filtersRef.current.account_id } : {}) }),
       })
       const row = data[cfg.createKey] as Row | undefined
       if (!row?.id) throw new Error('Create failed')
@@ -189,7 +195,7 @@ export default function EntityCombobox({
         aria-activedescendant={activeId}
         disabled={disabled}
         className={inputClass}
-        value={open ? query : selectedLabel ?? ''}
+        value={open ? query : shownLabel}
         placeholder={value ? undefined : placeholder ?? `Search ${entity}s…`}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
