@@ -41,11 +41,13 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
   const retainer = await loadRetainer(id, supabase).catch(() => null)
   if (!retainer) notFound()
 
-  const [{ data: invoiceRows }, { data: paymentRows }, accountRes] = await Promise.all([
+  const [{ data: invoiceRows }, { data: paymentRows }, accountRes, contactRes] = await Promise.all([
     supabase.from('invoices').select('*').eq('retainer_id', id).is('deleted_at', null).order('issue_date', { ascending: false }).limit(24),
     supabase.from('gocardless_payments').select('invoice_id, status, charge_date, failure_reason, retry_due_on, created_at').eq('retainer_id', id).order('created_at', { ascending: false }),
     retainer.account_id ? supabase.from('accounts').select('name').eq('id', retainer.account_id).maybeSingle() : Promise.resolve({ data: null }),
+    retainer.contact_id ? supabase.from('contacts').select('email').eq('id', retainer.contact_id).maybeSingle() : Promise.resolve({ data: null }),
   ])
+  const clientEmail = retainer.signer_email?.trim() || (contactRes.data as { email: string | null } | null)?.email?.trim() || null
   const invoices = (invoiceRows ?? []) as Invoice[]
   const invoiceIds = invoices.map((i) => i.id)
   const { data: paidRows } = invoiceIds.length
@@ -199,7 +201,6 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
                 />
                 {retainer.mandate_reference ? <Row label="Reference" value={retainer.mandate_reference} /> : null}
                 {retainer.mandate_next_possible_charge_date ? <Row label="Earliest charge" value={longDate(retainer.mandate_next_possible_charge_date)} /> : null}
-                {retainer.signer_email ? <Row label="Set-up email" value={retainer.signer_email} /> : null}
                 {sandbox ? <p className="text-xs text-[color:var(--amber-strong)]">Sandbox mode: no real money moves.</p> : null}
               </dl>
             ) : (
@@ -212,6 +213,7 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
               mandateReady={mandateReady}
               hasMandate={Boolean(retainer.gocardless_mandate_id)}
               setupUrl={setupUrl}
+              email={clientEmail}
             />
           </section>
 
