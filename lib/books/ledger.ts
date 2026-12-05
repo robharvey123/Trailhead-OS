@@ -192,6 +192,8 @@ export interface Posting {
   amount: number
   description: string
   source: { kind: SourceKind; id: string }
+  /** Who the posting is with: the customer, supplier or merchant, where known. */
+  party?: string
 }
 
 export type IssueKind =
@@ -235,11 +237,13 @@ export function buildLedger(input: LedgerInput): Ledger {
   }
   const bankCode = (line: LedgerBankLine) => (line.accountExternalId ? bankCodes.get(line.accountExternalId) : undefined) ?? CODES.unknownBank
 
-  const post = (date: string, code: string, amount: number, description: string, kind: SourceKind, id: string) => {
+  const post = (date: string, code: string, amount: number, description: string, kind: SourceKind, id: string, party?: string) => {
     const value = roundMoney(amount)
     if (value === 0) return
     if (input.booksStart && kind !== 'journal' && date < input.booksStart) return
-    postings.push({ date, code, amount: value, description, source: { kind, id } })
+    const posting: Posting = { date, code, amount: value, description, source: { kind, id } }
+    if (party) posting.party = party
+    postings.push(posting)
   }
   const accountOr = (code: string | null | undefined, fallback: string, issue: Omit<LedgerIssue, 'kind'>) => {
     if (!code) return fallback
@@ -271,9 +275,10 @@ export function buildLedger(input: LedgerInput): Ledger {
   // Invoices.
   for (const inv of input.invoices) {
     const label = `Invoice ${inv.number}${inv.customer ? `, ${inv.customer}` : ''}`
-    post(inv.date, CODES.debtors, inv.netGbp + inv.vatGbp, label, 'invoice', inv.id)
-    post(inv.date, CODES.sales, -inv.netGbp, label, 'invoice', inv.id)
-    post(inv.date, CODES.vat, -inv.vatGbp, label, 'invoice', inv.id)
+    const party = inv.customer || undefined
+    post(inv.date, CODES.debtors, inv.netGbp + inv.vatGbp, label, 'invoice', inv.id, party)
+    post(inv.date, CODES.sales, -inv.netGbp, label, 'invoice', inv.id, party)
+    post(inv.date, CODES.vat, -inv.vatGbp, label, 'invoice', inv.id, party)
   }
 
   // Payments against invoices.
@@ -283,16 +288,17 @@ export function buildLedger(input: LedgerInput): Ledger {
     const fx = inv && inv.currency === p.currency ? inv.fxRateToGbp : p.currency === 'GBP' ? 1 : inv?.fxRateToGbp ?? 1
     const debtorValue = roundMoney(p.amount * fx)
     const label = `Payment for invoice ${inv?.number ?? ''}`.trim()
-    post(p.date, CODES.debtors, -debtorValue, label, 'payment', p.id)
+    const party = inv?.customer || undefined
+    post(p.date, CODES.debtors, -debtorValue, label, 'payment', p.id, party)
     const line = p.bankTransactionId ? lines.get(p.bankTransactionId) : undefined
     const lineValue = line ? gbp.get(line.id) : undefined
     if (line && lineValue != null) {
       used.add(line.id)
-      post(line.date, bankCode(line), lineValue, label, 'payment', p.id)
-      post(p.date, CODES.currency, debtorValue - lineValue, `${label}, exchange difference`, 'payment', p.id)
+      post(line.date, bankCode(line), lineValue, label, 'payment', p.id, party)
+      post(p.date, CODES.currency, debtorValue - lineValue, `${label}, exchange difference`, 'payment', p.id, party)
     } else {
       if (line) used.add(line.id)
-      post(p.date, CODES.notInFeed, debtorValue, label, 'payment', p.id)
+      post(p.date, CODES.notInFeed, debtorValue, label, 'payment', p.id, party)
     }
   }
 
@@ -318,16 +324,17 @@ export function buildLedger(input: LedgerInput): Ledger {
       amount: e.amount,
       currency: e.currency,
     })
-    post(e.date, code, gross - vat, e.description, 'expense', e.id)
-    post(e.date, CODES.vat, vat, e.description, 'expense', e.id)
+    const party = line?.description || e.description
+    post(e.date, code, gross - vat, e.description, 'expense', e.id, party)
+    post(e.date, CODES.vat, vat, e.description, 'expense', e.id, party)
     if (line && lineValue != null) {
-      post(line.date, bankCode(line), -lineValue, e.description, 'expense', e.id)
+      post(line.date, bankCode(line), -lineValue, e.description, 'expense', e.id, party)
       if (!near(lineValue, gross)) {
         issues.push({ kind: 'expense_mismatch', id: e.id, date: e.date, description: e.description, amount: roundMoney(gross - lineValue), currency: 'GBP' })
-        post(e.date, CODES.suspense, lineValue - gross, `${e.description}, differs from the bank line`, 'expense', e.id)
+        post(e.date, CODES.suspense, lineValue - gross, `${e.description}, differs from the bank line`, 'expense', e.id, party)
       }
     } else {
-      post(e.date, CODES.directorLoan, -gross, `${e.description}, paid personally`, 'expense', e.id)
+      post(e.date, CODES.directorLoan, -gross, `${e.description}, paid personally`, 'expense', e.id, party)
     }
   }
 
@@ -344,7 +351,7 @@ export function buildLedger(input: LedgerInput): Ledger {
         if (code !== p.code) {
           issues.push({ kind: 'unknown_account', id: bill.id, date: bill.issueDate, description: p.description, amount: bill.net + bill.vat, currency: bill.currency })
         }
-        post(p.date, code, p.amount, p.description, 'bill', bill.id)
+        post(p.date, code, p.amount, p.description, 'bill', bill.id, bill.supplier || undefined)
       }
     }
   }
@@ -359,8 +366,8 @@ export function buildLedger(input: LedgerInput): Ledger {
     }
     if (line.fee > 0) {
       const feeGbp = line.currency === 'GBP' || line.amount === 0 ? line.fee : (line.fee * value) / line.amount
-      post(line.date, CODES.bankCharges, feeGbp, `${line.description}, fee`, 'bank', line.id)
-      post(line.date, bank, -feeGbp, `${line.description}, fee`, 'bank', line.id)
+      post(line.date, CODES.bankCharges, feeGbp, `${line.description}, fee`, 'bank', line.id, line.description)
+      post(line.date, bank, -feeGbp, `${line.description}, fee`, 'bank', line.id, line.description)
     }
     if (used.has(line.id)) continue
     const signed = line.direction === 'in' ? value : -value
@@ -371,8 +378,8 @@ export function buildLedger(input: LedgerInput): Ledger {
         : line.ledgerCode
         ? accountOr(line.ledgerCode, CODES.suspense, { id: line.id, date: line.date, description: line.description, amount: line.amount, currency: line.currency })
         : CODES.suspense
-    post(line.date, bank, signed, line.description, 'bank', line.id)
-    post(line.date, contra, -signed, line.description, 'bank', line.id)
+    post(line.date, bank, signed, line.description, 'bank', line.id, line.description)
+    post(line.date, contra, -signed, line.description, 'bank', line.id, line.description)
   }
 
   // Foreign currency accounts: once an account is back to nil in its own

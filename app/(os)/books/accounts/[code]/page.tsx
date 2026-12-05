@@ -6,7 +6,8 @@ import LedgerNotReady from '@/components/os/LedgerNotReady'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { londonToday } from '@/lib/books/data'
-import { ACCOUNT_TYPE_LABELS, SUBTYPE_LABELS, accountStatement, financialYear, type Posting } from '@/lib/books/ledger'
+import { ACCOUNT_TYPE_LABELS, SUBTYPE_LABELS, accountStatement, financialYear } from '@/lib/books/ledger'
+import { SOURCE_LABEL, sourceHref } from '@/lib/books/reports/links'
 import { loadLedger } from '@/lib/books/ledger-data'
 import { formatMoney } from '@/lib/money'
 import { createClient } from '@/lib/supabase/server'
@@ -17,39 +18,6 @@ export const dynamic = 'force-dynamic'
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const shortDate = (d: string) => dateFmt.format(new Date(`${d}T00:00:00Z`))
 const isDate = (v: string | undefined) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
-
-/** Where a posting came from, as a link. */
-function sourceHref(p: Posting): string | null {
-  switch (p.source.kind) {
-    case 'invoice':
-      return `/invoicing/${p.source.id}`
-    case 'expense':
-      return `/expenses/${p.source.id}`
-    case 'journal':
-      return `/books/journals#${p.source.id}`
-    case 'bank':
-      return '/expenses/bank?tab=all'
-    case 'bill':
-      return `/books/bills#${p.source.id}`
-    case 'asset':
-    case 'adjustment':
-      return `/books/year-end#${p.source.id}`
-    default:
-      return null
-  }
-}
-
-const SOURCE_LABEL: Record<Posting['source']['kind'], string> = {
-  invoice: 'Invoice',
-  payment: 'Payment',
-  expense: 'Expense',
-  bank: 'Bank',
-  journal: 'Journal',
-  currency: 'Currency',
-  bill: 'Bill',
-  asset: 'Fixed asset',
-  adjustment: 'Adjustment',
-}
 
 export default async function AccountPage({
   params,
