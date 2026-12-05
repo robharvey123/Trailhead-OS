@@ -1,6 +1,7 @@
 // Saved reports: a name, a report and the query it runs with.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isSchedule, type Schedule } from './schedule'
 import { isReportKey, type ReportKey } from './types'
 
 export interface SavedReport {
@@ -9,6 +10,49 @@ export interface SavedReport {
   reportKey: ReportKey
   params: Record<string, string>
   pinned: boolean
+  schedule: Schedule
+  scheduleDay: number
+  recipients: string[]
+  formats: Array<'pdf' | 'xlsx'>
+  nextSendOn: string | null
+  lastSentAt: string | null
+  lastError: string | null
+}
+
+export const SAVED_COLUMNS = 'id, name, report_key, params, pinned, schedule, schedule_day, recipients, formats, next_send_on, last_sent_at, last_error'
+
+export interface SavedReportRow {
+  id: string
+  name: string
+  report_key: string
+  params: unknown
+  pinned: boolean
+  schedule: string | null
+  schedule_day: number | null
+  recipients: string[] | null
+  formats: string[] | null
+  next_send_on: string | null
+  last_sent_at: string | null
+  last_error: string | null
+}
+
+export function savedFromRow(r: SavedReportRow): SavedReport | null {
+  if (!isReportKey(r.report_key)) return null
+  const formats = (r.formats ?? []).filter((f): f is 'pdf' | 'xlsx' => f === 'pdf' || f === 'xlsx')
+  return {
+    id: r.id,
+    name: r.name,
+    reportKey: r.report_key,
+    params: cleanParams(r.params),
+    pinned: r.pinned,
+    schedule: isSchedule(r.schedule) ? r.schedule : 'none',
+    scheduleDay: Number(r.schedule_day) || 1,
+    recipients: r.recipients ?? [],
+    formats: formats.length > 0 ? formats : ['pdf', 'xlsx'],
+    nextSendOn: r.next_send_on,
+    lastSentAt: r.last_sent_at,
+    lastError: r.last_error,
+  }
 }
 
 /** Query parameters a saved report may keep. Anything else is dropped. */
@@ -33,10 +77,8 @@ export function savedHref(r: Pick<SavedReport, 'id' | 'reportKey' | 'params'>): 
 }
 
 export async function listSavedReports(supabase: SupabaseClient): Promise<{ ready: boolean; reports: SavedReport[] }> {
-  const { data, error } = await supabase.from('saved_reports').select('id, name, report_key, params, pinned').order('sort_order').order('name')
+  const { data, error } = await supabase.from('saved_reports').select(SAVED_COLUMNS).order('sort_order').order('name')
   if (error) return { ready: false, reports: [] }
-  const reports = ((data ?? []) as Array<{ id: string; name: string; report_key: string; params: unknown; pinned: boolean }>)
-    .filter((r) => isReportKey(r.report_key))
-    .map((r) => ({ id: r.id, name: r.name, reportKey: r.report_key as ReportKey, params: cleanParams(r.params), pinned: r.pinned }))
+  const reports = ((data ?? []) as SavedReportRow[]).map(savedFromRow).filter((r): r is SavedReport => r !== null)
   return { ready: true, reports }
 }

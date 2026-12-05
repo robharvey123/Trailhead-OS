@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ledgerProfitAndLoss, type Ledger, type LedgerAccount, type Posting } from '@/lib/books/ledger'
 import { balanceSheetReport, byPartyReport, cashFlowReport, directorLoansReport, generalLedgerReport, profitAndLossReport, profitabilityReport, trialBalanceReport, withVariance } from './build'
 import { completeDims, matchesDimensions, parseDimensionFilter, tagLedger, type DimensionLookups } from './dimensions'
+import { describeSchedule, nextSendOn, parseRecipients, sendSpec } from './schedule'
 import { lastYearRange, mainRange, parsePeriodSpec, periodColumns, priorRange, stepSpec, type PeriodSpec } from './period'
 import type { ReportTable } from './types'
 
@@ -280,5 +281,32 @@ describe('client, engagement and project tags', () => {
     expect(row(t, 'Not assigned')?.cells).toEqual([0, 0, 600, -600, null, null, null])
     expect(row(t, 'Total')?.cells.slice(0, 4)).toEqual([6000, 1000, 600, 4400])
     expect(row(t, 'Qola UK')?.hrefs?.[0]).toContain(`engagement=${E}`)
+  })
+})
+
+describe('email schedules', () => {
+  it('finds the next send date', () => {
+    // 5 Dec 2026 is a Saturday.
+    expect(nextSendOn('weekly', 1, '2026-12-05')).toBe('2026-12-07')
+    expect(nextSendOn('weekly', 6, '2026-12-05')).toBe('2026-12-12')
+    expect(nextSendOn('monthly', 3, '2026-12-05')).toBe('2027-01-03')
+    expect(nextSendOn('monthly', 10, '2026-12-05')).toBe('2026-12-10')
+    expect(nextSendOn('quarterly', 5, '2026-12-05')).toBe('2027-01-05')
+    expect(nextSendOn('quarterly', 5, '2027-01-05')).toBe('2027-04-05')
+    expect(nextSendOn('none', 1, '2026-12-05')).toBeNull()
+  })
+
+  it('sends the last complete period for a rolling report', () => {
+    const s = (kind: PeriodSpec['kind']): PeriodSpec => ({ kind, ref: '2026-01-01', compare: 'none' })
+    expect(mainRange(sendSpec(s('month'), '2026-12-03', true, YE), YE)).toMatchObject({ from: '2026-11-01', to: '2026-11-30' })
+    expect(mainRange(sendSpec(s('quarter'), '2027-01-05', true, YE), YE)).toMatchObject({ from: '2026-10-01', to: '2026-12-31' })
+    expect(mainRange(sendSpec(s('ytd'), '2026-12-03', true, YE), YE)).toMatchObject({ from: '2026-01-01', to: '2026-12-02' })
+    expect(sendSpec(s('month'), '2026-12-03', false, YE).ref).toBe('2026-01-01')
+  })
+
+  it('describes a schedule and cleans recipients', () => {
+    expect(describeSchedule('monthly', 3)).toBe('Monthly on the 3rd')
+    expect(describeSchedule('weekly', 1)).toBe('Weekly on Monday')
+    expect(parseRecipients('Rob@Example.com, bad, rob@example.com; f@x.co')).toEqual(['rob@example.com', 'f@x.co'])
   })
 })

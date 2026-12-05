@@ -7,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { SavedReportsList } from '@/components/os/SavedReportsClient'
 import { REPORTS } from '@/lib/books/reports/catalogue'
 import { listSavedReports } from '@/lib/books/reports/saved'
+import { getCompanySettings } from '@/lib/company-settings'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata = { title: 'Reports' }
@@ -18,7 +19,7 @@ export default async function ReportsPage() {
   if (!roleIsAdmin(profile?.role)) redirect('/dashboard')
 
   const groups = [...new Set(REPORTS.map((r) => r.group))]
-  const saved = await listSavedReports(supabase as unknown as SupabaseClient)
+  const [saved, settings] = await Promise.all([listSavedReports(supabase as unknown as SupabaseClient), getCompanySettings(supabase)])
   const titles = Object.fromEntries(REPORTS.map((r) => [r.key, r.title]))
   return (
     <div className="space-y-6">
@@ -35,7 +36,7 @@ export default async function ReportsPage() {
         ) : saved.reports.length === 0 ? (
           <p className="text-sm text-[color:var(--text-3)]">Open any report, set it up how you want it, and press Save report.</p>
         ) : (
-          <SavedReportsList reports={saved.reports} titles={titles} />
+          <SavedReportsList reports={saved.reports} titles={titles} defaultRecipient={settings.company_email ?? ''} />
         )}
       </section>
       {groups.map((g) => (

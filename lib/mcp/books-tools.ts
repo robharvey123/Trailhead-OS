@@ -17,6 +17,14 @@ import { recordCoworkWrite } from '@/lib/cowork-audit'
 import { listBankTransactions } from '@/lib/db/bank'
 import { supabaseService } from '@/lib/supabase/service'
 import type { BankReviewStatus } from '@/lib/types'
+import { REPORTS, reportDef } from '@/lib/books/reports/catalogue'
+import { DIMENSIONS, type Dimension, type DimensionFilter } from '@/lib/books/reports/dimensions'
+import { loadDimensions } from '@/lib/books/reports/dimensions-data'
+import { COMPARE_KINDS, PERIOD_KINDS, parsePeriodSpec, specParams } from '@/lib/books/reports/period'
+import { parseGroupBy, parseLedgerFilter, runReport } from '@/lib/books/reports/run'
+import { listSavedReports } from '@/lib/books/reports/saved'
+import { REPORT_KEYS } from '@/lib/books/reports/types'
+import { appOrigin } from '@/lib/site'
 import type { McpTool } from './tools'
 
 /**
@@ -437,7 +445,116 @@ const addAdjustment = tool({
   },
 })
 
+// ── Report engine ─────────────────────────────────────────
+
+const reportsList = tool({
+  name: 'books_reports_list',
+  description: 'Lists the Books reports books_report can run, with what each shows, and the reports Rob has saved (name, report, settings, email schedule).',
+  inputSchema: z.object({}),
+  handler: async () => {
+    const saved = await listSavedReports(db)
+    return {
+      reports: REPORTS.map((r) => ({ key: r.key, title: r.title, description: r.description, basis: r.basis, compares: r.compares, filters_by_client_engagement_project: !!r.dimensions })),
+      saved: saved.reports.map((r) => ({ name: r.name, report: r.reportKey, params: r.params, pinned: r.pinned, schedule: r.schedule, recipients: r.recipients })),
+      saved_ready: saved.ready,
+    }
+  },
+})
+
+/** Finds a client, engagement, project or workstream by id or by name. */
+function resolveDimension(d: Dimension, value: string, lookups: Awaited<ReturnType<typeof loadDimensions>>['lookups']): string {
+  if (value === 'none' || /^[0-9a-f-]{36}$/i.test(value)) return value
+  const want = value.trim().toLowerCase()
+  const names: Array<[string, string]> =
+    d === 'client'
+      ? [...lookups.clients]
+      : d === 'workstream'
+        ? [...lookups.workstreams]
+        : d === 'engagement'
+          ? [...lookups.engagements].map(([id, e]) => [id, e.name])
+          : [...lookups.projects].map(([id, p]) => [id, p.name])
+  const exact = names.find(([, n]) => n.toLowerCase() === want)
+  const partial = names.filter(([, n]) => n.toLowerCase().includes(want))
+  if (exact) return exact[0]
+  if (partial.length === 1) return partial[0][0]
+  throw new Error(partial.length > 1 ? `More than one ${d} matches "${value}": ${partial.map(([, n]) => n).join(', ')}` : `No ${d} called "${value}"`)
+}
+
+const reportTool = tool({
+  name: 'books_report',
+  description:
+    'Runs any Books report from the ledger and returns its rows, with links to open it or download Excel and PDF. Reports: profit-and-loss, balance-sheet, cash-flow, trial-balance, income-by-client, spend-by-supplier, profitability (profit, margin and hours by client, engagement, project or workstream), general-ledger, vat, director-loans, aged. Periods: month, quarter, fy, ytd, custom (from/to); ref is any date in the period. compare: none, prior, year, months. P&L, income, spend, general ledger and profitability can be narrowed to a client, engagement, project or workstream by name or id ("none" for untagged). Or pass saved to run one of Rob\'s saved reports by name. All amounts GBP.',
+  inputSchema: z.object({
+    report: z.enum(REPORT_KEYS).optional(),
+    saved: z.string().optional().describe('Name of a saved report, instead of report'),
+    period: z.enum(PERIOD_KINDS).optional(),
+    ref: isoDate.optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    compare: z.enum(COMPARE_KINDS).optional(),
+    client: z.string().optional(),
+    engagement: z.string().optional(),
+    project: z.string().optional(),
+    workstream: z.string().optional(),
+    by: z.enum(DIMENSIONS).optional().describe('profitability only: what to group by, default engagement'),
+    account: z.string().optional().describe('general-ledger only: nominal code'),
+    party: z.string().optional().describe('general-ledger only: customer, supplier or merchant'),
+    q: z.string().optional().describe('general-ledger only: words to find'),
+    max_rows: z.number().int().min(1).max(1000).optional(),
+  }),
+  handler: async (input) => {
+    let key = input.report
+    let params: Record<string, string> = {}
+    if (input.saved) {
+      const list = await listSavedReports(db)
+      const want = input.saved.trim().toLowerCase()
+      const hit = list.reports.find((r) => r.name.toLowerCase() === want) ?? list.reports.find((r) => r.name.toLowerCase().includes(want))
+      if (!hit) throw new Error(`No saved report called "${input.saved}"`)
+      key = hit.reportKey
+      params = { ...hit.params }
+      if (params.rolling === '1') delete params.ref
+    }
+    if (!key) throw new Error('Give report or saved')
+    for (const k of ['period', 'ref', 'from', 'to', 'compare', 'by', 'account', 'party', 'q'] as const) {
+      const v = input[k]
+      if (v) params[k] = String(v)
+    }
+    const def = reportDef(key)
+    const needsLookups = DIMENSIONS.some((d) => input[d])
+    const lookups = needsLookups ? (await loadDimensions(db)).lookups : null
+    const dims: DimensionFilter = {}
+    for (const d of DIMENSIONS) {
+      const v = input[d] ?? params[d]
+      if (v) dims[d] = lookups && input[d] ? resolveDimension(d, v, lookups) : v
+    }
+    const spec = parsePeriodSpec(params, londonToday(), def.defaults)
+    const result = await runReport(db, key, { spec, filter: parseLedgerFilter(params), dims, by: parseGroupBy(params.by) })
+    if (!result.ok) throw new Error(result.error)
+    const { table } = result
+    const max = input.max_rows ?? 200
+    const query = new URLSearchParams({ ...specParams(spec), ...Object.fromEntries(Object.entries({ ...dims, by: key === 'profitability' ? params.by : undefined, account: params.account, party: params.party, q: params.q }).filter(([, v]) => v) as Array<[string, string]>) }).toString()
+    const base = appOrigin()
+    return {
+      title: table.title,
+      period: table.subtitle,
+      columns: table.columns.map((c) => c.label),
+      rows: table.rows
+        .filter((r) => r.kind !== 'spacer')
+        .slice(0, max)
+        .map((r) => ({ kind: r.kind, label: r.label, code: r.code, values: r.cells, as_percent: r.format === 'pct' || undefined })),
+      truncated: table.rows.length > max,
+      warnings: table.warnings,
+      notes: table.notes,
+      open_url: `${base}/books/reports/${key}?${query}`,
+      excel_url: `${base}/api/books/reports/${key}?${query}&format=xlsx`,
+      pdf_url: `${base}/api/books/reports/${key}?${query}&format=pdf`,
+    }
+  },
+})
+
 export const booksTools: McpTool[] = [
+  reportsList,
+  reportTool,
   overview,
   profitAndLoss,
   monthly,

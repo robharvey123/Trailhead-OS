@@ -10,6 +10,9 @@
 -- saved_reports
 --     A named report: which report, and the query it runs with (period,
 --     comparison, filters, grouping). Pinned ones show on the Books overview.
+--     A schedule emails it as PDF and Excel: weekly on a weekday, or monthly
+--     or quarterly on a day of the month, for the last complete period. The
+--     daily books-reports cron sends what is due and moves next_send_on on.
 --
 -- Owner/admin only. Additive and idempotent: the reports work before it runs,
 -- they just cannot be saved and bills and bank lines stay untagged.
@@ -35,10 +38,19 @@ create table if not exists public.saved_reports (
   params      jsonb not null default '{}'::jsonb,
   pinned      boolean not null default false,
   sort_order  int not null default 0,
+  schedule    text not null default 'none' check (schedule in ('none', 'weekly', 'monthly', 'quarterly')),
+  schedule_day int not null default 1 check (schedule_day between 1 and 28),
+  recipients  text[] not null default '{}',
+  formats     text[] not null default '{pdf,xlsx}',
+  next_send_on date,
+  last_sent_at timestamptz,
+  last_error  text,
   created_by  uuid references auth.users(id) on delete set null,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+create index if not exists idx_saved_reports_due on public.saved_reports(next_send_on) where schedule <> 'none';
 
 alter table public.saved_reports enable row level security;
 drop policy if exists saved_reports_admin_rw on public.saved_reports;
