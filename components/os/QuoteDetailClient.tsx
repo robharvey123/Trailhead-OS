@@ -3,16 +3,26 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
+import QuoteDocument from '@/components/quote/QuoteDocument'
+import type { CompanySettings } from '@/lib/company-settings'
+import { formatInvoiceDate } from '@/lib/invoices/schedule'
+import { formatMoney } from '@/lib/money'
+import type { QuoteRow } from '@/lib/quotes/list'
+import { buildPublicItems } from '@/lib/quotes/projection'
+import { defaultSelection } from '@/lib/quotes/selection'
+import ConfirmDialog from './ConfirmDialog'
 import EmailThread from './EmailThread'
 import CardPaymentPanel from './CardPaymentPanel'
+import ProgressStrip from './ProgressStrip'
 import QuoteClientPagePanel, { type ClientPageData } from './QuoteClientPagePanel'
 import QuoteHeaderFields, { type QuoteFieldOptions } from './QuoteHeaderFields'
 import QuoteLineItemsEditor from './QuoteLineItemsEditor'
 import RecordEmailDialog from './RecordEmailDialog'
-import StatusBadge from './StatusBadge'
 import WorkstreamBadge from './WorkstreamBadge'
+import { QUOTE_STAGE_PILL } from './quotes/stage'
 import {
   calculateTotals,
   type QuoteDraftContent,
@@ -20,9 +30,35 @@ import {
   type QuoteVersion,
 } from '@/lib/types'
 
-function formatMoney(value: number) {
-  return `£${value.toFixed(2)}`
+function shortDate(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  return formatInvoiceDate(iso.slice(0, 10)).replace(/ \d{4}$/, '')
 }
+
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2 text-sm">
+      <dt className="text-[color:var(--text-3)]">{label}</dt>
+      <dd className="text-right text-[color:var(--text)]">{children}</dd>
+    </div>
+  )
+}
+
+function Fold({ title, hint, children, defaultOpen = false }: { title: string; hint?: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details className="os-card group p-5" open={defaultOpen}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+        <span>
+          <span className="text-sm font-semibold text-[color:var(--text)]">{title}</span>
+          {hint ? <span className="block text-xs text-[color:var(--text-3)]">{hint}</span> : null}
+        </span>
+        <span className="text-[color:var(--text-3)] transition group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="mt-4">{children}</div>
+    </details>
+  )
+}
+
 
 function buildDraftContent(quote: QuoteListItem): QuoteDraftContent {
   if (quote.final_content) {
@@ -74,18 +110,27 @@ function formatVersionTimestamp(value: string) {
   }).format(new Date(value))
 }
 
+
 export default function QuoteDetailClient({
   quote,
   versions,
   clientPage,
   fieldOptions,
   warning,
+  row,
+  companySettings = null,
+  openSend = false,
 }: {
   quote: QuoteListItem
   versions: QuoteVersion[]
   clientPage: ClientPageData
   fieldOptions: QuoteFieldOptions
   warning?: string | null
+  /** List view-model for this quote: stage, labels and validity note. */
+  row: QuoteRow
+  companySettings?: CompanySettings | null
+  /** Open the send dialog on load (from Save and send on the form). */
+  openSend?: boolean
 }) {
   const router = useRouter()
   const [quoteState, setQuoteState] = useState(quote)
@@ -278,75 +323,304 @@ export default function QuoteDetailClient({
     [draftContent.pricing]
   )
 
-  // One primary in the action card at a time. The status step leads; once the
-  // quote is accepted and has its project, converting to an invoice leads.
-  const hasProject = Boolean(quoteState.project)
-  const convertIsPrimary = quoteState.status === 'accepted' && hasProject
+
+
+  const stage = row.stage
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [sendOpen, setSendOpen] = useState(openSend && stage === 'draft')
+  const [resendOpen, setResendOpen] = useState(false)
+  const [declineOpen, setDeclineOpen] = useState(false)
+  const [copying, setCopying] = useState(false)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  const items = useMemo(() => buildPublicItems(quoteState.line_items ?? [], quoteState.scope ?? []), [quoteState.line_items, quoteState.scope])
+  const acceptance = clientPage.acceptance
+  const selectedIds = acceptance ? acceptance.selected_line_item_ids : defaultSelection(items)
+  const editable = quoteState.status === 'draft' || quoteState.status === 'review' || quoteState.status === 'sent'
+  const live = stage === 'draft' || stage === 'open'
+  const recipient = quoteState.contact?.email ?? quoteState.enquiry?.contact_email ?? null
+  const firstName = quoteState.contact?.name?.trim().split(/\s+/)[0]
+  const clientName = row.client ?? 'there'
+
+  // Drop ?send=1 once used so a refresh does not reopen the dialog.
+  useEffect(() => {
+    if (openSend) window.history.replaceState(null, '', `/quotes/${quote.id}`)
+  }, [openSend, quote.id])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menuOpen])
+
+  async function copyClientLink() {
+    setCopying(true)
+    try {
+      let link = clientPage.publicUrl
+      if (!link) {
+        const res = await fetch(`/api/quotes/${quoteState.id}/publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        })
+        const data = (await res.json().catch(() => ({}))) as { public_url?: string; error?: string; failures?: string[] }
+        if (!res.ok || !data.public_url) throw new Error(data.failures?.length ? `Not ready to share: ${data.failures.join(' ')}` : data.error ?? 'Could not create the link')
+        link = data.public_url
+        router.refresh()
+      }
+      await navigator.clipboard.writeText(link)
+      toast.success(stage === 'draft' ? 'Client link copied. The quote is now marked as sent.' : 'Client link copied')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not copy the link')
+    } finally {
+      setCopying(false)
+    }
+  }
+
+  const subline = [
+    row.client ?? 'No client set',
+    quoteState.workstream?.label ?? null,
+    `Issued ${formatInvoiceDate(quoteState.issue_date)}`,
+    quoteState.valid_until ? `Valid until ${formatInvoiceDate(quoteState.valid_until.slice(0, 10))}` : 'No expiry set',
+  ].filter(Boolean) as string[]
+
+  const sentAt = quoteState.sent_at ?? quoteState.published_at ?? null
+  const steps = [
+    { label: 'Created', at: shortDate(quoteState.created_at), done: true },
+    { label: 'Sent', at: shortDate(sentAt) ?? (stage !== 'draft' ? 'Yes' : null), done: stage !== 'draft' },
+    { label: 'Viewed', at: shortDate(quoteState.first_viewed_at), done: Boolean(quoteState.first_viewed_at) },
+    stage === 'accepted'
+      ? { label: quoteState.status === 'converted' ? 'Invoiced' : 'Accepted', at: shortDate(row.decidedOn), done: true }
+      : stage === 'declined'
+        ? { label: 'Declined', at: shortDate(row.decidedOn), done: true, tone: 'red' as const }
+        : stage === 'expired'
+          ? { label: 'Expired', at: row.validNote, done: true, tone: 'red' as const }
+          : { label: 'Accepted', at: row.validNote && stage === 'open' ? `Valid ${row.validNote}` : null, done: false },
+  ]
+
+  const menuItem = 'block w-full px-4 py-2 text-left hover:bg-[var(--surface-2)]'
+  const sendMessage = `Hi${firstName ? ` ${firstName}` : ''},\n\nHere's the proposal for ${quoteState.title}. You can switch options on or off, see the total change as you go, and accept online when you're ready. The PDF is attached too.\n\nAny questions, just reply.\n\nBest,\nRob`
+  const followUp = `Hi${firstName ? ` ${firstName}` : ''},\n\nJust a quick nudge on the proposal for ${quoteState.title}.${quoteState.valid_until ? ` It is valid until ${formatInvoiceDate(quoteState.valid_until.slice(0, 10))}, and` : ' You'} can accept it online in a couple of clicks.\n\nAny questions, just reply.\n\nBest,\nRob`
+
+  const amountLabel =
+    stage === 'accepted' ? 'Accepted total' : stage === 'declined' ? 'Declined' : stage === 'expired' ? 'Expired quote' : stage === 'open' ? 'Awaiting reply' : 'Quote total'
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-5">
       <PageHeader
-        eyebrow="Quote"
-        title={quoteState.quote_number}
-        description={
-          <>
-            {quoteState.title}
-            <span className="flex flex-wrap items-center gap-2 pt-2">
-              <StatusBadge status={quoteState.status} kind="quote" />
-              {quoteState.pricing_tier ? (
-                <span className="rounded-pill border border-[color:var(--accent)]/30 bg-[var(--accent-dim)] px-3 py-1 text-xs font-semibold text-[color:var(--accent-strong)]">
-                  {quoteState.pricing_tier.name} tier
-                </span>
-              ) : null}
-              <span className="rounded-pill border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)]">
-                v{quoteState.version}
-              </span>
-              {quoteState.workstream ? (
-                <WorkstreamBadge
-                  label={quoteState.workstream.label}
-                  slug={quoteState.workstream.label}
-                  colour={quoteState.workstream.colour}
-                />
-              ) : null}
+        back={{ href: '/quotes', label: 'Quotes' }}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            {quoteState.quote_number}
+            <span className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 font-sans text-xs font-semibold tracking-normal ${QUOTE_STAGE_PILL[stage]}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              {row.statusLabel}
             </span>
+          </span>
+        }
+        description={subline.join(' · ')}
+        actions={
+          <>
+            <a href={`/api/quotes/${quoteState.id}/pdf`} className="btn btn-ghost">
+              Download PDF
+            </a>
+            {editable ? (
+              <Link href={`/quotes/${quoteState.id}/edit`} className="btn btn-ghost">
+                Edit
+              </Link>
+            ) : null}
+            {live ? (
+              <button type="button" onClick={() => void copyClientLink()} disabled={copying} className="btn btn-ghost">
+                {copying ? 'Copying…' : 'Copy client link'}
+              </button>
+            ) : null}
+            <div className="relative" ref={menuRef}>
+              <button type="button" onClick={() => setMenuOpen((v) => !v)} className="btn btn-ghost px-3" aria-label="More actions" aria-expanded={menuOpen}>
+                ···
+              </button>
+              {menuOpen ? (
+                <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-card border border-[color:var(--border)] bg-[var(--bg)] py-1 text-left text-sm shadow-[var(--shadow-lg)]">
+                  {stage !== 'draft' ? (
+                    <button type="button" className={menuItem} onClick={() => { setMenuOpen(false); setResendOpen(true) }}>
+                      Email quote again
+                    </button>
+                  ) : null}
+                  {clientPage.publicUrl ? (
+                    <a href={clientPage.publicUrl} target="_blank" rel="noopener noreferrer" className={menuItem}>
+                      Open client view
+                    </a>
+                  ) : (
+                    <a href={`/quotes/${quoteState.id}/preview`} target="_blank" rel="noopener noreferrer" className={menuItem}>
+                      Preview as client
+                    </a>
+                  )}
+                  {stage === 'draft' ? (
+                    <button type="button" className={menuItem} disabled={loadingAction !== null} onClick={() => { setMenuOpen(false); void handleQuoteSent() }}>
+                      Mark as sent (sent outside the OS)
+                    </button>
+                  ) : null}
+                  {quoteState.status === 'draft' ? (
+                    <button type="button" className={menuItem} disabled={loadingAction !== null} onClick={() => { setMenuOpen(false); void markReadyToSend() }}>
+                      Mark ready to send
+                    </button>
+                  ) : null}
+                  {stage === 'open' || stage === 'expired' ? (
+                    <button type="button" className={menuItem} disabled={loadingAction !== null} onClick={() => { setMenuOpen(false); void patchQuote({ status: 'accepted' }) }}>
+                      Mark as accepted
+                    </button>
+                  ) : null}
+                  <button type="button" className={menuItem} disabled={loadingAction !== null} onClick={() => { setMenuOpen(false); void duplicateQuote() }}>
+                    Duplicate quote
+                  </button>
+                  {quoteState.status !== 'converted' && stage !== 'accepted' ? (
+                    <button type="button" className={menuItem} disabled={loadingAction !== null} onClick={() => { setMenuOpen(false); void convertToInvoice() }}>
+                      Convert to invoice
+                    </button>
+                  ) : null}
+                  {stage === 'open' || stage === 'expired' || stage === 'draft' ? (
+                    <button
+                      type="button"
+                      className={`${menuItem} border-t border-[color:var(--border)] text-[color:var(--red-strong)]`}
+                      onClick={() => { setMenuOpen(false); setDeclineOpen(true) }}
+                    >
+                      Mark as declined
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            {stage === 'draft' ? (
+              <button type="button" onClick={() => setSendOpen(true)} className="btn btn-primary">
+                Send quote
+              </button>
+            ) : stage === 'open' ? (
+              <RecordEmailDialog
+                kind="quote"
+                recordId={quoteState.id}
+                buttonLabel="Follow up"
+                dialogTitle={`Follow up on ${quoteState.quote_number}`}
+                hint="The email carries a View proposal button and the PDF."
+                defaultRecipient={recipient}
+                defaultSubject={`Your proposal: ${quoteState.title}`}
+                defaultMessage={followUp}
+                submitLabel="Send"
+                buttonClassName="btn btn-primary"
+                onSent={() => router.refresh()}
+              />
+            ) : stage === 'accepted' && quoteState.status !== 'converted' ? (
+              <button type="button" onClick={() => void convertToInvoice()} disabled={loadingAction !== null} className="btn btn-primary">
+                {loadingAction === 'convert' ? 'Converting…' : 'Convert to invoice'}
+              </button>
+            ) : quoteState.status === 'converted' && quoteState.invoice ? (
+              <Link href={`/invoicing/${quoteState.invoice.id}`} className="btn btn-primary">
+                View invoice {quoteState.invoice.invoice_number}
+              </Link>
+            ) : null}
           </>
         }
       />
 
+      {stage === 'draft' ? (
+        <RecordEmailDialog
+          kind="quote"
+          recordId={quoteState.id}
+          buttonLabel="Send quote"
+          dialogTitle={`Send ${quoteState.quote_number}`}
+          hint="Publishes the client page if needed. The email carries a View proposal button and the PDF."
+          defaultRecipient={recipient}
+          defaultSubject={`Your proposal: ${quoteState.title}`}
+          defaultMessage={sendMessage}
+          submitLabel="Send quote"
+          open={sendOpen}
+          onOpenChange={setSendOpen}
+          onSent={handleQuoteSent}
+        />
+      ) : (
+        <RecordEmailDialog
+          kind="quote"
+          recordId={quoteState.id}
+          buttonLabel="Email quote again"
+          dialogTitle={`Email ${quoteState.quote_number} again`}
+          hint="The email carries a View proposal button and the PDF."
+          defaultRecipient={recipient}
+          defaultSubject={`Quote ${quoteState.quote_number}: ${quoteState.title}`}
+          defaultMessage={sendMessage}
+          submitLabel="Send"
+          open={resendOpen}
+          onOpenChange={setResendOpen}
+          onSent={() => router.refresh()}
+        />
+      )}
+
       {warning === 'edit-blocked' ? (
-        <div className="rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-5 py-4 text-sm text-[color:var(--amber-strong)]">
-          Accepted and converted quotes are locked. You were redirected back to the detail view.
+        <div className="rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-5 py-3 text-sm text-[color:var(--amber-strong)]">
+          Accepted and converted quotes are locked. Duplicate this one to change it.
+        </div>
+      ) : null}
+      {error ? (
+        <div role="alert" className="rounded-card border border-[color:var(--red)] bg-[var(--red-dim)] px-5 py-3 text-sm text-[color:var(--red-strong)]">
+          {error}
         </div>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_360px]">
-        <div className="space-y-6">
-          <div className="os-card p-6">
-            <QuoteHeaderFields quote={quoteState} options={fieldOptions} onSaved={setQuoteState} />
-          </div>
+      <ProgressStrip steps={steps} />
 
-          <div className="os-card p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="os-section-title">Draft quote</h2>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">
-                  Edit the client-facing draft inline. Autosaves after 1 second.
-                </p>
-              </div>
-              <p
-                className={`text-xs ${
-                  draftSaveState === 'error'
-                    ? 'text-[color:var(--red-strong)]'
-                    : draftSaveState === 'saved'
-                      ? 'text-[color:var(--emerald-strong)]'
-                      : 'text-[color:var(--text-3)]'
-                }`}
-              >
-                {draftSaveMessage ?? (isLocked ? 'Locked after sending' : 'Editable draft')}
-              </p>
-            </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-6">
+          <section className="os-card p-6 sm:p-10">
+            <QuoteDocument
+              companySettings={companySettings}
+              heading
+              quote={{
+                number: quoteState.quote_number,
+                title: quoteState.title,
+                summary: quoteState.summary ?? null,
+                issueDate: quoteState.issue_date,
+                validUntil: quoteState.valid_until ? quoteState.valid_until.slice(0, 10) : null,
+                timeline: quoteState.estimated_timeline ?? null,
+                preparedFor: { name: row.client, contact: quoteState.contact?.name ?? null },
+                items,
+                selectedIds,
+                vatRate: Number(quoteState.vat_rate) || 0,
+                paymentTerms: quoteState.payment_terms ?? null,
+                notes: quoteState.notes ?? null,
+              }}
+            >
+              {live ? (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--accent)] bg-[var(--accent-dim)] px-4 py-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[color:var(--text)]">Accept {formatMoney(row.value, 'GBP')} online</p>
+                    <p className="text-xs text-[color:var(--text-2)]">
+                      {clientPage.publicUrl
+                        ? 'The client switches options on or off and accepts on their page. The link is on the PDF and email.'
+                        : 'A client page to accept online is published when you send the quote.'}
+                    </p>
+                  </div>
+                  {clientPage.publicUrl ? (
+                    <a href={clientPage.publicUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">
+                      Client view
+                    </a>
+                  ) : (
+                    <a href={`/quotes/${quoteState.id}/preview`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
+                      Preview
+                    </a>
+                  )}
+                </div>
+              ) : null}
+            </QuoteDocument>
+          </section>
 
-            <div className="mt-6 grid gap-5">
+          {editable ? (
+            <Fold title="Quick edit line items" hint="Prices, options and client descriptions, without leaving the page.">
+              <QuoteLineItemsEditor quote={quoteState} onSaved={setQuoteState} />
+            </Fold>
+          ) : null}
+
+          <Fold title="Proposal write-up" hint={draftSaveMessage ?? (isLocked ? 'Locked after sending' : 'Overview, approach, scope and next steps. Autosaves.')}>
+            <div className="grid gap-5">
               <label className="block">
                 <span className="field-label">Overview</span>
                 <textarea
@@ -357,7 +631,6 @@ export default function QuoteDetailClient({
                   className="os-textarea mt-2 w-full px-4 py-3 text-sm disabled:opacity-50"
                 />
               </label>
-
               <label className="block">
                 <span className="field-label">Approach</span>
                 <textarea
@@ -368,7 +641,6 @@ export default function QuoteDetailClient({
                   className="os-textarea mt-2 w-full px-4 py-3 text-sm disabled:opacity-50"
                 />
               </label>
-
               <div className="grid gap-5 md:grid-cols-2">
                 <label className="block">
                   <span className="field-label">Scope bullets</span>
@@ -376,27 +648,21 @@ export default function QuoteDetailClient({
                     rows={7}
                     value={listToText(draftContent.scope)}
                     disabled={isLocked}
-                    onChange={(event) =>
-                      setDraftContent((current) => ({ ...current, scope: parseList(event.target.value) }))
-                    }
+                    onChange={(event) => setDraftContent((current) => ({ ...current, scope: parseList(event.target.value) }))}
                     className="os-textarea mt-2 w-full px-4 py-3 text-sm disabled:opacity-50"
                   />
                 </label>
-
                 <label className="block">
                   <span className="field-label">Assumptions</span>
                   <textarea
                     rows={7}
                     value={listToText(draftContent.assumptions)}
                     disabled={isLocked}
-                    onChange={(event) =>
-                      setDraftContent((current) => ({ ...current, assumptions: parseList(event.target.value) }))
-                    }
+                    onChange={(event) => setDraftContent((current) => ({ ...current, assumptions: parseList(event.target.value) }))}
                     className="os-textarea mt-2 w-full px-4 py-3 text-sm disabled:opacity-50"
                   />
                 </label>
               </div>
-
               <label className="block">
                 <span className="field-label">Pricing summary</span>
                 <textarea
@@ -421,7 +687,6 @@ export default function QuoteDetailClient({
                 />
                 <p className="mt-2 text-xs text-[color:var(--text-3)]">One item per line in the format: item | description | amount</p>
               </label>
-
               <label className="block">
                 <span className="field-label">Next steps</span>
                 <textarea
@@ -432,24 +697,13 @@ export default function QuoteDetailClient({
                   className="os-textarea mt-2 w-full px-4 py-3 text-sm disabled:opacity-50"
                 />
               </label>
+              {draftSaveState === 'error' ? <p className="text-xs text-[color:var(--red-strong)]">{draftSaveMessage}</p> : null}
             </div>
-          </div>
+          </Fold>
 
-          {quoteState.ai_generated && (quoteState.estimated_hours || quoteState.estimated_timeline) ? (
-            <div className="rounded-card border border-[color:var(--accent)] bg-[var(--accent-dim)] p-6">
-              <h2 className="os-section-title">Estimated hours & timeline</h2>
-              <p className="mt-4 text-sm text-[color:var(--accent-strong)]">
-                Estimated: {quoteState.estimated_hours ?? '—'} hours
-                {quoteState.estimated_timeline ? ` · ${quoteState.estimated_timeline}` : ''}
-              </p>
-              {pricingPreview ? <p className="mt-2 text-sm text-[color:var(--text-2)]">{pricingPreview}</p> : null}
-            </div>
-          ) : null}
-
-          <div className="os-card p-6">
-            <h2 className="os-section-title">Scope of work</h2>
-            {quoteState.scope.length ? (
-              <div className="mt-4 space-y-4">
+          {quoteState.scope.length ? (
+            <Fold title="Scope of work" hint={`${quoteState.scope.length} phase${quoteState.scope.length === 1 ? '' : 's'}. Durations and deliverables show on the client page.`}>
+              <div className="space-y-4">
                 {quoteState.scope.map((phase, index) => (
                   <div key={`${phase.phase}-${index}`} className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -472,315 +726,216 @@ export default function QuoteDetailClient({
                   </div>
                 ))}
               </div>
-            ) : (
-              <p className="mt-4 text-sm text-[color:var(--text-3)]">No scope phases added.</p>
-            )}
-          </div>
-
-          <QuoteLineItemsEditor quote={quoteState} onSaved={setQuoteState} />
-
-          {quoteState.ai_generated && quoteState.complexity_breakdown ? (
-            <div className="os-card p-6">
-              <h2 className="os-section-title">Complexity breakdown</h2>
-              <p className="mt-2 text-sm text-[color:var(--text-2)]">How this estimate was calculated.</p>
-              <div className="mt-4 space-y-4">
-                {quoteState.complexity_breakdown.features_scored.length ? (
-                  <ul className="list-disc space-y-2 pl-5 text-sm text-[color:var(--text-2)]">
-                    {quoteState.complexity_breakdown.features_scored.map((feature, index) => (
-                      <li key={`${feature}-${index}`}>{feature}</li>
-                    ))}
-                  </ul>
-                ) : null}
-
-                <dl className="grid gap-3 md:grid-cols-3">
-                  <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
-                    <dt className="os-label">
-                      Before buffer
-                    </dt>
-                    <dd className="mt-2 text-base font-medium text-[color:var(--text)]">
-                      {quoteState.complexity_breakdown.total_hours_before_buffer} hrs
-                    </dd>
-                  </div>
-                  <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
-                    <dt className="os-label">Overhead</dt>
-                    <dd className="mt-2 text-base font-medium text-[color:var(--text)]">
-                      {quoteState.complexity_breakdown.overhead_hours} hrs
-                    </dd>
-                  </div>
-                  <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
-                    <dt className="os-label">
-                      Final with {quoteState.complexity_breakdown.buffer_applied}
-                    </dt>
-                    <dd className="mt-2 text-base font-medium text-[color:var(--text)]">
-                      {quoteState.complexity_breakdown.total_hours_final} hrs
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
+            </Fold>
           ) : null}
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-6">
-              <div className="os-card p-6">
-                <h2 className="os-section-title">Payment terms</h2>
-                <p className="mt-4 whitespace-pre-wrap text-sm text-[color:var(--text-2)]">{quoteState.payment_terms ?? '—'}</p>
-              </div>
-
-              {quoteState.notes ? (
-                <div className="os-card p-6">
-                  <h2 className="os-section-title">Notes</h2>
-                  <p className="mt-4 whitespace-pre-wrap text-sm text-[color:var(--text-2)]">{quoteState.notes}</p>
+          {quoteState.ai_generated && (quoteState.estimated_hours || quoteState.complexity_breakdown) ? (
+            <Fold
+              title="AI estimate"
+              hint={`${quoteState.estimated_hours ?? '-'} hours${quoteState.estimated_timeline ? ` · ${quoteState.estimated_timeline}` : ''}. Internal only.`}
+            >
+              {pricingPreview ? <p className="text-sm text-[color:var(--text-2)]">{pricingPreview}</p> : null}
+              {quoteState.complexity_breakdown ? (
+                <div className="mt-4 space-y-4">
+                  {quoteState.complexity_breakdown.features_scored.length ? (
+                    <ul className="list-disc space-y-2 pl-5 text-sm text-[color:var(--text-2)]">
+                      {quoteState.complexity_breakdown.features_scored.map((feature, index) => (
+                        <li key={`${feature}-${index}`}>{feature}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <dl className="grid gap-3 md:grid-cols-3">
+                    <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
+                      <dt className="os-label">Before buffer</dt>
+                      <dd className="mt-2 text-base font-medium text-[color:var(--text)]">{quoteState.complexity_breakdown.total_hours_before_buffer} hrs</dd>
+                    </div>
+                    <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
+                      <dt className="os-label">Overhead</dt>
+                      <dd className="mt-2 text-base font-medium text-[color:var(--text)]">{quoteState.complexity_breakdown.overhead_hours} hrs</dd>
+                    </div>
+                    <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
+                      <dt className="os-label">Final with {quoteState.complexity_breakdown.buffer_applied}</dt>
+                      <dd className="mt-2 text-base font-medium text-[color:var(--text)]">{quoteState.complexity_breakdown.total_hours_final} hrs</dd>
+                    </div>
+                  </dl>
                 </div>
               ) : null}
+            </Fold>
+          ) : null}
 
-              {versions.length ? (
-                <div className="os-card p-6">
-                  <h2 className="os-section-title">Version history</h2>
-                  <div className="mt-4 space-y-3">
-                    {versions.map((version) => (
-                      <div
-                        key={version.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3"
-                      >
-                        <div>
-                          <p className="text-sm font-medium text-[color:var(--text)]">Version {version.version}</p>
-                          <p className="text-xs text-[color:var(--text-3)]">{formatVersionTimestamp(version.generated_at)}</p>
-                        </div>
-                        {!isLocked ? (
-                          <button
-                            type="button"
-                            onClick={() => setDraftContent(version.content)}
-                            className="btn btn-ghost btn-sm"
-                          >
-                            Restore into draft
-                          </button>
-                        ) : null}
-                      </div>
-                    ))}
+          {versions.length ? (
+            <Fold title="Version history" hint={`${versions.length} AI draft${versions.length === 1 ? '' : 's'}`}>
+              <div className="space-y-3">
+                {versions.map((version) => (
+                  <div
+                    key={version.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-[color:var(--text)]">Version {version.version}</p>
+                      <p className="text-xs text-[color:var(--text-3)]">{formatVersionTimestamp(version.generated_at)}</p>
+                    </div>
+                    {!isLocked ? (
+                      <button type="button" onClick={() => setDraftContent(version.content)} className="btn btn-ghost btn-sm">
+                        Restore into write-up
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-              ) : null}
+                ))}
+              </div>
+            </Fold>
+          ) : null}
 
-              <details className="os-card p-6">
-                <summary className="os-section-title cursor-pointer list-none">
-                  Email thread
-                </summary>
-                <div className="mt-4">
-                  <EmailThread
-                    contact_id={quoteState.contact_id}
-                    contact_email={quoteState.contact?.email}
-                    account_id={quoteState.account_id}
-                    enquiry_id={quoteState.enquiry_id}
-                    quote_id={quoteState.id}
-                    embedded
-                  />
-                </div>
-              </details>
-            </div>
-
-            <div className="os-card p-6">
-              <h2 className="os-section-title">Invoice summary</h2>
-              <dl className="mt-4 space-y-3 text-sm">
-                <div className="flex items-center justify-between gap-4">
-                  <dt className="text-[color:var(--text-2)]">Subtotal</dt>
-                  <dd className="font-medium text-[color:var(--text)]">{formatMoney(totals.subtotal)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <dt className="text-[color:var(--text-2)]">VAT ({quoteState.vat_rate}%)</dt>
-                  <dd className="font-medium text-[color:var(--text)]">{formatMoney(totals.vat_amount)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 border-t border-[color:var(--border)] pt-3">
-                  <dt className="text-base font-semibold text-[color:var(--text)]">Total</dt>
-                  <dd className="text-lg font-semibold text-[color:var(--text)]">{formatMoney(totals.total)}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
+          <Fold title="Email thread">
+            <EmailThread
+              contact_id={quoteState.contact_id}
+              contact_email={quoteState.contact?.email}
+              account_id={quoteState.account_id}
+              enquiry_id={quoteState.enquiry_id}
+              quote_id={quoteState.id}
+              embedded
+            />
+          </Fold>
         </div>
 
-        <div className="space-y-6 xl:sticky xl:top-8 xl:self-start">
+        <aside className="order-first space-y-4 lg:order-none">
+          <div className="os-card p-5">
+            <p className="text-xs font-medium text-[color:var(--text-3)]">{amountLabel}</p>
+            <p
+              className={`mt-1 text-3xl font-semibold tabular-nums tracking-tight ${
+                stage === 'accepted' ? 'text-[color:var(--emerald-strong)]' : stage === 'declined' || stage === 'expired' ? 'text-[color:var(--text-3)]' : 'text-[color:var(--text)]'
+              }`}
+            >
+              {formatMoney(row.value, 'GBP')}
+            </p>
+            {row.maxValue !== null ? (
+              <p className="mt-0.5 text-xs text-[color:var(--text-3)]">Up to {formatMoney(row.maxValue, 'GBP')} with every option</p>
+            ) : (
+              <p className="mt-0.5 text-xs text-[color:var(--text-3)]">{totals.vat_amount > 0 ? `incl. VAT at ${quoteState.vat_rate}%` : 'No VAT'}</p>
+            )}
+            {row.validNote && (stage === 'open' || stage === 'expired') ? (
+              <p
+                className={`mt-2 text-sm font-medium ${row.validTone === 'late' ? 'text-[color:var(--red-strong)]' : row.validTone === 'soon' ? 'text-[color:var(--amber-strong)]' : 'text-[color:var(--text-2)]'}`}
+              >
+                {stage === 'expired' ? `Expired ${row.validNote === 'Expired' ? '' : row.validNote}`.trim() : row.validNote === 'Expires today' ? 'Expires today' : `Expires ${row.validNote}`}
+              </p>
+            ) : null}
+            {acceptance ? (
+              <p className="mt-2 text-sm text-[color:var(--text-2)]">
+                Accepted by {acceptance.signer_name} on {formatInvoiceDate(acceptance.accepted_at.slice(0, 10))}
+              </p>
+            ) : null}
+            {stage === 'open' || stage === 'expired' ? (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => void patchQuote({ status: 'accepted' })} disabled={loadingAction !== null} className="btn btn-ghost justify-center">
+                  Accepted
+                </button>
+                <button type="button" onClick={() => setDeclineOpen(true)} disabled={loadingAction !== null} className="btn btn-ghost justify-center">
+                  Declined
+                </button>
+                <p className="col-span-2 text-xs text-[color:var(--text-3)]">Use these when {clientName} replies outside the client page. Online acceptances are recorded automatically.</p>
+              </div>
+            ) : null}
+            {stage === 'draft' ? (
+              <p className="mt-3 text-xs text-[color:var(--text-3)]">Not sent yet. Sending publishes the client page and emails the link and PDF.</p>
+            ) : null}
+          </div>
+
           <QuoteClientPagePanel quote={quoteState} data={clientPage} />
 
-          <CardPaymentPanel entityType="quote" entityId={quoteState.id} defaultAmount={totals.total} />
-
-          <div className="os-card p-6">
-            <p className="os-eyebrow">Status</p>
-            <StatusBadge status={quoteState.status} kind="quote" className="mt-4" />
-
-            <div className="mt-6 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
-              <p className="os-eyebrow">AI handoff</p>
+          {stage === 'accepted' ? (
+            <div className="os-card p-5">
+              <h2 className="text-sm font-semibold text-[color:var(--text)]">Delivery</h2>
               {quoteState.project ? (
                 <>
-                  <p className="mt-2 text-sm text-[color:var(--text-2)]">
-                    This quote is already linked to a delivery project.
-                  </p>
-                  <Link
-                    href={`/projects/records/${quoteState.project.id}`}
-                    className="btn btn-ghost mt-3 w-full"
-                  >
-                    Open linked project
+                  <p className="mt-2 text-sm text-[color:var(--text-2)]">Linked to {quoteState.project.name}.</p>
+                  <Link href={`/projects/records/${quoteState.project.id}`} className="btn btn-ghost mt-3 w-full justify-center">
+                    Open project
                   </Link>
-                </>
-              ) : quoteState.status === 'accepted' || quoteState.status === 'converted' ? (
-                <>
-                  <p className="mt-2 text-sm text-[color:var(--text-2)]">
-                    The quote is approved. AI can now turn the agreed scope into a project, milestones, and starter tasks.
-                  </p>
-                  <div className="mt-3 space-y-3">
-                    <button
-                      type="button"
-                      onClick={() => void createProjectFromQuote(true)}
-                      disabled={loadingAction !== null}
-                      className="btn btn-primary w-full"
-                    >
-                      {loadingAction === 'create-project-ai' ? 'Creating AI project...' : 'Create project with AI plan'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void createProjectFromQuote(false)}
-                      disabled={loadingAction !== null}
-                      className="btn btn-ghost w-full"
-                    >
-                      {loadingAction === 'create-project' ? 'Creating project...' : 'Create project only'}
-                    </button>
-                  </div>
                 </>
               ) : (
                 <>
-                  <p className="mt-2 text-sm text-[color:var(--text-2)]">
-                    AI planning becomes available once this quote is marked accepted.
-                  </p>
-                  <button
-                    type="button"
-                    disabled
-                    className="btn btn-ghost mt-3 w-full whitespace-normal!"
-                  >
-                    Accept quote to enable AI project planning
-                  </button>
+                  <p className="mt-2 text-sm text-[color:var(--text-2)]">Turn the agreed scope into a project, milestones and starter tasks.</p>
+                  <div className="mt-3 space-y-2">
+                    <button type="button" onClick={() => void createProjectFromQuote(true)} disabled={loadingAction !== null} className="btn btn-ghost w-full justify-center">
+                      {loadingAction === 'create-project-ai' ? 'Creating AI project…' : 'Create project with AI plan'}
+                    </button>
+                    <button type="button" onClick={() => void createProjectFromQuote(false)} disabled={loadingAction !== null} className="btn btn-text w-full justify-center">
+                      {loadingAction === 'create-project' ? 'Creating project…' : 'Create project only'}
+                    </button>
+                  </div>
                 </>
               )}
             </div>
+          ) : null}
 
-            <div className="mt-6 space-y-3">
-              {quoteState.status === 'draft' ? (
-                <button
-                  type="button"
-                  onClick={() => void markReadyToSend()}
-                  disabled={loadingAction !== null}
-                  className="btn btn-primary w-full"
-                >
-                  Mark ready to send
-                </button>
+          <div className="os-card p-5">
+            <h2 className="text-sm font-semibold text-[color:var(--text)]">Details</h2>
+            <div className="mt-3">
+              <QuoteHeaderFields quote={quoteState} options={fieldOptions} onSaved={setQuoteState} className="grid gap-3" />
+            </div>
+            <dl className="mt-3 divide-y divide-[color:var(--border)] border-t border-[color:var(--border)]">
+              {recipient ? (
+                <DetailRow label="Sends to">
+                  <span className="break-all">{recipient}</span>
+                </DetailRow>
               ) : null}
-
-              {(quoteState.status === 'review' || quoteState.status === 'draft') && quoteState.contact?.email ? (
-                <RecordEmailDialog
-                  kind="quote"
-                  recordId={quoteState.id}
-                  buttonLabel="Send to client"
-                  dialogTitle="Send quote to client"
-                  defaultRecipient={quoteState.contact?.email ?? quoteState.enquiry?.contact_email ?? null}
-                  defaultSubject={`Quote for ${quoteState.account?.name ?? quoteState.enquiry?.biz_name ?? quoteState.title}`}
-                  defaultMessage={`Hi,\n\nHere's the proposal for ${quoteState.title}. You can switch features on or off, see the total change as you go, and accept online when you're ready. The PDF is attached too.\n\nAny questions, just reply.\n\nBest,\nRob`}
-                  buttonClassName={`btn w-full ${quoteState.status === 'review' ? 'btn-primary' : 'btn-ghost'}`}
-                  fullWidth
-                  onSent={handleQuoteSent}
-                />
-              ) : null}
-
-              {quoteState.status === 'sent' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => patchQuote({ status: 'accepted' })}
-                    disabled={loadingAction !== null}
-                    className="btn btn-primary w-full"
-                  >
-                    Mark as accepted
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => patchQuote({ status: 'declined' })}
-                    disabled={loadingAction !== null}
-                    className="btn btn-danger w-full"
-                  >
-                    Mark as declined
-                  </button>
-                </>
-              ) : null}
-
-              {quoteState.status !== 'converted' ? (
-                <button
-                  type="button"
-                  onClick={convertToInvoice}
-                  disabled={loadingAction !== null}
-                  className={`btn w-full ${convertIsPrimary ? 'btn-primary' : 'btn-ghost'}`}
-                >
-                  Convert to invoice
-                </button>
-              ) : null}
-
+              <DetailRow label="Workstream">
+                {quoteState.workstream ? (
+                  <WorkstreamBadge label={quoteState.workstream.label} slug={quoteState.workstream.slug ?? quoteState.workstream.label} colour={quoteState.workstream.colour} />
+                ) : (
+                  'None'
+                )}
+              </DetailRow>
+              <DetailRow label="Pricing">
+                {quoteState.pricing_type === 'time_and_materials' ? 'Time and materials' : quoteState.pricing_type === 'milestone' ? 'Milestones' : 'Fixed'}
+                {quoteState.pricing_tier ? <span className="block text-xs text-[color:var(--text-3)]">{quoteState.pricing_tier.name} tier</span> : null}
+              </DetailRow>
+              <DetailRow label="Version">v{quoteState.version}</DetailRow>
               {quoteState.status === 'converted' && quoteState.invoice ? (
-                <Link
-                  href={`/invoicing/${quoteState.invoice.id}`}
-                  className={`btn w-full ${hasProject ? 'btn-primary' : 'btn-ghost'}`}
-                >
-                  View invoice →
-                </Link>
+                <DetailRow label="Invoice">
+                  <Link href={`/invoicing/${quoteState.invoice.id}`} className="hover:underline">
+                    {quoteState.invoice.invoice_number}
+                  </Link>
+                </DetailRow>
               ) : null}
-            </div>
-
-            <div className="mt-6 space-y-3 border-t border-[color:var(--border)] pt-6">
-              {(quoteState.status === 'draft' || quoteState.status === 'review' || quoteState.status === 'sent') ? (
-                <Link
-                  href={`/quotes/${quoteState.id}/edit`}
-                  className="btn btn-ghost w-full"
-                >
-                  Edit quote
-                </Link>
-              ) : null}
-
-              <a
-                href={`/api/quotes/${quoteState.id}/pdf`}
-                className="btn btn-ghost w-full"
-              >
-                Download PDF
-              </a>
-
-              <RecordEmailDialog
-                kind="quote"
-                recordId={quoteState.id}
-                buttonLabel="Email quote"
-                dialogTitle="Email quote"
-                defaultRecipient={quoteState.contact?.email ?? quoteState.enquiry?.contact_email ?? null}
-                defaultSubject={`Quote ${quoteState.quote_number} - ${quoteState.title}`}
-                defaultMessage={`Hi,\n\nPlease find the attached quote for ${quoteState.title}.\n\nLet me know if you have any questions.`}
-                buttonClassName="btn btn-ghost w-full"
-                fullWidth
-              />
-
-              <button
-                type="button"
-                onClick={duplicateQuote}
-                disabled={loadingAction !== null}
-                className="btn btn-ghost w-full"
-              >
-                Duplicate quote
-              </button>
-            </div>
-
-            {quoteState.status === 'converted' && quoteState.invoice ? (
-              <div className="mt-6 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
-                <p className="os-eyebrow">Converted invoice</p>
-                <p className="mt-2 text-sm text-[color:var(--text)]">{quoteState.invoice.invoice_number}</p>
+            </dl>
+            {quoteState.internal_notes ? (
+              <div className="mt-3 rounded-card border border-dashed border-[color:var(--border)] p-3">
+                <p className="text-xs font-semibold text-[color:var(--text-3)]">Internal notes</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-[color:var(--text-2)]">{quoteState.internal_notes}</p>
               </div>
             ) : null}
-
-            {error ? <p className="mt-4 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
           </div>
-        </div>
+
+          {stage !== 'declined' ? (
+            <details className="os-card group p-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-[color:var(--text)]">
+                Take a deposit
+                <span className="text-[color:var(--text-3)] transition group-open:rotate-180">⌄</span>
+              </summary>
+              <p className="mt-2 text-xs text-[color:var(--text-3)]">A one-off card link, for example a deposit on acceptance.</p>
+              <div className="mt-4">
+                <CardPaymentPanel entityType="quote" entityId={quoteState.id} defaultAmount={row.value} />
+              </div>
+            </details>
+          ) : null}
+        </aside>
       </div>
+
+      <ConfirmDialog
+        open={declineOpen}
+        onOpenChange={setDeclineOpen}
+        title={`Mark ${quoteState.quote_number} as declined?`}
+        description="It stays on record as declined and the client page shows it as declined."
+        confirmLabel="Mark declined"
+        onConfirm={() => {
+          setDeclineOpen(false)
+          void patchQuote({ status: 'declined' })
+        }}
+        loading={loadingAction !== null}
+        variant="warning"
+      />
     </div>
   )
 }

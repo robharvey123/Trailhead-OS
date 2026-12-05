@@ -3,6 +3,7 @@ import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { proposalPdfFilename, renderQuotePdf } from '@/lib/pdf/QuotePDF'
 import { canReadQuote } from '@/lib/quotes/os-access'
 import { getPublicQuoteById } from '@/lib/quotes/public'
+import { proposalUrl } from '@/lib/quotes/publish'
 import { defaultSelection } from '@/lib/quotes/selection'
 
 export const runtime = 'nodejs'
@@ -35,11 +36,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }
 
     const quote = ctx.publicQuote
+    const { data: tokenRow } = await auth.supabase.from('quotes').select('public_token').eq('id', id).maybeSingle()
+    const token = (tokenRow as { public_token: string | null } | null)?.public_token ?? null
     const acceptance = quote.state === 'accepted' ? quote.acceptance : null
     const buffer = await renderQuotePdf({
       quote,
       selectedIds: acceptance ? acceptance.selected_line_item_ids : defaultSelection(quote.items),
       acceptance,
+      proposalUrl: token ? proposalUrl(token) : null,
     })
 
     return new NextResponse(new Uint8Array(buffer), {

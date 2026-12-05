@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 import { z } from 'zod'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
-import { getCompanySettings, renderCompanyEmailFooterHtml, type CompanySettings } from '@/lib/company-settings'
+import { getCompanySettings, renderCompanyEmailFooterHtml } from '@/lib/company-settings'
 import { getEnquiryById } from '@/lib/db/enquiries'
 import { getInvoiceById } from '@/lib/db/invoices'
 import { getQuoteById } from '@/lib/db/quotes'
@@ -11,9 +11,10 @@ import { DEFAULT_RESEND_FROM } from '@/lib/email/resend'
 import { sendInvoiceEmail } from '@/lib/invoices/emails'
 import { proposalPdfFilename, renderQuotePdf } from '@/lib/pdf/QuotePDF'
 import { getPublicQuoteById } from '@/lib/quotes/public'
+import { buildQuoteEmailHtml, buildQuoteEmailText } from '@/lib/quotes/emails'
 import { proposalUrl, publishQuote } from '@/lib/quotes/publish'
 import { defaultSelection } from '@/lib/quotes/selection'
-import type { Enquiry, QuoteListItem } from '@/lib/types'
+import type { Enquiry } from '@/lib/types'
 import { BRAND } from '@/lib/brand'
 
 const EmailRecordSchema = z.object({
@@ -83,26 +84,6 @@ function buildEnquirySummaryHtml(enquiry: Enquiry) {
         )
         .join('')}
     </table>
-  `
-}
-
-function buildQuoteEmailHtml(message: string, quote: QuoteListItem, companySettings: CompanySettings, publicUrl: string | null) {
-  // One bulletproof button (a padded link, no images, survives Outlook), the
-  // plain URL under it for clients that strip styling, and the PDF attached.
-  const link = publicUrl
-    ? `
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 8px">
-      <tr><td style="border-radius:999px;background:${BRAND.navy}">
-        <a href="${escapeHtml(publicUrl)}" style="display:inline-block;padding:13px 26px;font-weight:600;font-size:15px;color:${BRAND.paper};text-decoration:none;border-radius:999px">View your proposal</a>
-      </td></tr>
-    </table>
-    <p style="margin:0 0 16px;font-size:13px;color:${BRAND.slate}">Or paste this link into your browser: ${escapeHtml(publicUrl)}</p>`
-    : ''
-  return `
-    ${renderMessageParagraphs(message)}
-    ${link}
-    <p style="font-size:13px;color:${BRAND.slate}">${escapeHtml(quote.quote_number)}: ${escapeHtml(quote.title)}. A PDF copy is attached.</p>
-    ${renderCompanyEmailFooterHtml(companySettings)}
   `
 }
 
@@ -186,13 +167,16 @@ export async function POST(request: Request) {
         quote: pq,
         selectedIds: acceptance ? acceptance.selected_line_item_ids : defaultSelection(pq.items),
         acceptance,
+        proposalUrl: publicUrl,
       })
 
       await resend.emails.send({
         from: fromAddress,
         to: recipients,
         subject,
-        html: buildQuoteEmailHtml(message, quote, companySettings, publicUrl),
+        replyTo: companySettings.company_email || undefined,
+        html: buildQuoteEmailHtml({ message, quote: pq, publicUrl, companySettings }),
+        text: buildQuoteEmailText({ message, quote: pq, publicUrl }),
         attachments: [
           {
             filename: proposalPdfFilename(pq),

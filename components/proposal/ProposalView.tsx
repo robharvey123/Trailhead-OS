@@ -83,6 +83,16 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
   }
 
   const company = quote.prepared_for.company
+  const statusPill =
+    quote.state === 'accepted' && quote.acceptance
+      ? { text: `Accepted by ${quote.acceptance.signer_name} on ${longDate(quote.acceptance.accepted_at)}`, cls: 'bg-[var(--emerald-dim)] text-[color:var(--emerald-strong)]' }
+      : quote.state === 'expired'
+        ? { text: quote.valid_until ? `Expired ${shortDate(quote.valid_until)}` : 'Expired', cls: 'bg-[var(--amber-dim)] text-[color:var(--amber-strong)]' }
+        : quote.state === 'declined'
+          ? { text: 'Declined. Changed your mind? Get in touch below.', cls: 'bg-[var(--grey-dim)] text-[color:var(--grey-strong)]' }
+          : quote.valid_until
+            ? { text: `Valid until ${shortDate(quote.valid_until)}`, cls: 'bg-[var(--accent-dim)] text-[color:var(--accent-strong)]' }
+            : { text: 'Awaiting your decision', cls: 'bg-[var(--accent-dim)] text-[color:var(--accent-strong)]' }
   const clientNotes = noteLines(quote.client_notes)
   const companyEmail = quote.company.email
 
@@ -111,57 +121,81 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
         </div>
       ) : null}
 
-      {/* 1. Hero */}
-      <header className="th-dark bg-[color:var(--navy)] text-white print:bg-white print:text-[color:var(--navy)]">
-        <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 md:pb-16 lg:px-8">
-          <div className="mb-10 flex flex-wrap items-start justify-between gap-4 md:mb-14">
-            <Image src="/logo-dark.svg" alt="Trailhead" width={148} height={32} priority className="h-8 w-auto print:hidden" />
-            <div className="text-right text-sm text-[color:var(--text-2)]">
-              <p className="font-[family-name:var(--mono)] text-[color:var(--text)]">{quote.quote_number}</p>
-              {quote.valid_until ? <p>Valid until {shortDate(quote.valid_until)}</p> : null}
+      {/* 1. Header and quote card, laid out like the client invoice page. */}
+      <header className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 sm:pt-12 lg:px-8">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Image src="/logo-icon.svg" alt="" width={32} height={32} priority className="h-8 w-8" />
+            <span className="text-sm font-semibold text-[color:var(--text)]">{quote.company.name}</span>
+          </div>
+          {pdfHref ? (
+            <a
+              href={pdfHref}
+              className={`rounded-pill border border-[color:var(--border)] bg-[var(--bg)] px-4 py-2 text-sm font-medium text-[color:var(--text-2)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text)] print:hidden ${focusRing}`}
+            >
+              {quote.state === 'accepted' ? 'Download signed PDF' : 'Download PDF'}
+            </a>
+          ) : null}
+        </div>
+
+        <section className="os-card mt-5 p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="os-label">Quote {quote.quote_number}</p>
+              {company ? <p className="mt-1 text-sm text-[color:var(--text-2)]">For {company}</p> : null}
             </div>
+            <span role="status" className={`rounded-pill px-3 py-1 text-xs font-semibold ${statusPill.cls}`}>
+              {statusPill.text}
+            </span>
           </div>
 
-          {quote.state === 'accepted' && quote.acceptance ? (
-            <StateBanner tone="green">
-              Accepted by {quote.acceptance.signer_name} on {longDate(quote.acceptance.accepted_at)}
-            </StateBanner>
-          ) : null}
-          {quote.state === 'expired' && quote.valid_until ? (
-            <StateBanner tone="amber">This proposal expired on {longDate(quote.valid_until)}</StateBanner>
-          ) : null}
-          {quote.state === 'declined' ? (
-            <StateBanner tone="grey">This proposal was declined. Changed your mind? Get in touch below.</StateBanner>
-          ) : null}
-
           {quote.prepared_for.contact_first_name ? (
-            <p className="mb-3 text-base text-[color:var(--text-2)]">
-              Hi {quote.prepared_for.contact_first_name}, here&apos;s what we talked about.
-            </p>
+            <p className="mt-6 text-sm text-[color:var(--text-2)]">Hi {quote.prepared_for.contact_first_name}, here&apos;s what we talked about.</p>
           ) : null}
-          {company ? (
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--accent-strong)]">
-              Proposal for {company}
-            </p>
-          ) : null}
-          <h1 className="max-w-3xl font-[family-name:var(--serif)] text-3xl font-bold leading-tight tracking-tight md:text-5xl">
+          <h1 className={`${quote.prepared_for.contact_first_name ? 'mt-1' : 'mt-6'} max-w-3xl text-3xl font-bold leading-tight tracking-tight text-[color:var(--text)] sm:text-4xl`}>
             {quote.title}
           </h1>
           {quote.summary ? (
-            <p className="mt-5 max-w-[65ch] whitespace-pre-line text-base leading-relaxed text-[color:var(--text-2)] md:text-lg">
-              {quote.summary}
-            </p>
+            <p className="mt-4 max-w-[65ch] whitespace-pre-line text-base leading-relaxed text-[color:var(--text-2)]">{quote.summary}</p>
           ) : null}
-        </div>
+
+          <div className="mt-6 flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-[color:var(--border)] pt-5">
+            <div>
+              <p className="text-sm text-[color:var(--text-2)]">{quote.state === 'accepted' ? 'Total agreed' : 'Your total'}</p>
+              <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight text-[color:var(--text)] sm:text-5xl">{gbp(animatedTotal)}</p>
+              <p className="mt-1 text-sm text-[color:var(--text-2)]">
+                {pricedChosen} of {pricedTotal} features{quote.vat_rate > 0 ? `, incl. ${gbp(totals.vat_amount)} VAT` : ''}
+              </p>
+            </div>
+            <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              <div>
+                <dt className="text-[color:var(--text-3)]">Issued</dt>
+                <dd className="text-[color:var(--text)]">{shortDate(quote.issue_date)}</dd>
+              </div>
+              {quote.valid_until ? (
+                <div>
+                  <dt className="text-[color:var(--text-3)]">Valid until</dt>
+                  <dd className="text-[color:var(--text)]">{shortDate(quote.valid_until)}</dd>
+                </div>
+              ) : null}
+              {quote.estimated_timeline ? (
+                <div>
+                  <dt className="text-[color:var(--text-3)]">Timeline</dt>
+                  <dd className="text-[color:var(--text)]">{quote.estimated_timeline}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+        </section>
       </header>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8 lg:px-8">
         <main className="min-w-0">
           {/* 2. Build your package */}
-          <section aria-labelledby="package-heading" className="pt-10 md:pt-14">
+          <section aria-labelledby="package-heading" className="pt-8">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 id="package-heading" className="font-[family-name:var(--serif)] text-2xl font-bold text-[color:var(--text)]">
+                <h2 id="package-heading" className="text-xl font-semibold tracking-tight text-[color:var(--text)]">
                   {locked ? 'Your package' : 'Build your package'}
                 </h2>
                 {!locked && optionalItems.length > 0 ? (
@@ -226,13 +260,13 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
 
           {/* 4. How it works */}
           <section aria-labelledby="how-heading" className="pt-12">
-            <h2 id="how-heading" className="mb-5 font-[family-name:var(--serif)] text-2xl font-bold text-[color:var(--text)]">
+            <h2 id="how-heading" className="mb-5 text-xl font-semibold tracking-tight text-[color:var(--text)]">
               How it works
             </h2>
             <ol className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {STEPS.map((step, index) => (
                 <li key={step} className="os-card flex items-center gap-3 p-4">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color:var(--navy)] text-sm font-semibold text-white">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-dim)] text-sm font-semibold text-[color:var(--accent-strong)]">
                     {index + 1}
                   </span>
                   <span className="text-sm font-medium text-[color:var(--text)]">{step}</span>
@@ -255,7 +289,7 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
           {/* 5. Good to know */}
           {clientNotes.length > 0 ? (
             <section aria-labelledby="notes-heading" className="pt-12">
-              <h2 id="notes-heading" className="mb-5 font-[family-name:var(--serif)] text-2xl font-bold text-[color:var(--text)]">
+              <h2 id="notes-heading" className="mb-5 text-xl font-semibold tracking-tight text-[color:var(--text)]">
                 Good to know
               </h2>
               <ul className="os-card space-y-2.5 p-5">
@@ -271,7 +305,7 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
 
           {/* 6. Questions */}
           <section ref={questionsRef} aria-labelledby="questions-heading" className="scroll-mt-6 pb-12 pt-12 print:hidden">
-            <h2 id="questions-heading" className="mb-2 font-[family-name:var(--serif)] text-2xl font-bold text-[color:var(--text)]">
+            <h2 id="questions-heading" className="mb-2 text-xl font-semibold tracking-tight text-[color:var(--text)]">
               Questions?
             </h2>
             <p className="mb-5 text-sm text-[color:var(--text-2)]">
@@ -305,7 +339,7 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
 
         {/* 3. Summary: sticky card at lg */}
         <aside className="hidden lg:block print:hidden" aria-label="Your total">
-          <div className="sticky top-6 pt-14">{summary}</div>
+          <div className="sticky top-6 pt-8">{summary}</div>
         </aside>
       </div>
 
@@ -345,37 +379,22 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
         Total {gbp(totals.total)}, {pricedChosen} of {pricedTotal} features.
       </p>
 
-      {/* 7. Footer */}
-      <footer className="border-t border-[color:var(--border)] bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-8 text-sm text-[color:var(--text-3)] sm:px-6 lg:px-8">
-          <p className="font-semibold text-[color:var(--text-2)]">{quote.company.name}</p>
+      {/* 7. Footer, as on the client invoice page */}
+      <footer className="mx-auto max-w-7xl px-4 pb-10 pt-2 text-center text-xs text-[color:var(--text-3)] sm:px-6 lg:px-8">
+        {companyEmail ? (
           <p>
-            {quote.company.number ? `Company number ${quote.company.number}. ` : ''}Registered in England and Wales.
+            Questions about this quote? Email{' '}
+            <a href={`mailto:${companyEmail}?subject=${encodeURIComponent(`Quote ${quote.quote_number}`)}`} className="font-medium text-[color:var(--accent-strong)] underline underline-offset-2">
+              {companyEmail}
+            </a>
           </p>
-          {companyEmail ? (
-            <p>
-              <a href={`mailto:${companyEmail}`} className="underline underline-offset-2 hover:text-[color:var(--text)]">
-                {companyEmail}
-              </a>
-            </p>
-          ) : null}
-          <p className="mt-2">Prepared by Rob Harvey.</p>
-        </div>
+        ) : null}
+        <p className="mt-2">
+          {quote.company.name}
+          {quote.company.number ? `, registered in England and Wales, company number ${quote.company.number}` : ''}. Prepared by Rob Harvey.
+        </p>
       </footer>
     </div>
-  )
-}
-
-function StateBanner({ tone, children }: { tone: 'green' | 'amber' | 'grey'; children: React.ReactNode }) {
-  const tones = {
-    green: 'bg-[color:var(--green-dim)] text-[color:var(--green-strong)]',
-    amber: 'bg-[color:var(--amber-dim)] text-[color:var(--amber-strong)]',
-    grey: 'bg-[color:var(--grey-dim)] text-[color:var(--grey-strong)]',
-  }
-  return (
-    <p role="status" className={`mb-6 inline-flex rounded-[var(--radius-control)] px-3 py-2 text-sm font-semibold ${tones[tone]}`}>
-      {children}
-    </p>
   )
 }
 
@@ -458,7 +477,7 @@ function SummaryCard(props: SummaryProps & { subtotal: number; total: number }) 
         ) : null}
       </dl>
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--text-3)]">Total</p>
-      <p className="mb-5 font-[family-name:var(--serif)] text-4xl font-bold tabular-nums text-[color:var(--text)]">
+      <p className="mb-5 text-4xl font-bold tracking-tight tabular-nums text-[color:var(--text)]">
         {gbp(animatedTotal)}
       </p>
       <Actions {...props} />
@@ -475,7 +494,7 @@ function MobileBar(props: SummaryProps) {
           {chosen} of {of} features
           {quote.vat_rate > 0 ? <span className="block text-xs">incl. {gbp(vat)} VAT</span> : null}
         </p>
-        <p className="font-[family-name:var(--serif)] text-2xl font-bold tabular-nums text-[color:var(--text)]">{gbp(animatedTotal)}</p>
+        <p className="text-xl font-semibold tracking-tight tabular-nums text-[color:var(--text)]">{gbp(animatedTotal)}</p>
       </div>
       <Actions {...props} compact />
     </div>

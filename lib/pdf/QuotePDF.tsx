@@ -1,5 +1,5 @@
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
-import { BRAND, COMPANY, TrailheadLockup } from '@/lib/pdf/brand'
+import { Document, Link, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
+import { COMPANY, TrailheadMark } from '@/lib/pdf/brand'
 import { gbp, longDate, noteLines } from '@/lib/quotes/format'
 import { selectionTotals } from '@/lib/quotes/selection'
 import type { PublicQuote, PublicQuoteAcceptance, PublicQuoteItem } from '@/lib/types'
@@ -10,88 +10,69 @@ import type { PublicQuote, PublicQuoteAcceptance, PublicQuoteItem } from '@/lib/
  * hours, complexity breakdown, AI drafts). The same renderer serves the public
  * download, the signed copy emailed on acceptance and the OS download.
  *
+ * Laid out like the invoice PDF: mark and company top left, QUOTE and the
+ * dates top right, a lines table with totals, and a dark "accept online" box
+ * linking to the client page while the quote is open.
+ *
  * react-pdf 4.x notes:
  * - lineHeight must NOT sit on the page style: it silently suppresses the
  *   fixed footer (see lib/reports/pdf.tsx). It lives on paragraphs.
  * - lineHeight inside a wrap={false} block roughly doubles the line gap in
  *   this version, so those blocks (items, panels, lists) use the default.
- * - The page's paddingBottom (72) is well above the footer's height (about
- *   30 from bottom 22), so body content never runs under it.
+ * - The page's paddingBottom (64) is well above the footer (bottom 24), so
+ *   body content never runs under it.
  */
 
-const PAD_X = 44
-const PAD_TOP = 40
-
 const s = StyleSheet.create({
-  page: {
-    paddingTop: PAD_TOP,
-    paddingBottom: 72,
-    paddingHorizontal: PAD_X,
-    fontFamily: 'Helvetica',
-    fontSize: 10,
-    color: BRAND.ink,
-  },
-  masthead: {
-    marginTop: -PAD_TOP,
-    marginHorizontal: -PAD_X,
-    paddingTop: 28,
-    paddingBottom: 26,
-    paddingHorizontal: PAD_X,
-    backgroundColor: BRAND.navy,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  mastRight: { alignItems: 'flex-end' },
-  mastLabel: { fontFamily: 'Helvetica-Bold', fontSize: 16, letterSpacing: 3, color: BRAND.paper, marginBottom: 6 },
-  mastLine: { fontSize: 9, color: BRAND.coolLight, marginBottom: 2 },
-  mastNumber: { fontFamily: 'Courier-Bold', fontSize: 10, color: BRAND.blueBright, marginBottom: 6 },
-  accent: { marginHorizontal: -PAD_X, height: 3, backgroundColor: BRAND.blue, marginBottom: 22 },
-  eyebrow: { fontSize: 8, fontFamily: 'Helvetica-Bold', letterSpacing: 1.4, color: BRAND.blueInk, textTransform: 'uppercase', marginBottom: 4 },
-  preparedFor: { fontSize: 12, fontFamily: 'Helvetica-Bold', color: BRAND.navy, marginBottom: 2 },
-  muted: { color: BRAND.muted },
-  title: { fontFamily: 'Times-Bold', fontSize: 22, color: BRAND.navy, marginTop: 18, marginBottom: 8, lineHeight: 1.2 },
-  summary: { fontSize: 10.5, color: BRAND.ink, lineHeight: 1.5, marginBottom: 6 },
-  h2: { fontFamily: 'Times-Bold', fontSize: 15, color: BRAND.navy, marginTop: 22, marginBottom: 8 },
-  tableHead: { flexDirection: 'row', borderBottomWidth: 1, borderColor: BRAND.navy, paddingBottom: 5, marginBottom: 2 },
-  th: { fontSize: 8, fontFamily: 'Helvetica-Bold', color: BRAND.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
-  row: { flexDirection: 'row', borderBottomWidth: 0.5, borderColor: BRAND.line, paddingVertical: 6 },
-  colNum: { width: 28 },
-  colTitle: { flex: 1, paddingRight: 8 },
-  colPrice: { width: 90, textAlign: 'right' },
-  totals: { marginTop: 8, marginLeft: 'auto', width: 220 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
-  grandTotal: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1.5, borderColor: BRAND.navy, marginTop: 4, paddingTop: 6 },
-  grandLabel: { fontFamily: 'Helvetica-Bold', fontSize: 12, color: BRAND.navy },
-  grandValue: { fontFamily: 'Helvetica-Bold', fontSize: 14, color: BRAND.navy },
-  item: { borderLeftWidth: 3, borderColor: BRAND.blue, paddingLeft: 12, paddingVertical: 2, marginBottom: 16 },
-  itemHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  itemTitle: { fontFamily: 'Helvetica-Bold', fontSize: 11.5, color: BRAND.navy, flex: 1, paddingRight: 8 },
-  itemPrice: { fontFamily: 'Helvetica-Bold', fontSize: 11, color: BRAND.navy },
-  itemDetail: { color: BRAND.ink, marginBottom: 4 },
-  itemDuration: { fontSize: 8, color: BRAND.muted, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 },
+  // Same page, header, table and pay-box treatment as lib/pdf/InvoicePDF.tsx.
+  page: { paddingTop: 36, paddingBottom: 64, paddingHorizontal: 36, fontFamily: 'Helvetica', fontSize: 10, color: '#0f172a' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24 },
+  brandLockup: { flexDirection: 'row', alignItems: 'flex-start' },
+  brandMark: { marginRight: 10 },
+  companyName: { fontSize: 16, fontFamily: 'Helvetica-Bold', marginBottom: 4 },
+  muted: { color: '#475569', marginBottom: 2 },
+  faint: { color: '#64748b' },
+  heading: { fontSize: 24, fontFamily: 'Helvetica-Bold', letterSpacing: 2, marginBottom: 2, textAlign: 'right' },
+  number: { fontSize: 14, fontFamily: 'Helvetica-Bold', marginBottom: 6, textAlign: 'right' },
+  metaRight: { color: '#475569', marginBottom: 2, textAlign: 'right' },
+  stamp: { marginTop: 8, marginLeft: 'auto', borderWidth: 2, borderColor: '#059669', color: '#059669', fontFamily: 'Helvetica-Bold', fontSize: 12, letterSpacing: 2, paddingVertical: 3, paddingHorizontal: 10 },
+  sectionTitle: { fontSize: 8, textTransform: 'uppercase', letterSpacing: 1, color: '#64748b', marginBottom: 4 },
+  metaGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  metaBlock: { width: '48%' },
+  title: { fontSize: 15, fontFamily: 'Helvetica-Bold', marginBottom: 6 },
+  summary: { color: '#334155', lineHeight: 1.45, marginBottom: 16 },
+  tableHeader: { flexDirection: 'row', borderBottom: '1 solid #cbd5e1', paddingBottom: 6, marginBottom: 2 },
+  th: { fontSize: 8, textTransform: 'uppercase', letterSpacing: 0.8, color: '#64748b' },
+  tableRow: { flexDirection: 'row', borderBottom: '0.5 solid #e2e8f0', paddingVertical: 6 },
+  colDescription: { width: '52%', paddingRight: 8 },
+  colQty: { width: '10%', textAlign: 'right' },
+  colUnit: { width: '18%', textAlign: 'right' },
+  colTotal: { width: '20%', textAlign: 'right' },
+  optionalTag: { fontSize: 7.5, color: '#64748b', marginTop: 1 },
+  summaryBox: { marginTop: 14, marginLeft: 'auto', width: 220 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', borderTop: '1 solid #0f172a', paddingTop: 8, marginTop: 4, fontFamily: 'Helvetica-Bold' },
+  extrasNote: { marginTop: 4, fontSize: 8, color: '#64748b', textAlign: 'right' },
+  payBox: { marginTop: 20, padding: 12, borderRadius: 4, backgroundColor: '#0F172A', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  payTitle: { color: '#FFFFFF', fontSize: 11, fontFamily: 'Helvetica-Bold', marginBottom: 3 },
+  paySub: { color: '#CBD5E1', fontSize: 8 },
+  payButton: { backgroundColor: '#0EA5E9', color: '#FFFFFF', fontSize: 10, fontFamily: 'Helvetica-Bold', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 3, textDecoration: 'none' },
+  payUrl: { marginTop: 4, fontSize: 7, color: '#64748b' },
+  block: { marginTop: 20, paddingTop: 12, borderTop: '1 solid #e2e8f0' },
+  h2: { fontSize: 12, fontFamily: 'Helvetica-Bold', marginBottom: 10 },
+  item: { borderLeftWidth: 2, borderColor: '#0EA5E9', paddingLeft: 10, marginBottom: 12 },
+  itemHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 },
+  itemTitle: { fontFamily: 'Helvetica-Bold', flex: 1, paddingRight: 8 },
+  itemMeta: { fontSize: 8, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 3 },
+  itemDetail: { color: '#334155', marginBottom: 3 },
   bulletRow: { flexDirection: 'row', marginBottom: 2 },
-  bullet: { width: 12, color: BRAND.blueInk },
-  bulletText: { flex: 1 },
-  panel: { backgroundColor: BRAND.coolLight, borderRadius: 4, padding: 12 },
-  para: {},
-  accept: { marginTop: 24, borderWidth: 1, borderColor: BRAND.navy, borderRadius: 4, padding: 14 },
+  bullet: { width: 10, color: '#0EA5E9' },
+  bulletText: { flex: 1, color: '#334155' },
+  accept: { marginTop: 20, border: '1 solid #cbd5e1', borderRadius: 4, padding: 12 },
   signRow: { flexDirection: 'row', marginTop: 18 },
   signCell: { flex: 1, marginRight: 14 },
-  signLine: { borderBottomWidth: 0.75, borderColor: BRAND.ink, height: 22, marginBottom: 4 },
-  footer: {
-    position: 'absolute',
-    bottom: 22,
-    left: PAD_X,
-    right: PAD_X,
-    borderTopWidth: 0.5,
-    borderColor: BRAND.line,
-    paddingTop: 6,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    fontSize: 7.5,
-    color: BRAND.muted,
-  },
+  signLine: { borderBottomWidth: 0.75, borderColor: '#0f172a', height: 22, marginBottom: 4 },
+  footer: { position: 'absolute', bottom: 24, left: 36, right: 36, flexDirection: 'row', justifyContent: 'space-between', fontSize: 8, color: '#64748b' },
 })
 
 function itemPrice(item: PublicQuoteItem): string {
@@ -99,11 +80,10 @@ function itemPrice(item: PublicQuoteItem): string {
 }
 
 function Footer({ quote }: { quote: PublicQuote }) {
-  const number = quote.company.number ?? COMPANY.number
   return (
     <View style={s.footer} fixed>
       <Text>
-        {quote.company.name} · Company no. {number} · Registered in England and Wales · {quote.quote_number}
+        {quote.company.name} · {quote.quote_number}
       </Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
     </View>
@@ -114,129 +94,143 @@ function ProposalDocument({
   quote,
   selectedIds,
   acceptance,
+  proposalUrl,
 }: {
   quote: PublicQuote
   selectedIds: string[]
   acceptance: PublicQuoteAcceptance | null
+  proposalUrl: string | null
 }) {
   // An accepted proposal always prints what was accepted, whatever was asked for.
   const selection = acceptance ? acceptance.selected_line_item_ids : selectedIds
   const totals = selectionTotals(quote.items, selection, quote.vat_rate)
   const counted = new Set(totals.counted_ids)
-  const numberOf = new Map(quote.items.map((item, index) => [item.id, index + 1]))
   const chosen = quote.items.filter((item) => counted.has(item.id))
   const notChosen = quote.items.filter((item) => item.optional && !counted.has(item.id))
   const notes = noteLines(quote.client_notes)
   const company = quote.prepared_for.company
+  const number = quote.company.number ?? COMPANY.number
+  const detailed = chosen.filter((item) => item.detail || item.deliverables.length > 0 || item.duration)
+  const canAccept = quote.state === 'open' && Boolean(proposalUrl)
 
   return (
-    <Document title={`Proposal ${quote.quote_number}`} author={quote.company.name} subject={quote.title}>
+    <Document title={`Quote ${quote.quote_number}`} author={quote.company.name} subject={quote.title}>
       <Page size="A4" style={s.page}>
-        <View style={s.masthead}>
-          <TrailheadLockup size={28} onDark />
-          <View style={s.mastRight}>
-            <Text style={s.mastLabel}>PROPOSAL</Text>
-            <Text style={s.mastNumber}>{quote.quote_number}</Text>
-            <Text style={s.mastLine}>Issued {longDate(quote.issue_date)}</Text>
-            {quote.valid_until ? <Text style={s.mastLine}>Valid until {longDate(quote.valid_until)}</Text> : null}
+        <View style={s.header}>
+          <View style={s.brandLockup}>
+            <View style={s.brandMark}>
+              <TrailheadMark size={32} />
+            </View>
+            <View>
+              <Text style={s.companyName}>{quote.company.name}</Text>
+              <Text style={s.muted}>Registered in England and Wales. Company number {number}.</Text>
+              {quote.company.email ? <Text style={s.muted}>{quote.company.email}</Text> : null}
+            </View>
+          </View>
+          <View>
+            <Text style={s.heading}>QUOTE</Text>
+            <Text style={s.number}>{quote.quote_number}</Text>
+            <Text style={s.metaRight}>Issued {longDate(quote.issue_date)}</Text>
+            {quote.valid_until ? <Text style={s.metaRight}>Valid until {longDate(quote.valid_until)}</Text> : null}
+            {quote.estimated_timeline ? <Text style={s.metaRight}>Timeline: {quote.estimated_timeline}</Text> : null}
+            {acceptance ? <Text style={s.stamp}>ACCEPTED</Text> : null}
           </View>
         </View>
-        <View style={s.accent} />
 
-        {company || quote.prepared_for.contact_first_name ? (
-          <View>
-            <Text style={s.eyebrow}>Prepared for</Text>
-            {company ? <Text style={s.preparedFor}>{company}</Text> : null}
-            {quote.prepared_for.contact_first_name ? (
-              <Text style={s.muted}>For the attention of {quote.prepared_for.contact_first_name}</Text>
-            ) : null}
+        <View style={s.metaGrid}>
+          <View style={s.metaBlock}>
+            <Text style={s.sectionTitle}>Prepared for</Text>
+            <Text>{company ?? 'You'}</Text>
+            {quote.prepared_for.contact_first_name ? <Text style={s.muted}>For the attention of {quote.prepared_for.contact_first_name}</Text> : null}
           </View>
-        ) : null}
+        </View>
 
         <Text style={s.title}>{quote.title}</Text>
         {quote.summary ? <Text style={s.summary}>{quote.summary}</Text> : null}
 
-        <Text style={s.h2}>Your selection</Text>
-        <View style={s.tableHead}>
-          <Text style={[s.th, s.colNum]}>#</Text>
-          <Text style={[s.th, s.colTitle]}>Feature</Text>
-          <Text style={[s.th, s.colPrice]}>Price</Text>
-        </View>
-        {chosen.map((item) => (
-          <View key={item.id} style={s.row} wrap={false}>
-            <Text style={[s.colNum, s.muted]}>{String(numberOf.get(item.id) ?? 0).padStart(2, '0')}</Text>
-            <Text style={s.colTitle}>{item.title}</Text>
-            <Text style={s.colPrice}>{itemPrice(item)}</Text>
+        <View>
+          <View style={s.tableHeader}>
+            <Text style={[s.th, s.colDescription]}>Description</Text>
+            <Text style={[s.th, s.colQty]}>Qty</Text>
+            <Text style={[s.th, s.colUnit]}>Unit price</Text>
+            <Text style={[s.th, s.colTotal]}>Amount</Text>
           </View>
-        ))}
-        <View style={s.totals} wrap={false}>
-          <View style={s.totalRow}>
-            <Text style={s.muted}>Subtotal</Text>
+          {chosen.map((item) => (
+            <View key={item.id} style={s.tableRow} wrap={false}>
+              <View style={s.colDescription}>
+                <Text>{item.title}</Text>
+                {item.optional ? <Text style={s.optionalTag}>Optional extra</Text> : null}
+              </View>
+              <Text style={s.colQty}>{item.qty}</Text>
+              <Text style={s.colUnit}>{item.included ? '' : gbp(item.unit_price)}</Text>
+              <Text style={s.colTotal}>{itemPrice(item)}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={s.summaryBox} wrap={false}>
+          <View style={s.summaryRow}>
+            <Text>Subtotal</Text>
             <Text>{gbp(totals.subtotal)}</Text>
           </View>
           {quote.vat_rate > 0 ? (
-            <View style={s.totalRow}>
-              <Text style={s.muted}>VAT ({quote.vat_rate}%)</Text>
+            <View style={s.summaryRow}>
+              <Text>VAT ({quote.vat_rate}%)</Text>
               <Text>{gbp(totals.vat_amount)}</Text>
             </View>
           ) : null}
-          <View style={s.grandTotal}>
-            <Text style={s.grandLabel}>Total</Text>
-            <Text style={s.grandValue}>{gbp(totals.total)}</Text>
+          <View style={s.totalRow}>
+            <Text>Total</Text>
+            <Text>{gbp(totals.total)}</Text>
           </View>
+          {notChosen.length > 0 ? (
+            <Text style={s.extrasNote}>
+              {notChosen.length} optional extra{notChosen.length === 1 ? '' : 's'} not included, listed below
+            </Text>
+          ) : null}
         </View>
 
-        {/* Detail starts on its own page so page 1 stays a one-glance summary. */}
-        <View break>
-          <Text style={[s.h2, { marginTop: 0 }]}>What you get</Text>
-        </View>
-        {chosen.map((item) => (
-          <View key={item.id} style={s.item} wrap={false}>
-            <View style={s.itemHead}>
-              <Text style={s.itemTitle}>
-                {String(numberOf.get(item.id) ?? 0).padStart(2, '0')}  {item.title}
-              </Text>
-              <Text style={s.itemPrice}>{itemPrice(item)}</Text>
-            </View>
-            {item.duration ? <Text style={s.itemDuration}>{item.duration}</Text> : null}
-            {item.detail ? <Text style={s.itemDetail}>{item.detail}</Text> : null}
-            {item.deliverables.map((deliverable) => (
-              <View key={deliverable} style={s.bulletRow}>
-                <Text style={s.bullet}>•</Text>
-                <Text style={s.bulletText}>{deliverable}</Text>
+        {canAccept && proposalUrl ? (
+          <View wrap={false}>
+            <View style={s.payBox}>
+              <View>
+                <Text style={s.payTitle}>Accept {gbp(totals.total)} online</Text>
+                <Text style={s.paySub}>Switch options on or off, see the total update, and accept in a couple of clicks.</Text>
               </View>
-            ))}
+              <Link src={proposalUrl} style={s.payButton}>
+                View and accept
+              </Link>
+            </View>
+            <Link src={proposalUrl} style={s.payUrl}>
+              {proposalUrl}
+            </Link>
           </View>
-        ))}
+        ) : null}
 
         {notChosen.length > 0 ? (
-          <View wrap={false}>
-            <Text style={s.h2}>Also available</Text>
+          <View style={s.block} wrap={false}>
+            <Text style={s.sectionTitle}>Also available</Text>
             {notChosen.map((item) => (
-              <View key={item.id} style={s.row}>
-                <Text style={[s.colNum, s.muted]}>{String(numberOf.get(item.id) ?? 0).padStart(2, '0')}</Text>
-                <Text style={s.colTitle}>{item.title}</Text>
-                <Text style={s.colPrice}>{itemPrice(item)}</Text>
+              <View key={item.id} style={s.tableRow}>
+                <Text style={s.colDescription}>{item.title}</Text>
+                <Text style={s.colQty} />
+                <Text style={s.colUnit} />
+                <Text style={s.colTotal}>+{itemPrice(item)}</Text>
               </View>
             ))}
           </View>
         ) : null}
 
-        {quote.payment_terms || quote.estimated_timeline ? (
-          <View wrap={false}>
-            <Text style={s.h2}>Payment terms</Text>
-            <View style={s.panel}>
-              {quote.estimated_timeline ? (
-                <Text style={[s.para, { marginBottom: quote.payment_terms ? 4 : 0 }]}>Timeline: {quote.estimated_timeline}</Text>
-              ) : null}
-              {quote.payment_terms ? <Text style={s.para}>{quote.payment_terms}</Text> : null}
-            </View>
+        {quote.payment_terms ? (
+          <View style={s.block} wrap={false}>
+            <Text style={s.sectionTitle}>Payment terms</Text>
+            <Text>{quote.payment_terms}</Text>
           </View>
         ) : null}
 
         {notes.length > 0 ? (
-          <View wrap={false}>
-            <Text style={s.h2}>Good to know</Text>
+          <View style={s.block} wrap={false}>
+            <Text style={s.sectionTitle}>Good to know</Text>
             {notes.map((line, index) => (
               <View key={index} style={s.bulletRow}>
                 <Text style={s.bullet}>•</Text>
@@ -246,35 +240,57 @@ function ProposalDocument({
           </View>
         ) : null}
 
+        {detailed.length > 0 ? (
+          <View break>
+            <Text style={s.h2}>What you get</Text>
+            {detailed.map((item) => (
+              <View key={item.id} style={s.item} wrap={false}>
+                <View style={s.itemHead}>
+                  <Text style={s.itemTitle}>{item.title}</Text>
+                  <Text>{itemPrice(item)}</Text>
+                </View>
+                {item.duration ? <Text style={s.itemMeta}>{item.duration}</Text> : null}
+                {item.detail ? <Text style={s.itemDetail}>{item.detail}</Text> : null}
+                {item.deliverables.map((deliverable) => (
+                  <View key={deliverable} style={s.bulletRow}>
+                    <Text style={s.bullet}>•</Text>
+                    <Text style={s.bulletText}>{deliverable}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         <View style={s.accept} wrap={false}>
-          <Text style={s.eyebrow}>Acceptance</Text>
+          <Text style={s.sectionTitle}>Acceptance</Text>
           {acceptance ? (
             <>
-              <Text style={[s.preparedFor, { marginTop: 2 }]}>
+              <Text style={{ fontFamily: 'Helvetica-Bold', marginBottom: 2 }}>
                 Accepted by {acceptance.signer_name} on {longDate(acceptance.accepted_at)}
               </Text>
-              <Text style={s.muted}>
+              <Text style={s.faint}>
                 Accepted online. Total agreed: {gbp(acceptance.total)}
                 {quote.vat_rate > 0 ? ' including VAT' : ''}.
               </Text>
             </>
           ) : (
             <>
-              <Text style={s.muted}>
-                Accept online from your proposal link, or sign below and return a copy to {quote.company.email ?? COMPANY.email}.
+              <Text style={s.faint}>
+                Accept online from your quote link, or sign below and return a copy to {quote.company.email ?? COMPANY.email}.
               </Text>
               <View style={s.signRow}>
                 <View style={s.signCell}>
                   <View style={s.signLine} />
-                  <Text style={s.muted}>Accepted by</Text>
+                  <Text style={s.faint}>Accepted by</Text>
                 </View>
                 <View style={s.signCell}>
                   <View style={s.signLine} />
-                  <Text style={s.muted}>Signature</Text>
+                  <Text style={s.faint}>Signature</Text>
                 </View>
                 <View style={[s.signCell, { marginRight: 0, flex: 0.6 }]}>
                   <View style={s.signLine} />
-                  <Text style={s.muted}>Date</Text>
+                  <Text style={s.faint}>Date</Text>
                 </View>
               </View>
             </>
@@ -291,9 +307,16 @@ export async function renderQuotePdf(input: {
   quote: PublicQuote
   selectedIds: string[]
   acceptance?: PublicQuote['acceptance']
+  /** Client page. Printed as a "View and accept" button while the quote is open. */
+  proposalUrl?: string | null
 }): Promise<Buffer> {
   return renderToBuffer(
-    <ProposalDocument quote={input.quote} selectedIds={input.selectedIds} acceptance={input.acceptance ?? null} />
+    <ProposalDocument
+      quote={input.quote}
+      selectedIds={input.selectedIds}
+      acceptance={input.acceptance ?? null}
+      proposalUrl={input.proposalUrl ?? null}
+    />
   )
 }
 

@@ -3,6 +3,7 @@ import { renderQuotePdf, proposalPdfFilename } from '@/lib/pdf/QuotePDF'
 import { logQuoteEvent } from '@/lib/quotes/events'
 import { limitOrNull, proposalNotFound } from '@/lib/quotes/proposal-api'
 import { getProposalContextByToken } from '@/lib/quotes/public'
+import { proposalUrl } from '@/lib/quotes/publish'
 import { initialSelection } from '@/lib/quotes/selection'
 
 export const runtime = 'nodejs'
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   const selectedIds = acceptance ? acceptance.selected_line_item_ids : initialSelection(sel, quote.items)
 
   try {
-    const buffer = await renderQuotePdf({ quote, selectedIds, acceptance })
+    const buffer = await renderQuotePdf({ quote, selectedIds, acceptance, proposalUrl: proposalUrl(token) })
     await logQuoteEvent(ctx.quoteId, 'pdf_downloaded', { signed: Boolean(acceptance), items: selectedIds.length })
     return new NextResponse(new Uint8Array(buffer), {
       headers: {

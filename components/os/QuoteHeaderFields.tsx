@@ -166,9 +166,12 @@ export default function QuoteHeaderFields({
   quote,
   options,
   onSaved,
+  className = 'grid gap-4 md:grid-cols-2',
 }: {
   quote: QuoteListItem
   options: QuoteFieldOptions
+  /** Layout of the field grid. The quote page sidebar uses one column. */
+  className?: string
   onSaved: (quote: QuoteListItem) => void
 }) {
   const router = useRouter()
@@ -233,7 +236,7 @@ export default function QuoteHeaderFields({
   const blank = <span className="text-[color:var(--text-3)]">{editable ? 'Add' : '—'}</span>
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className={className}>
       <Field label="Account" display={quote.account?.name ?? blank} {...fieldProps('account')}>
         <InlineSelect value={quote.account_id ?? ''} saving={saving === 'account'} onPick={pickAccount} onCancel={cancel}>
           <option value="">No account</option>
