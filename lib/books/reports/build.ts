@@ -18,6 +18,7 @@ import {
   type Posting,
   type YearEnd,
 } from '../ledger'
+import { DIMENSION_LABELS, dimensionName, type Dimension, type DimensionFilter, type DimensionLookups, type TimeEntryDims } from './dimensions'
 import { SOURCE_LABEL, accountHref, ledgerHref, sourceHref, type LedgerFilter } from './links'
 import { addDays, monthEnd, shortDay, type Range } from './period'
 import type { Cell, ReportColumn, ReportRow, ReportTable } from './types'
@@ -357,7 +358,18 @@ export function cashFlowReport(input: ReportInput, cols: Range[], subtitle: stri
 
 export const LEDGER_ROW_CAP = 5000
 
-export function generalLedgerReport(input: ReportInput, range: Range, filter: LedgerFilter, subtitle: string): ReportTable {
+const TAGGABLE = new Set(['invoice', 'expense', 'bill', 'bank'])
+
+/** The engagement, else project, else client a posting is tagged to, in words. */
+function taggedTo(dims: Posting['dims'], lookups: DimensionLookups | undefined): string {
+  if (!dims || !lookups) return ''
+  if (dims.engagement) return dimensionName('engagement', dims.engagement, lookups)
+  if (dims.project) return dimensionName('project', dims.project, lookups)
+  if (dims.client) return dimensionName('client', dims.client, lookups)
+  return ''
+}
+
+export function generalLedgerReport(input: ReportInput, range: Range, filter: LedgerFilter, subtitle: string, lookups?: DimensionLookups): ReportTable {
   const byCode = new Map(input.accounts.map((a) => [a.code, a]))
   const q = filter.q?.trim().toLowerCase()
   const postings = input.ledger.postings
@@ -379,13 +391,22 @@ export function generalLedgerReport(input: ReportInput, range: Range, filter: Le
       label: p.description,
       code: p.code,
       href: sourceHref(p) ?? undefined,
-      cells: [p.date, `${p.code} ${a?.name ?? ''}`.trim(), SOURCE_LABEL[p.source.kind], p.party ?? '', p.amount > 0 ? p.amount : null, p.amount < 0 ? -p.amount : null],
-      hrefs: [null, accountHref(p.code, range.from, range.to), null, p.party ? ledgerHref(range, { party: p.party }) : null, null, null],
+      cells: [
+        p.date,
+        `${p.code} ${a?.name ?? ''}`.trim(),
+        SOURCE_LABEL[p.source.kind],
+        p.party ?? '',
+        taggedTo(p.dims, lookups),
+        p.amount > 0 ? p.amount : null,
+        p.amount < 0 ? -p.amount : null,
+      ],
+      hrefs: [null, accountHref(p.code, range.from, range.to), null, p.party ? ledgerHref(range, { party: p.party }) : null, null, null, null],
+      tag: lookups && TAGGABLE.has(p.source.kind) ? { kind: p.source.kind as 'invoice' | 'expense' | 'bill' | 'bank', id: p.source.id, dims: p.dims ?? {} } : undefined,
     }
   })
   const dr = sum(postings.map((p) => Math.max(p.amount, 0)))
   const cr = sum(postings.map((p) => Math.max(-p.amount, 0)))
-  rows.push({ kind: 'total', label: `${postings.length} postings`, cells: [null, null, null, null, dr, cr] })
+  rows.push({ kind: 'total', label: `${postings.length} postings`, cells: [null, null, null, null, null, dr, cr] })
 
   const filters = [
     filter.account ? `account ${filter.account} ${byCode.get(filter.account)?.name ?? ''}`.trim() : null,
@@ -403,6 +424,7 @@ export function generalLedgerReport(input: ReportInput, range: Range, filter: Le
       { label: 'Account', format: 'text' },
       { label: 'Source', format: 'text' },
       { label: 'Party', format: 'text' },
+      { label: 'Tagged to', format: 'text' },
       { label: 'Debit', format: 'money' },
       { label: 'Credit', format: 'money' },
     ],
@@ -573,6 +595,107 @@ export function vatTable(returns: VatReturn[], cols: Range[], subtitle: string, 
     rows,
     notes: ['Invoice basis, from invoices and expenses on their dates. The VAT return page has the quarter by quarter detail.'],
     warnings: registered ? [] : ['Trailhead is not VAT registered, so this shows what the boxes would hold, not a return to file.'],
+  }
+}
+
+// ── Profitability ────────────────────────────────────────
+
+/**
+ * Income, costs and profit for each client, engagement, project or
+ * workstream, with the hours logged against it. Costs only count where the
+ * bill, expense or bank line is tagged, so untagged overheads sit in
+ * Not assigned rather than being spread.
+ */
+export function profitabilityReport(
+  input: ReportInput,
+  range: Range,
+  by: Dimension,
+  lookups: DimensionLookups,
+  time: TimeEntryDims[],
+  filter: DimensionFilter,
+  subtitle: string
+): ReportTable {
+  const byCode = new Map(input.accounts.map((a) => [a.code, a]))
+  type Acc = { income: number; direct: number; other: number; minutes: number }
+  const groups = new Map<string, Acc>()
+  const slot = (key: string) => {
+    let g = groups.get(key)
+    if (!g) groups.set(key, (g = { income: 0, direct: 0, other: 0, minutes: 0 }))
+    return g
+  }
+  const detail: Posting[] = []
+  for (const p of input.ledger.postings) {
+    if (p.date < range.from || p.date > range.to) continue
+    const a = byCode.get(p.code)
+    if (!a || !isPnl(a.type) || a.subtype === 'tax') continue
+    const g = slot(p.dims?.[by] ?? 'none')
+    if (a.type === 'income') g.income -= p.amount
+    else if (a.subtype === 'cost_of_sales') g.direct += p.amount
+    else g.other += p.amount
+    detail.push(p)
+  }
+  for (const t of time) {
+    if (t.date < range.from || t.date > range.to) continue
+    let ok = true
+    for (const [d, want] of Object.entries(filter) as Array<[Dimension, string | undefined]>) {
+      if (!want || d === by) continue
+      if (want === 'none' ? t.dims[d] : t.dims[d] !== want) ok = false
+    }
+    if (!ok) continue
+    if (filter[by] && (filter[by] === 'none' ? t.dims[by] : t.dims[by] !== filter[by])) continue
+    slot(t.dims[by] ?? 'none').minutes += t.minutes
+  }
+
+  const rowsFor = [...groups]
+    .map(([key, g]) => {
+      const income = roundMoney(g.income)
+      const direct = roundMoney(g.direct)
+      const other = roundMoney(g.other)
+      const profit = roundMoney(income - direct - other)
+      const hours = Math.round((g.minutes / 60) * 100) / 100
+      return { key, name: dimensionName(by, key, lookups), income, direct, other, profit, hours }
+    })
+    .filter((r) => nz([r.income, r.direct, r.other, r.hours]))
+    .sort((x, y) => (x.key === 'none' ? 1 : 0) - (y.key === 'none' ? 1 : 0) || y.income - x.income || x.name.localeCompare(y.name))
+
+  const margin = (profit: number, income: number) => (income === 0 ? null : Math.round((profit / income) * 10000) / 10000)
+  const perHour = (income: number, hours: number) => (hours === 0 ? null : roundMoney(income / hours))
+  const rows: ReportRow[] = rowsFor.map((r) => {
+    const dims = { ...filter, [by]: r.key }
+    const inc = ledgerHref(range, { type: 'income', dims })
+    const cost = ledgerHref(range, { type: 'expense', dims })
+    return {
+      kind: 'line',
+      label: r.name,
+      cells: [r.income, r.direct, r.other, r.profit, margin(r.profit, r.income), r.hours || null, perHour(r.income, r.hours)],
+      hrefs: [inc, cost, cost, null, null, null, null],
+    }
+  })
+  const t = (k: 'income' | 'direct' | 'other' | 'profit' | 'hours') => roundMoney(rowsFor.reduce((s, r) => s + r[k], 0))
+  rows.push({ kind: 'total', label: 'Total', cells: [t('income'), t('direct'), t('other'), t('profit'), margin(t('profit'), t('income')), t('hours') || null, perHour(t('income'), t('hours'))] })
+
+  const label = DIMENSION_LABELS[by]
+  return {
+    key: 'profitability',
+    title: `Profit by ${label.toLowerCase()}`,
+    subtitle,
+    columns: [
+      { label: 'Income', format: 'money' },
+      { label: 'Direct costs', format: 'money' },
+      { label: 'Other costs', format: 'money' },
+      { label: 'Profit', format: 'money' },
+      { label: 'Margin', format: 'pct' },
+      { label: 'Hours', format: 'number' },
+      { label: 'Income per hour', format: 'money' },
+    ],
+    rows,
+    notes: [
+      `Income and costs by ${label.toLowerCase()}, net of VAT, before corporation tax. Hours are from the timesheet.`,
+      'A cost counts against a client, engagement or project only when its invoice, expense, bill or bank line is tagged. Everything else is in Not assigned.',
+      'Direct costs are cost of sales accounts; other costs are overheads and staff costs.',
+    ],
+    warnings: [],
+    detail,
   }
 }
 

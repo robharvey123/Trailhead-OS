@@ -20,6 +20,8 @@ export interface ReportDef {
   compares: CompareKind[]
   /** The Excel export adds a month by month sheet. */
   monthlySheet: boolean
+  /** Can be narrowed to a client, engagement, project or workstream. */
+  dimensions?: boolean
 }
 
 const ALL: CompareKind[] = ['none', 'prior', 'year', 'months']
@@ -34,6 +36,7 @@ export const REPORTS: ReportDef[] = [
     defaults: { kind: 'ytd', compare: 'none' },
     compares: ALL,
     monthlySheet: true,
+    dimensions: true,
   },
   {
     key: 'balance-sheet',
@@ -74,6 +77,7 @@ export const REPORTS: ReportDef[] = [
     defaults: { kind: 'ytd', compare: 'none' },
     compares: ALL,
     monthlySheet: true,
+    dimensions: true,
   },
   {
     key: 'spend-by-supplier',
@@ -84,6 +88,18 @@ export const REPORTS: ReportDef[] = [
     defaults: { kind: 'ytd', compare: 'none' },
     compares: ALL,
     monthlySheet: true,
+    dimensions: true,
+  },
+  {
+    key: 'profitability',
+    title: 'Profit by client, engagement or project',
+    description: 'Income, costs, margin and hours for each client, engagement, project or workstream.',
+    group: 'Analysis',
+    basis: 'period',
+    defaults: { kind: 'ytd', compare: 'none' },
+    compares: ['none'],
+    monthlySheet: false,
+    dimensions: true,
   },
   {
     key: 'general-ledger',
@@ -94,6 +110,7 @@ export const REPORTS: ReportDef[] = [
     defaults: { kind: 'month', compare: 'none' },
     compares: ['none'],
     monthlySheet: false,
+    dimensions: true,
   },
   {
     key: 'aged',

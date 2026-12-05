@@ -6,6 +6,7 @@ import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { PERIOD_KEYS, periodRange, profitAndLoss, thresholdTracker } from '@/lib/books/books'
 import { loadBooks, londonToday } from '@/lib/books/data'
+import { listSavedReports, savedHref } from '@/lib/books/reports/saved'
 import { getCompanySettings } from '@/lib/company-settings'
 import { formatMoney } from '@/lib/money'
 import { createClient } from '@/lib/supabase/server'
@@ -55,11 +56,13 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
   const resolved = searchParams ? await searchParams : undefined
   const today = londonToday()
   const period = periodRange(resolved?.period, today)
-  const [books, settings, workstreamRes] = await Promise.all([
+  const [books, settings, workstreamRes, saved] = await Promise.all([
     loadBooks(supabase),
     getCompanySettings(supabase),
     supabase.from('workstreams').select('id, label').order('sort_order'),
+    listSavedReports(supabase as unknown as Parameters<typeof listSavedReports>[0]),
   ])
+  const pinned = saved.reports.filter((r) => r.pinned)
   const periodSales = books.sales.filter((s) => s.date >= period.from && s.date <= period.to).reverse()
   const uncategorised = periodSales.filter((s) => !s.workstreamId).length
   const pnl = profitAndLoss(books.sales, books.purchases, period.from, period.to, { vatRegistered: settings.vat_registered })
@@ -84,6 +87,17 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
         }
         tabs={<BooksTabs active="/books" />}
       />
+
+      {pinned.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="os-label">Pinned reports</span>
+          {pinned.map((r) => (
+            <Link key={r.id} href={savedHref(r)} className="btn btn-ghost">
+              {r.name}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {PERIOD_KEYS.map((key) => (
