@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import PageHeader from '@/components/ui/PageHeader'
-import PricingTierSelector from './PricingTierSelector'
 import EntityCombobox from './EntityCombobox'
 import { apiFetch } from '@/lib/api-fetch'
 import QuoteDocument from '@/components/quote/QuoteDocument'
@@ -251,7 +250,6 @@ export default function QuoteForm({
   const [lineItemsMode, setLineItemsMode] = useState<'empty' | 'auto' | 'manual'>(
     initialQuote?.line_items.length ? 'manual' : 'empty'
   )
-  const [showTierNotice, setShowTierNotice] = useState(false)
 
   const filteredContacts = useMemo(
     () => contacts.filter((contact) => !accountId || contact.account_id === accountId),
@@ -293,12 +291,6 @@ export default function QuoteForm({
     setLineItems((current) => (current.length === 1 ? current : current.filter((item) => item.id !== id)))
   }
 
-  function applyStarterItemsForTier(tier: PricingTier) {
-    setLineItems(buildStarterLineItems(pricingType, tier))
-    setLineItemsMode('auto')
-    setShowTierNotice(false)
-  }
-
   function applyQuoteToForm(nextQuote: Quote) {
     setQuoteRecord(nextQuote)
     setTitle(nextQuote.title)
@@ -322,7 +314,6 @@ export default function QuoteForm({
     setPricingTierId(nextQuote.pricing_tier_id ?? null)
     setPricingTier(nextQuote.pricing_tier ?? null)
     setLineItemsMode(nextQuote.line_items.length ? 'manual' : 'empty')
-    setShowTierNotice(false)
     setError(null)
   }
 
@@ -574,30 +565,7 @@ export default function QuoteForm({
               />
             </label>
 
-            <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_200px]">
-              <div className="space-y-2">
-                <span className="field-label block">Pricing tier</span>
-                <PricingTierSelector
-                  value={pricingTierId}
-                  autoApplyInitialSelection={!initialQuote}
-                  onChange={(tier) => {
-                    setPricingTierId(tier?.id ?? null)
-                    setPricingTier(tier)
-                  }}
-                  onRatesApplied={(tier) => {
-                    setPricingTierId(tier.id)
-                    setPricingTier(tier)
-
-                    if (lineItems.length === 0) {
-                      applyStarterItemsForTier(tier)
-                      return
-                    }
-
-                    setLineItemsMode('manual')
-                    setShowTierNotice(true)
-                  }}
-                />
-              </div>
+            <div className="mt-5">
               <div className="space-y-2">
                 <span className="field-label block">Pricing type</span>
                 <div className="flex flex-wrap gap-1.5">
@@ -616,14 +584,6 @@ export default function QuoteForm({
               </div>
             </div>
 
-            {showTierNotice ? (
-              <div className="mt-4 flex items-start justify-between gap-4 rounded-card border border-[color:var(--accent)]/30 bg-[var(--accent-dim)] px-4 py-3 text-sm text-[color:var(--accent-strong)]">
-                <p>Tier updated. Adjust line rates by hand if needed.</p>
-                <button type="button" onClick={() => setShowTierNotice(false)} className="btn btn-ghost btn-sm shrink-0">
-                  Dismiss
-                </button>
-              </div>
-            ) : null}
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
               <span className="field-label">Lines</span>
@@ -642,7 +602,7 @@ export default function QuoteForm({
             <div className="mt-2 space-y-3">
               {lineItems.length === 0 ? (
                 <div className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-6 text-center text-sm text-[color:var(--text-3)]">
-                  No lines yet. Pick a pricing tier to start from its rates, or add your own.
+                  No lines yet. Add a line or a monthly package below.
                 </div>
               ) : null}
               {lineItems.map((item) => (
