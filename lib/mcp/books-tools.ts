@@ -15,6 +15,7 @@ import { loadLedger, type LedgerContext } from '@/lib/books/ledger-data'
 import { assetValue, parseAdjustmentInput, registerAgreement, taxComputation, taxDueDate } from '@/lib/books/year-end'
 import { recordCoworkWrite } from '@/lib/cowork-audit'
 import { listBankTransactions } from '@/lib/db/bank'
+import { unmatchBankLine } from '@/lib/bank/release'
 import { supabaseService } from '@/lib/supabase/service'
 import type { BankReviewStatus } from '@/lib/types'
 import { REPORTS, reportDef } from '@/lib/books/reports/catalogue'
@@ -328,12 +329,18 @@ const explainBankLine = tool({
 
 const reopenBankLine = tool({
   name: 'books_reopen_bank_line',
-  description: 'Undo the coding of an explained or dismissed bank line: back to "new" (suspense), and off any bill it paid.',
+  description:
+    'Undo the coding of a bank line: back to "new" (suspense). An explained line comes off any bill it paid; a matched line has the invoice payment the match recorded deleted, so the invoice drops back to sent/overdue/part_paid.',
   inputSchema: z.object({ id: z.string().uuid() }),
   handler: async (input) => {
-    const { data: tx } = await db.from('bank_transactions').select('id, review_status, ledger_account_code').eq('id', input.id).maybeSingle<{ id: string; review_status: string; ledger_account_code: string | null }>()
+    const { data: tx } = await db.from('bank_transactions').select('id, review_status, ledger_account_code, invoice_id').eq('id', input.id).maybeSingle<{ id: string; review_status: string; ledger_account_code: string | null; invoice_id: string | null }>()
     if (!tx) throw new Error('Bank line not found')
-    if (tx.review_status !== 'explained' && tx.review_status !== 'ignored') throw new Error('Only explained or dismissed lines can be reopened here')
+    if (tx.review_status === 'matched') {
+      const result = await unmatchBankLine(tx.id, db)
+      void recordCoworkWrite({ action: 'update', entity: 'bank_transaction', entityId: tx.id, summary: `Unmatched a bank line from its invoice (${result.deleted_payments} payment${result.deleted_payments === 1 ? '' : 's'} deleted)`, before: tx })
+      return { ok: true, ...result }
+    }
+    if (tx.review_status !== 'explained' && tx.review_status !== 'ignored') throw new Error('Only explained, dismissed or matched lines can be reopened here')
     const { error } = await db.from('bank_transactions').update({ review_status: 'new', reviewed_at: null, ledger_account_code: null, bill_id: null }).eq('id', input.id)
     if (error) throw new Error(error.message)
     void recordCoworkWrite({ action: 'update', entity: 'bank_transaction', entityId: tx.id, summary: `Reopened a bank line (was ${tx.review_status}${tx.ledger_account_code ? ` to ${tx.ledger_account_code}` : ''})`, before: tx })

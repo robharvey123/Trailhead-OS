@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import type { Invoice, InvoiceStatus } from '@/lib/types'
+import { releaseBankLinesForInvoice } from '@/lib/bank/release'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
@@ -99,7 +100,8 @@ export async function updateInvoice(
 /** Soft-delete: stamp deleted_at. Never hard-deletes (invoices are referenced
  *  by payments/ledgers/stripe). Restore by setting deleted_at back to null.
  *  Any billed time entries and expenses linked to the invoice are released back
- *  to unbilled first, so the hours/expenses reappear on the invoice form. */
+ *  to unbilled first, so the hours/expenses reappear on the invoice form, and
+ *  its bank lines are unmatched and unlinked from its payments. */
 export async function softDeleteInvoice(id: string, client?: SupabaseClient): Promise<void> {
   const supabase = await getSupabase(client)
 
@@ -114,6 +116,9 @@ export async function softDeleteInvoice(id: string, client?: SupabaseClient): Pr
     .update({ billed: false, invoice_id: null })
     .eq('invoice_id', id)
   if (expenseError) throw new Error(expenseError.message || 'Failed to release billed expenses')
+
+  // Bank lines matched to (or suggested for) this invoice go back to the feed.
+  await releaseBankLinesForInvoice(id)
 
   const { error } = await supabase
     .from('invoices')
