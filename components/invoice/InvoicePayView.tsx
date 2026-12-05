@@ -34,9 +34,11 @@ export default function InvoicePayView({
   const settled = balance <= 0.005
   const today = londonDate()
   const overdueDays = invoice.due_date && !settled ? daysBetween(invoice.due_date, today) : 0
-  const { rows: bankRows, swift } = bankTransferRows(ctx)
-  const cardReady = !settled && cardAvailable
-  const stripeLink = !settled && !cardReady && currency === 'GBP' && amountPaid === 0 ? invoice.stripe_payment_link ?? null : null
+  const directDebit = !settled ? ctx.directDebit : null
+  const { rows: allBankRows, swift } = bankTransferRows(ctx)
+  const bankRows = directDebit ? [] : allBankRows
+  const cardReady = !settled && !directDebit && cardAvailable
+  const stripeLink = !settled && !directDebit && !cardReady && currency === 'GBP' && amountPaid === 0 ? invoice.stripe_payment_link ?? null : null
   const lastPaidOn = payments.reduce<string | null>((max, p) => (!max || p.paid_on > max ? p.paid_on : max), null)
 
   const status = settled
@@ -105,6 +107,16 @@ export default function InvoicePayView({
             <p className="mt-2 text-sm text-[color:var(--text-2)]">
               {formatMoney(amountPaid, currency)} of {formatMoney(totals.total, currency)} already received. Thank you.
             </p>
+          ) : null}
+
+          {directDebit ? (
+            <div className="mt-6 border-t border-[color:var(--border)] pt-5">
+              <h2 className="text-sm font-semibold text-[color:var(--text)]">Paid by Direct Debit</h2>
+              <p className="mt-1 text-sm text-[color:var(--text-2)]">
+                We will collect {formatMoney(balance, currency)} from your account
+                {directDebit.chargeDate ? ` on or just after ${formatInvoiceDate(directDebit.chargeDate)}` : ''}. There is nothing you need to do.
+              </p>
+            </div>
           ) : null}
 
           {!settled && bankRows.length > 0 ? (

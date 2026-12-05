@@ -19,6 +19,7 @@ import {
   type LedgerBankAccount,
   type LedgerBankLine,
   type LedgerExpense,
+  type LedgerGoCardlessFee,
   type LedgerJournal,
   type LedgerPayment,
   type YearEnd,
@@ -127,8 +128,8 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
       all<{ id: string; external_id: string; currency: string; balance: number; name: string | null; provider: string }>((f, t) =>
         supabase.from('bank_accounts').select('id, external_id, currency, balance, name, provider').order('id').range(f, t)
       ),
-      all<{ id: string; invoice_id: string; paid_on: string; amount: number; currency: string | null; bank_transaction_id: string | null }>((f, t) =>
-        supabase.from('invoice_payments').select('id, invoice_id, paid_on, amount, currency, bank_transaction_id').order('id').range(f, t)
+      all<{ id: string; invoice_id: string; paid_on: string; amount: number; currency: string | null; bank_transaction_id: string | null; method: string | null }>((f, t) =>
+        supabase.from('invoice_payments').select('id, invoice_id, paid_on, amount, currency, bank_transaction_id, method').order('id').range(f, t)
       ),
       all<{
         id: string
@@ -202,6 +203,7 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
     amount: Number(p.amount) || 0,
     currency: p.currency ?? 'GBP',
     bankTransactionId: p.bank_transaction_id,
+    method: p.method,
   }))
 
   const purchaseVat = new Map(books.purchases.map((p) => [p.id, p.vatGbp]))
@@ -267,6 +269,7 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
     bills: billList.bills,
     fixedAssets: assetList.assets,
     adjustments,
+    gocardlessFees: await loadGoCardlessFees(supabase),
     vatRegistered: settings.vat_registered,
     booksStart,
   })
@@ -277,4 +280,19 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
     adjustments,
     lockDate,
   }
+}
+
+/** GoCardless payout fees. Empty until the retainers migration is run. */
+async function loadGoCardlessFees(supabase: SupabaseClient): Promise<LedgerGoCardlessFee[]> {
+  const { data, error } = await supabase
+    .from('gocardless_payouts')
+    .select('id, arrival_date, deducted_fees, reference, created_at')
+    .gt('deducted_fees', 0)
+  if (error || !data) return []
+  return data.map((r) => ({
+    id: r.id as string,
+    date: ((r.arrival_date as string | null) ?? (r.created_at as string)).slice(0, 10),
+    amount: Number(r.deducted_fees) || 0,
+    reference: (r.reference as string | null) ?? null,
+  }))
 }

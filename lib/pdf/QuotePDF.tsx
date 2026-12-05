@@ -76,7 +76,7 @@ const s = StyleSheet.create({
 })
 
 function itemPrice(item: PublicQuoteItem): string {
-  return item.included ? 'Included' : gbp(item.line_total)
+  return item.included ? 'Included' : item.monthly ? `${gbp(item.line_total)} a month` : gbp(item.line_total)
 }
 
 function Footer({ quote }: { quote: PublicQuote }) {
@@ -180,9 +180,16 @@ function ProposalDocument({
             </View>
           ) : null}
           <View style={s.totalRow}>
-            <Text>Total</Text>
+            <Text>{totals.monthly.total > 0 ? 'One-off total' : 'Total'}</Text>
             <Text>{gbp(totals.total)}</Text>
           </View>
+          {totals.monthly.total > 0 ? (
+            <View style={s.totalRow}>
+              <Text>Each month{quote.vat_rate > 0 ? ' incl. VAT' : ''}</Text>
+              <Text>{gbp(totals.monthly.total)}</Text>
+            </View>
+          ) : null}
+          {totals.monthly.total > 0 ? <Text style={s.extrasNote}>Monthly fees are invoiced each month and paid by Direct Debit.</Text> : null}
           {notChosen.length > 0 ? (
             <Text style={s.extrasNote}>
               {notChosen.length} optional extra{notChosen.length === 1 ? '' : 's'} not included, listed below
@@ -194,7 +201,10 @@ function ProposalDocument({
           <View wrap={false}>
             <View style={s.payBox}>
               <View>
-                <Text style={s.payTitle}>Accept {gbp(totals.total)} online</Text>
+                <Text style={s.payTitle}>
+                  Accept {totals.total > 0 ? gbp(totals.total) : `${gbp(totals.monthly.total)} a month`}
+                  {totals.total > 0 && totals.monthly.total > 0 ? ` plus ${gbp(totals.monthly.total)} a month` : ''} online
+                </Text>
                 <Text style={s.paySub}>Switch options on or off, see the total update, and accept in a couple of clicks.</Text>
               </View>
               <Link src={proposalUrl} style={s.payButton}>

@@ -84,6 +84,18 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
   const cardNoButton = card.replace('__BUTTON__', '')
 
   const cardWithButton = card.replace('__BUTTON__', button)
+  if (bundle.directDebit && !settled) {
+    const when = bundle.directDebit.chargeDate ? ` on or just after ${escapeHtml(formatInvoiceDate(bundle.directDebit.chargeDate))}` : ''
+    const ddNote = `<p style="margin:18px 0 0;font-size:14px;color:${BRAND.navy};font-weight:600">Paid by Direct Debit</p>
+      <p style="margin:4px 0 0;font-size:13px;color:${BRAND.body}">We will collect this from your account${when}. There is nothing you need to do.</p>
+      ${payUrl ? `<p style="margin:14px 0 0"><a href="${escapeHtml(payUrl)}" style="color:${BRAND.blueInk}">View invoice online</a></p>` : ''}`
+    return `<div style="font-family:${EMAIL_FONT};font-size:15px;line-height:1.55;color:${BRAND.body};max-width:580px">
+    ${paragraphs(message)}
+    ${cardNoButton}${ddNote}
+    <p style="margin:22px 0 0;font-size:12px;color:${BRAND.slate}">A PDF copy is attached.</p>
+    ${companySettings ? renderCompanyEmailFooterHtml(companySettings) : `<p style="margin:24px 0 0;font-size:12px;color:${BRAND.slate}">${escapeHtml(COMPANY.name)}</p>`}
+  </div>`
+  }
   return `<div style="font-family:${EMAIL_FONT};font-size:15px;line-height:1.55;color:${BRAND.body};max-width:580px">
     ${paragraphs(message)}
     ${settled ? cardWithButton : `${cardNoButton}${bankBlock(bundle)}${button}`}
@@ -98,6 +110,11 @@ function buildInvoiceEmailText(message: string, bundle: InvoiceBundle, payUrl: s
   const lines = [message.trim(), '', `Invoice ${bundle.invoice.invoice_number}`]
   lines.push(bundle.balance > 0.005 ? `Amount due: ${formatMoney(bundle.balance, currency)}` : 'Paid in full. Thank you.')
   if (bundle.invoice.due_date && bundle.balance > 0.005) lines.push(`Due: ${formatInvoiceDate(bundle.invoice.due_date)}`)
+  if (bundle.balance > 0.005 && bundle.directDebit) {
+    lines.push('', `Paid by Direct Debit: we will collect this from your account${bundle.directDebit.chargeDate ? ` on or just after ${formatInvoiceDate(bundle.directDebit.chargeDate)}` : ''}. There is nothing you need to do.`)
+    if (payUrl) lines.push('', `View online: ${payUrl}`)
+    return lines.join('\n')
+  }
   if (bundle.balance > 0.005) {
     const { rows } = bankTransferRows(bundle)
     if (rows.length > 0) lines.push('', `Pay by bank transfer, in ${currency}:`, ...rows.map(([k, v]) => `${k}: ${v}`))

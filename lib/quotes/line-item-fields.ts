@@ -9,7 +9,7 @@ import { QUOTE_LINE_ITEM_DETAIL_MAX, type QuoteLineItem, type QuoteScope } from 
  * Absent or invalid values are omitted rather than written as defaults, so
  * existing JSONB rows keep their shape.
  */
-export type QuoteLineItemExtras = Pick<QuoteLineItem, 'optional' | 'default_selected' | 'detail'>
+export type QuoteLineItemExtras = Pick<QuoteLineItem, 'optional' | 'default_selected' | 'detail' | 'billing' | 'package_id'>
 
 export function pickLineItemExtras(record: Record<string, unknown>): QuoteLineItemExtras {
   const extras: QuoteLineItemExtras = {}
@@ -23,6 +23,13 @@ export function pickLineItemExtras(record: Record<string, unknown>): QuoteLineIt
   if (typeof record.detail === 'string') {
     const detail = record.detail.trim().slice(0, QUOTE_LINE_ITEM_DETAIL_MAX).trim()
     if (detail) extras.detail = detail
+  }
+
+  // Only the exact string 'monthly' marks a recurring line. Anything else is one-off.
+  if (record.billing === 'monthly') extras.billing = 'monthly'
+
+  if (typeof record.package_id === 'string' && /^[0-9a-f-]{36}$/i.test(record.package_id.trim())) {
+    extras.package_id = record.package_id.trim().toLowerCase()
   }
 
   return extras

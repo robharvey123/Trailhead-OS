@@ -23,6 +23,12 @@ export interface InvoiceBundle {
   amountPaid: number
   /** Outstanding balance, never below zero. */
   balance: number
+  /**
+   * Set when a retainer collects this invoice by Direct Debit and the client's
+   * mandate can be charged: the email and client page then say it will be
+   * collected instead of asking for a transfer.
+   */
+  directDebit: { chargeDate: string | null } | null
 }
 
 type RemittanceClient = Parameters<typeof getRemittanceAccountsForInvoice>[1]
@@ -47,5 +53,29 @@ export async function loadInvoiceBundle(invoice: Invoice, client: SupabaseClient
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
   const amountPaid = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0))
   const balance = Math.max(roundMoney(totals.total - amountPaid), 0)
-  return { invoice, contact, account, workstream, companySettings, bankAccount, payments, remittanceAccounts, totals, amountPaid, balance }
+  const directDebit = balance > 0.005 ? await loadDirectDebit(invoice, client).catch(() => null) : null
+  return { invoice, contact, account, workstream, companySettings, bankAccount, payments, remittanceAccounts, totals, amountPaid, balance, directDebit }
+}
+
+const LIVE_COLLECTION = new Set(['pending_customer_approval', 'pending_submission', 'submitted', 'confirmed'])
+
+async function loadDirectDebit(invoice: Invoice, client: SupabaseClient): Promise<InvoiceBundle['directDebit']> {
+  if (!invoice.retainer_id) return null
+  const { data: retainer } = await client
+    .from('retainers')
+    .select('collection_method, gocardless_mandate_id, mandate_status')
+    .eq('id', invoice.retainer_id)
+    .maybeSingle<{ collection_method: string; gocardless_mandate_id: string | null; mandate_status: string | null }>()
+  if (!retainer || retainer.collection_method !== 'direct_debit' || !retainer.gocardless_mandate_id) return null
+  if (!['pending_submission', 'submitted', 'active'].includes(retainer.mandate_status ?? '')) return null
+  const { data: payments } = await client
+    .from('gocardless_payments')
+    .select('status, charge_date')
+    .eq('invoice_id', invoice.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  const latest = (payments?.[0] as { status: string; charge_date: string | null } | undefined) ?? null
+  // A failed or cancelled collection means the client should pay another way.
+  if (latest && !LIVE_COLLECTION.has(latest.status)) return null
+  return { chargeDate: latest?.charge_date ?? invoice.due_date ?? null }
 }

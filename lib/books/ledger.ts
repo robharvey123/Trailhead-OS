@@ -6,6 +6,8 @@
 //
 //   Invoice issued      Dr Trade debtors (gross)   Cr Sales (net), Cr VAT
 //   Invoice payment     Dr Bank                    Cr Trade debtors
+//   Direct Debit        Dr GoCardless clearing     Cr Trade debtors (the payout line is explained to 1260)
+//   GoCardless fees     Dr Bank charges            Cr GoCardless clearing
 //   Expense             Dr cost account (+ VAT)    Cr Bank, or Cr Director's loan when paid personally
 //   Bank line, other    Dr/Cr Bank                 Cr/Dr the account it is explained to, else Suspense
 //   Bank fee            Dr Bank charges            Cr Bank
@@ -38,6 +40,7 @@ export const CODES = {
   debtors: '1100',
   creditors: '2100',
   notInFeed: '1250',
+  gocardless: '1260',
   transfers: '1290',
   unknownBank: '1299',
   vat: '2200',
@@ -107,6 +110,16 @@ export interface LedgerPayment {
   amount: number
   currency: string
   bankTransactionId: string | null
+  /** invoice_payments.method. 'direct_debit' lands in GoCardless clearing until paid out. */
+  method?: string | null
+}
+
+/** Fees GoCardless kept from one payout, in pounds. */
+export interface LedgerGoCardlessFee {
+  id: string
+  date: string
+  amount: number
+  reference: string | null
 }
 
 export interface LedgerExpense {
@@ -175,6 +188,8 @@ export interface LedgerInput {
   fixedAssets?: FixedAsset[]
   /** Accruals, prepayments, deferred and accrued income. */
   adjustments?: PeriodAdjustment[]
+  /** GoCardless payout fees. */
+  gocardlessFees?: LedgerGoCardlessFee[]
   vatRegistered: boolean
   /** The first day the books cover. Records before it are left out: the
    * opening balances journal carries them. */
@@ -308,7 +323,17 @@ export function buildLedger(input: LedgerInput): Ledger {
       post(p.date, CODES.currency, debtorValue - lineValue, `${label}, exchange difference`, 'payment', p.id, party)
     } else {
       if (line) used.add(line.id)
-      post(p.date, CODES.notInFeed, debtorValue, label, 'payment', p.id, party)
+      const holding = p.method === 'direct_debit' && known.has(CODES.gocardless) ? CODES.gocardless : CODES.notInFeed
+      post(p.date, holding, debtorValue, label, 'payment', p.id, party)
+    }
+  }
+
+  // GoCardless keeps its fees from each payout.
+  if (known.has(CODES.gocardless)) {
+    for (const fee of input.gocardlessFees ?? []) {
+      const label = `GoCardless fees${fee.reference ? `, payout ${fee.reference}` : ''}`
+      post(fee.date, CODES.bankCharges, fee.amount, label, 'bank', fee.id, 'GoCardless')
+      post(fee.date, CODES.gocardless, -fee.amount, label, 'bank', fee.id, 'GoCardless')
     }
   }
 

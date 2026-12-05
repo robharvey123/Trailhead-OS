@@ -123,6 +123,7 @@ export function buildPublicItems(lineItems: QuoteLineItem[], scope: QuoteScope[]
       optional,
       default_selected: optional ? item.default_selected !== false : true,
       included,
+      monthly: item.billing === 'monthly',
       duration: cleanDuration(phase?.duration),
       deliverables,
     }

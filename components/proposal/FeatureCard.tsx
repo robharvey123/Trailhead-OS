@@ -115,6 +115,7 @@ export default function FeatureCard({ item, number, selected, locked, onToggle }
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-[color:var(--border)] pt-4">
         <span className="text-base font-semibold tabular-nums text-[color:var(--text)]">
           {item.included ? 'No charge' : gbp(item.line_total)}
+          {!item.included && item.monthly ? <span className="ml-1 text-xs font-normal text-[color:var(--text-2)]">a month</span> : null}
           {!item.included && item.qty !== 1 ? (
             <span className="ml-1 text-xs font-normal text-[color:var(--text-3)]">
               ({item.qty} × {gbp(item.unit_price)})

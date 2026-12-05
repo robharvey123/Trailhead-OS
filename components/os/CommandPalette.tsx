@@ -22,6 +22,7 @@ const QUICK_ACTIONS: Array<{ label: string; sub: string; href: string }> = [
   { label: 'Engagements', sub: 'Delivery', href: '/engagements' },
   { label: 'Timesheet', sub: 'Time tracking', href: '/timesheet' },
   { label: 'Invoicing', sub: 'Money', href: '/invoicing' },
+  { label: 'Retainers', sub: 'Money', href: '/retainers' },
   { label: 'Calendar', sub: 'Schedule', href: '/calendar' },
   { label: 'Sites', sub: 'Search Console', href: '/growth' },
   { label: 'Sales seat', sub: "Francesca's view", href: '/sales/dashboard' },

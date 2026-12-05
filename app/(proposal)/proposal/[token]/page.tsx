@@ -3,6 +3,7 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { after } from 'next/server'
 import { cache } from 'react'
+import { directDebitUrl, retainerForQuote } from '@/lib/retainers/data'
 import ProposalView from '@/components/proposal/ProposalView'
 import { recordProposalView } from '@/lib/quotes/events'
 import { getProposalContextByToken } from '@/lib/quotes/public'
@@ -85,11 +86,17 @@ export default async function ProposalPage({
     )
   }
 
+  // Accepted with monthly lines: keep the Direct Debit setup one click away.
+  const retainer = quote.state === 'accepted' ? await retainerForQuote(ctx.quoteId) : null
+  const directDebitHref =
+    retainer?.public_token && !['pending_submission', 'submitted', 'active'].includes(retainer.mandate_status ?? '') ? directDebitUrl(retainer.public_token) : null
+
   return (
     <ProposalView
       quote={quote}
       token={token}
       initialSelected={selected}
+      directDebitHref={directDebitHref}
       mode="live"
       contact={{ phoneLabel: WHATSAPP_NUMBER, phoneHref: `tel:${WHATSAPP_NUMBER.replace(/\s+/g, '')}`, whatsappHref: WHATSAPP_HREF }}
     />

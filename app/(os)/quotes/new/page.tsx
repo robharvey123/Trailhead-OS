@@ -1,3 +1,4 @@
+import { listPackages } from '@/lib/retainers/packages'
 import QuoteForm from '@/components/os/QuoteForm'
 import { getAccounts } from '@/lib/db/accounts'
 import { getContacts } from '@/lib/db/contacts'
@@ -50,6 +51,7 @@ export default async function NewQuotePage({
       workstreams={workstreams}
       projects={projects}
       companySettings={companySettings}
+      packages={await listPackages(supabase)}
       initialAccountId={resolvedSearchParams?.account_id ?? ''}
       initialEnquiryId={resolvedSearchParams?.enquiry_id ?? ''}
       initialPricingTierId={resolvedSearchParams?.pricing_tier_id ?? ''}

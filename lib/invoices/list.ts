@@ -73,6 +73,7 @@ const METHOD_LABEL: Record<InvoicePaymentMethod, string> = {
   cash: 'Cash',
   cheque: 'Cheque',
   other: 'Other',
+  direct_debit: 'Direct Debit',
 }
 
 function shortDate(iso: string): string {

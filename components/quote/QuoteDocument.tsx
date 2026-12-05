@@ -142,6 +142,7 @@ export default function QuoteDocument({
                   </td>
                   <td className="whitespace-nowrap py-3 pl-3 text-right tabular-nums text-[color:var(--text)]">
                     {item.included ? 'Included' : formatMoney(item.line_total, currency)}
+                    {!item.included && item.monthly ? <span className="block text-[11px] text-[color:var(--text-3)]">a month</span> : null}
                   </td>
                 </tr>
               )
@@ -152,7 +153,7 @@ export default function QuoteDocument({
 
       <dl className="ml-auto mt-4 max-w-xs space-y-2 text-sm tabular-nums">
         <div className="flex justify-between gap-4">
-          <dt className="text-[color:var(--text-2)]">Subtotal</dt>
+          <dt className="text-[color:var(--text-2)]">{totals.monthly.total > 0 ? 'One-off subtotal' : 'Subtotal'}</dt>
           <dd className="text-[color:var(--text)]">{formatMoney(totals.subtotal, currency)}</dd>
         </div>
         {quote.vatRate > 0 ? (
@@ -162,9 +163,24 @@ export default function QuoteDocument({
           </div>
         ) : null}
         <div className="flex justify-between gap-4 border-t border-[color:var(--border)] pt-2 font-semibold">
-          <dt className="text-[color:var(--text)]">Total</dt>
+          <dt className="text-[color:var(--text)]">{totals.monthly.total > 0 ? 'One-off total' : 'Total'}</dt>
           <dd className="text-[color:var(--text)]">{formatMoney(totals.total, currency)}</dd>
         </div>
+        {totals.monthly.total > 0 ? (
+          <>
+            {quote.vatRate > 0 ? (
+              <div className="flex justify-between gap-4 pt-2">
+                <dt className="text-[color:var(--text-2)]">Monthly VAT ({quote.vatRate}%)</dt>
+                <dd className="text-[color:var(--text)]">{formatMoney(totals.monthly.vat_amount, currency)}</dd>
+              </div>
+            ) : null}
+            <div className="flex justify-between gap-4 border-t border-[color:var(--border)] pt-2 font-semibold">
+              <dt className="text-[color:var(--text)]">Each month</dt>
+              <dd className="text-[color:var(--text)]">{formatMoney(totals.monthly.total, currency)}</dd>
+            </div>
+            <p className="text-right text-xs text-[color:var(--text-3)]">Invoiced monthly, paid by Direct Debit</p>
+          </>
+        ) : null}
         {optionalOff.length > 0 ? (
           <p className="text-right text-xs text-[color:var(--text-3)]">
             {optionalOff.length} optional extra{optionalOff.length === 1 ? '' : 's'} not included
