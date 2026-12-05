@@ -86,6 +86,20 @@ export async function recordBankPayment(
   // 23505: this transaction already has its payment. Carry on and make sure the
   // feed row points at the invoice.
   if (error && error.code !== '23505') throw new Error(`Failed to record payment for ${invoice.invoice_number}: ${error.message}`)
+  if (error) {
+    // The existing payment must be on this invoice, or the feed row would
+    // claim an invoice the ledger never paid.
+    const { data: existing } = await admin
+      .from('invoice_payments')
+      .select('invoice_id, invoices(invoice_number)')
+      .eq('bank_transaction_id', tx.id)
+      .maybeSingle<{ invoice_id: string; invoices: { invoice_number: string } | null }>()
+    if (existing && existing.invoice_id !== invoice.id) {
+      throw new Error(
+        `This bank line already settles a payment on ${existing.invoices?.invoice_number ?? 'another invoice'}. Delete that payment first.`
+      )
+    }
+  }
 
   const state = await recalcInvoicePaymentState(invoice.id, admin)
   await admin

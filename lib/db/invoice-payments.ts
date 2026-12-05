@@ -5,6 +5,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
+import { releaseBankLinesForDeletedPayment } from '@/lib/bank/release'
 import { calculateTotals, roundMoney, type Invoice, type InvoicePayment, type InvoicePaymentState, type InvoiceStatus } from '@/lib/types'
 
 // Accepts the SSR session client (RLS) or the admin/service client (webhook, Cowork).
@@ -73,9 +74,12 @@ export async function updatePayment(
 
 export async function deletePayment(id: string, client?: SupabaseClient): Promise<void> {
   const supabase = await getSupabase(client)
-  const { data, error } = await supabase.from('invoice_payments').delete().eq('id', id).select('invoice_id').single()
+  const { data, error } = await supabase.from('invoice_payments').delete().eq('id', id).select('invoice_id, bank_transaction_id').single()
   if (error) throw new Error(error.message || 'Failed to delete payment')
-  await recalcInvoicePaymentState((data as { invoice_id: string }).invoice_id, supabase)
+  const deleted = data as { invoice_id: string; bank_transaction_id: string | null }
+  await recalcInvoicePaymentState(deleted.invoice_id, supabase)
+  // The bank line this payment settled goes back to the feed as unmatched.
+  await releaseBankLinesForDeletedPayment(deleted)
 }
 
 export function invoiceTotal(invoice: Pick<Invoice, 'line_items' | 'vat_rate'>): number {

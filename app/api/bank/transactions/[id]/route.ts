@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireBankAdmin } from '@/lib/revolut/admin-route'
 import { recordBankPayment } from '@/lib/revolut/sync'
+import { unmatchBankLine } from '@/lib/bank/release'
 import { checkExplainAccount } from '@/lib/books/explain'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ExpenseCategory } from '@/lib/types'
@@ -33,6 +34,7 @@ type TxRow = {
  *   { action: 'explain', ledger_account_code }  posts the line straight to a ledger account
  *   { action: 'bill', bill_id }                 pays a supplier bill: explained to Trade creditors
  *   { action: 'ignore' } | { action: 'reopen' }
+ *   { action: 'unmatch' }                       undoes an invoice match: deletes the payment it recorded
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireBankAdmin()
@@ -62,6 +64,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         .eq('id', id)
       if (upErr) throw new Error(upErr.message)
       return NextResponse.json({ ok: true })
+    }
+
+    if (action === 'unmatch') {
+      if (tx.review_status !== 'matched') {
+        return NextResponse.json({ error: 'Only matched transactions can be unmatched' }, { status: 400 })
+      }
+      const result = await unmatchBankLine(tx.id, createAdminClient() as unknown as SupabaseClient)
+      return NextResponse.json({ ok: true, ...result })
     }
 
     if (action === 'reopen') {
