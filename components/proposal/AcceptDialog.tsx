@@ -98,7 +98,7 @@ export default function AcceptDialog({ open, onClose, token, quote, selected, to
                 <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
-            <h2 id={`${id}-title`} className="mb-2 font-[family-name:var(--serif)] text-2xl font-bold text-[color:var(--text)]">
+            <h2 id={`${id}-title`} className="mb-2 text-2xl font-bold tracking-tight text-[color:var(--text)]">
               Thanks {firstName}.
             </h2>
             <p className="mb-6 text-sm text-[color:var(--text-2)]">
@@ -123,7 +123,7 @@ export default function AcceptDialog({ open, onClose, token, quote, selected, to
         ) : (
           <form onSubmit={submit} className="flex flex-1 flex-col">
             <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border)] px-6 py-4">
-              <h2 id={`${id}-title`} className="font-[family-name:var(--serif)] text-xl font-bold text-[color:var(--text)]">
+              <h2 id={`${id}-title`} className="text-xl font-bold tracking-tight text-[color:var(--text)]">
                 Accept proposal
               </h2>
               <button

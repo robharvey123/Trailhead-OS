@@ -9,6 +9,9 @@ import type { QuoteFieldOptions } from '@/components/os/QuoteHeaderFields'
 import { buildPublicItems } from '@/lib/quotes/projection'
 import { proposalUrl, publishGateFailures } from '@/lib/quotes/publish'
 import { createClient } from '@/lib/supabase/server'
+import { getCompanySettings } from '@/lib/company-settings'
+import { londonDate } from '@/lib/invoices/schedule'
+import { buildQuoteRows } from '@/lib/quotes/list'
 import type { QuoteAcceptance, QuoteEvent } from '@/lib/types'
 
 export const metadata = { title: 'Quote' }
@@ -18,12 +21,12 @@ export default async function QuoteDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams?: Promise<{ warning?: string }>
+  searchParams?: Promise<{ warning?: string; send?: string }>
 }) {
   const { id } = await params
   const resolvedSearchParams = searchParams ? await searchParams : undefined
   const supabase = await createClient()
-  const [quote, versions, events, acceptance, accounts, contacts, projects] = await Promise.all([
+  const [quote, versions, events, acceptance, accounts, contacts, projects, companySettings] = await Promise.all([
     getQuoteById(id, supabase).catch(() => null),
     getQuoteVersions(id, supabase).catch(() => []),
     supabase
@@ -42,6 +45,7 @@ export default async function QuoteDetailPage({
     getAccounts({}, supabase).catch(() => []),
     getContacts({}, supabase).catch(() => []),
     getProjects({}, supabase).catch(() => []),
+    getCompanySettings(supabase).catch(() => null),
   ])
 
   if (!quote) {
@@ -66,8 +70,30 @@ export default async function QuoteDetailPage({
     projects: projects.map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)),
   }
 
+  const [row] = buildQuoteRows({
+    quotes: [quote],
+    acceptances: acceptance
+      ? [
+          {
+            quote_id: acceptance.quote_id,
+            signer_name: acceptance.signer_name,
+            accepted_at: acceptance.accepted_at,
+            total: Number(acceptance.total) || 0,
+            manual: Boolean(acceptance.meta?.manual),
+          },
+        ]
+      : [],
+    events,
+    names: new Map([[quote.id, { client: quote.account_name ?? quote.contact_company ?? quote.contact_name ?? quote.enquiry?.biz_name ?? null, sub: quote.workstream?.label ?? null }]]),
+    invoices: new Map(quote.invoice ? [[quote.id, quote.invoice.invoice_number]] : []),
+    today: londonDate(),
+  })
+
   return (
     <QuoteDetailClient
+      row={row}
+      companySettings={companySettings}
+      openSend={resolvedSearchParams?.send === '1'}
       fieldOptions={fieldOptions}
       quote={quote}
       versions={versions}

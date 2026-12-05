@@ -163,7 +163,7 @@ export default function QuoteClientPagePanel({ quote, data }: { quote: QuoteList
                 defaultRecipient={quote.contact.email}
                 defaultSubject={`Your proposal: ${quote.title}`}
                 defaultMessage={`Hi${firstName ? ` ${firstName}` : ''},\n\nHere's the proposal for ${quote.title}. You can switch features on or off, see the total change as you go, and accept online when you're ready. The PDF is attached too.\n\nAny questions, just reply.\n\nBest,\nRob`}
-                buttonClassName="btn btn-primary w-full"
+                buttonClassName="btn btn-ghost w-full"
                 fullWidth
                 onSent={() => router.refresh()}
               />

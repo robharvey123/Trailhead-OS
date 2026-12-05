@@ -1,158 +1,81 @@
-import Link from 'next/link'
-import PageHeader from '@/components/ui/PageHeader'
-import StatusBadge from '@/components/os/StatusBadge'
-import WorkstreamBadge from '@/components/os/WorkstreamBadge'
+import QuoteListClient from '@/components/os/quotes/QuoteListClient'
 import { getQuotes } from '@/lib/db/quotes'
+import { londonDate } from '@/lib/invoices/schedule'
+import { buildQuoteKpis, buildQuoteRows, type QuoteListAcceptance, type QuoteListEvent } from '@/lib/quotes/list'
+import { proposalUrl } from '@/lib/quotes/publish'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata = { title: 'Quotes' }
 
-const QUOTE_TABS = [
-  { value: 'all', label: 'All' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'sent', label: 'Sent' },
-  { value: 'accepted', label: 'Accepted' },
-  { value: 'declined', label: 'Declined' },
-  { value: 'converted', label: 'Converted' },
-] as const
-
-function formatMoney(value: number) {
-  return `£${value.toFixed(2)}`
-}
+const TABS = new Set(['all', 'draft', 'open', 'expired', 'accepted', 'declined'])
+// Old ?status= links keep working.
+const LEGACY_TAB: Record<string, string> = { review: 'draft', sent: 'open', converted: 'accepted', rejected: 'declined' }
 
 export default async function QuotesPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ status?: string }>
+  searchParams?: Promise<{ status?: string; account?: string; q?: string }>
 }) {
-  const resolvedSearchParams = searchParams ? await searchParams : undefined
-  const activeStatus = resolvedSearchParams?.status ?? 'all'
+  const params = searchParams ? await searchParams : undefined
+  const rawTab = params?.status ?? 'all'
+  const tab = TABS.has(rawTab) ? rawTab : LEGACY_TAB[rawTab] ?? 'all'
   const supabase = await createClient()
-  const quotes = await getQuotes(
-    {
-      status:
-        activeStatus === 'draft' ||
-        activeStatus === 'sent' ||
-        activeStatus === 'accepted' ||
-        activeStatus === 'declined' ||
-        activeStatus === 'converted'
-          ? activeStatus
-          : undefined,
-    },
-    supabase
-  ).catch(() => [])
+  const quotes = await getQuotes({}, supabase).catch(() => [])
 
-  const sentValue = quotes
-    .filter((quote) => quote.status === 'sent')
-    .reduce((sum, quote) => sum + quote.totals.total, 0)
-  const currentMonth = new Date().toISOString().slice(0, 7)
-  const acceptedThisMonth = quotes.filter(
-    (quote) => quote.status === 'accepted' && quote.updated_at.slice(0, 7) === currentMonth
-  ).length
+  const ids = quotes.map((q) => q.id)
+  const [acceptRes, eventRes] = ids.length
+    ? await Promise.all([
+        supabase.from('quote_acceptances').select('quote_id, signer_name, accepted_at, total, meta').in('quote_id', ids),
+        supabase
+          .from('quote_events')
+          .select('quote_id, type, created_at')
+          .in('quote_id', ids)
+          .in('type', ['accepted', 'declined', 'question'])
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      ])
+    : [{ data: [] }, { data: [] }]
+
+  type AcceptRow = { quote_id: string; signer_name: string; accepted_at: string; total: number | string; meta: Record<string, unknown> | null }
+  const acceptances: QuoteListAcceptance[] = ((acceptRes.data ?? []) as AcceptRow[]).map((a) => ({
+    quote_id: a.quote_id,
+    signer_name: a.signer_name,
+    accepted_at: a.accepted_at,
+    total: Number(a.total) || 0,
+    manual: Boolean(a.meta?.manual),
+  }))
+  const events = (eventRes.data ?? []) as QuoteListEvent[]
+
+  const names = new Map(
+    quotes.map((q) => [q.id, { client: q.account_name ?? q.contact_company ?? q.contact_name ?? q.enquiry?.biz_name ?? null, sub: q.workstream?.label ?? null }] as const)
+  )
+  const invoices = new Map(quotes.filter((q) => q.invoice).map((q) => [q.id, q.invoice!.invoice_number]))
+
+  const today = londonDate()
+  const rows = buildQuoteRows({ quotes, acceptances, events, names, invoices, today })
+  const kpis = buildQuoteKpis(rows, today)
+  const links = Object.fromEntries(quotes.filter((q) => q.public_token).map((q) => [q.id, proposalUrl(q.public_token!)]))
+  const recipients = Object.fromEntries(
+    quotes
+      .map((q) => [q.id, q.contact?.email ?? q.enquiry?.contact_email ?? null] as const)
+      .filter((e): e is readonly [string, string] => Boolean(e[1]))
+  )
+
+  const accountIds = new Set(quotes.map((q) => q.account_id).filter(Boolean))
+  const accounts = [...new Map(quotes.filter((q) => q.account && accountIds.has(q.account_id)).map((q) => [q.account!.id, q.account!.name])).entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Commercial"
-        title="Quotes"
-        actions={
-          <Link
-            href="/quotes/new"
-            className="btn btn-primary"
-          >
-            New quote
-          </Link>
-        }
-      />
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="os-card p-5">
-          <p className="os-eyebrow">Sent quote value</p>
-          <p className="stat-value mt-3">{formatMoney(sentValue)}</p>
-        </div>
-        <div className="os-card p-5">
-          <p className="os-eyebrow">Accepted this month</p>
-          <p className="stat-value mt-3">{acceptedThisMonth}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {QUOTE_TABS.map((tab) => {
-          const href = tab.value === 'all' ? '/quotes' : `/quotes?status=${tab.value}`
-          const active = activeStatus === tab.value
-          return (
-            <Link
-              key={tab.value}
-              href={href}
-              className={`rounded-pill border px-4 py-2 text-sm transition ${
-                active
-                  ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
-                  : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:border-[color:var(--accent)] hover:text-[color:var(--text)]'
-              }`}
-            >
-              {tab.label}
-            </Link>
-          )
-        })}
-      </div>
-
-      <div className="os-card overflow-x-auto p-6">
-        {quotes.length === 0 ? (
-          <div className="rounded-card border border-dashed border-[color:var(--border)] px-4 py-10 text-center text-sm text-[color:var(--text-3)]">
-            No quotes in this view yet.
-          </div>
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className="text-left">
-              <tr>
-                <th className="os-label pb-3">Quote no.</th>
-                <th className="os-label pb-3">Title</th>
-                <th className="os-label pb-3">Account</th>
-                <th className="os-label pb-3">Contact</th>
-                <th className="os-label pb-3">Workstream</th>
-                <th className="os-label pb-3 text-right">Total</th>
-                <th className="os-label pb-3">Status</th>
-                <th className="os-label pb-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quotes.map((quote) => (
-                <tr key={quote.id} className="border-t border-[color:var(--border)]">
-                  <td className="py-4 font-medium text-[color:var(--text)]">{quote.quote_number}</td>
-                  <td className="py-4 text-[color:var(--text-2)]">{quote.title}</td>
-                  <td className="py-4 text-[color:var(--text-2)]">{quote.account_name ?? '—'}</td>
-                  <td className="py-4 text-[color:var(--text-2)]">{quote.contact_name ?? '—'}</td>
-                  <td className="py-4">
-                    {quote.workstream ? (
-                      <WorkstreamBadge
-                        label={quote.workstream.label}
-                        slug={quote.workstream.label}
-                        colour={quote.workstream.colour}
-                      />
-                    ) : (
-                      <span className="text-[color:var(--text-2)]">—</span>
-                    )}
-                  </td>
-                  <td className="py-4 text-right font-medium text-[color:var(--text)]">{formatMoney(quote.totals.total)}</td>
-                  <td className="py-4">
-                    <StatusBadge status={quote.status} kind="quote" />
-                  </td>
-                  <td className="py-4">
-                    <div className="flex flex-wrap gap-3">
-                      <Link href={`/quotes/${quote.id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
-                        View
-                      </Link>
-                      <a href={`/api/quotes/${quote.id}/pdf`} className="text-[color:var(--text-2)] hover:text-[color:var(--text)]">
-                        Download PDF
-                      </a>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+    <QuoteListClient
+      rows={rows}
+      kpis={kpis}
+      links={links}
+      recipients={recipients}
+      accounts={accounts}
+      initialTab={tab}
+      initialAccount={params?.account ?? ''}
+      initialQuery={params?.q ?? ''}
+    />
   )
 }

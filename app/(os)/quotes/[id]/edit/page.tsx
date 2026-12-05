@@ -6,6 +6,7 @@ import { getProjects } from '@/lib/db/projects'
 import { getQuoteById } from '@/lib/db/quotes'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
+import { getCompanySettings } from '@/lib/company-settings'
 
 export const metadata = { title: 'Edit quote' }
 
@@ -26,11 +27,12 @@ export default async function EditQuotePage({
     redirect(`/quotes/${quote.id}?warning=edit-blocked`)
   }
 
-  const [accounts, contacts, workstreams, projects] = await Promise.all([
+  const [accounts, contacts, workstreams, projects, companySettings] = await Promise.all([
     getAccounts({}, supabase).catch(() => []),
     getContacts({}, supabase).catch(() => []),
     getWorkstreams(supabase).catch(() => []),
     getProjects({}, supabase).catch(() => []),
+    getCompanySettings(supabase).catch(() => null),
   ])
 
   return (
@@ -39,6 +41,7 @@ export default async function EditQuotePage({
       contacts={contacts}
       workstreams={workstreams}
       projects={projects}
+      companySettings={companySettings}
       initialQuote={quote}
     />
   )

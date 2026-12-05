@@ -5,6 +5,7 @@ import { getProjectById, getProjects } from '@/lib/db/projects'
 import type { ProjectPhase } from '@/lib/types'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
+import { getCompanySettings } from '@/lib/company-settings'
 
 export const metadata = { title: 'New quote' }
 
@@ -33,12 +34,13 @@ export default async function NewQuotePage({
   const resolvedSearchParams = searchParams ? await searchParams : undefined
   const supabase = await createClient()
   const selectedProjectId = resolvedSearchParams?.project_id ?? ''
-  const [accounts, contacts, workstreams, projects, selectedProject] = await Promise.all([
+  const [accounts, contacts, workstreams, projects, selectedProject, companySettings] = await Promise.all([
     getAccounts({}, supabase).catch(() => []),
     getContacts({}, supabase).catch(() => []),
     getWorkstreams(supabase).catch(() => []),
     getProjects({}, supabase).catch(() => []),
     selectedProjectId ? getProjectById(selectedProjectId, supabase).catch(() => null) : Promise.resolve(null),
+    getCompanySettings(supabase).catch(() => null),
   ])
 
   return (
@@ -47,6 +49,7 @@ export default async function NewQuotePage({
       contacts={contacts}
       workstreams={workstreams}
       projects={projects}
+      companySettings={companySettings}
       initialAccountId={resolvedSearchParams?.account_id ?? ''}
       initialEnquiryId={resolvedSearchParams?.enquiry_id ?? ''}
       initialPricingTierId={resolvedSearchParams?.pricing_tier_id ?? ''}
