@@ -13,5 +13,6 @@ export function formatCell(c: Cell, format: ColumnFormat, row?: Pick<ReportRow, 
   if (typeof c === 'string') return format === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(c) ? dateFmt.format(new Date(`${c}T00:00:00Z`)) : c
   if (format === 'pct' || (row?.format === 'pct' && format === 'money')) return pct(c)
   if (format === 'money') return money(c)
+  if (format === 'number') return c.toLocaleString('en-GB', { maximumFractionDigits: 2 })
   return String(c)
 }

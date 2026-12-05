@@ -194,6 +194,16 @@ export interface Posting {
   source: { kind: SourceKind; id: string }
   /** Who the posting is with: the customer, supplier or merchant, where known. */
   party?: string
+  /** The client, engagement, project and workstream it belongs to, where tagged. Added after the ledger is built. */
+  dims?: PostingDims
+}
+
+/** Ids of the client account, engagement, project and workstream a posting belongs to. */
+export interface PostingDims {
+  client?: string
+  engagement?: string
+  project?: string
+  workstream?: string
 }
 
 export type IssueKind =

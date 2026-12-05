@@ -5,7 +5,8 @@ import { londonToday } from '@/lib/books/data'
 import { reportDef } from '@/lib/books/reports/catalogue'
 import { mainRange, parsePeriodSpec } from '@/lib/books/reports/period'
 import { renderReportPdf } from '@/lib/books/reports/pdf'
-import { parseLedgerFilter, runReport } from '@/lib/books/reports/run'
+import { parseDimensionFilter } from '@/lib/books/reports/dimensions'
+import { parseGroupBy, parseLedgerFilter, runReport } from '@/lib/books/reports/run'
 import { isReportKey } from '@/lib/books/reports/types'
 import { buildReportXlsx } from '@/lib/books/reports/xlsx'
 import { monthsBetween } from '@/lib/books/series'
@@ -32,9 +33,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
     const spec = parsePeriodSpec(query, londonToday(), def.defaults)
     const db = supabase as unknown as SupabaseClient
 
-    const [result, settings] = await Promise.all([runReport(db, report, { spec, filter: parseLedgerFilter(query) }), getCompanySettings(supabase)])
+    const [result, settings] = await Promise.all([runReport(db, report, { spec, filter: parseLedgerFilter(query), dims: parseDimensionFilter(query), by: parseGroupBy(query.by) }), getCompanySettings(supabase)])
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 })
-    const { table, ctx } = result
+    const { table, ctx, lookups } = result
     const companyName = settings.company_name || 'Trailhead Holdings Ltd'
     const range = mainRange(spec, ctx.yearEnd)
     const fileBase = `trailhead-${report}-${def.basis === 'period' ? `${range.from}-to-${range.to}` : range.to}`
@@ -42,7 +43,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
     if (query.format === 'xlsx') {
       let monthly = null
       if (def.monthlySheet && spec.compare !== 'months' && monthsBetween(range.from, range.to).length > 1) {
-        const m = await runReport(db, report, { spec: { ...spec, compare: 'months' }, ctx })
+        const m = await runReport(db, report, { spec: { ...spec, compare: 'months' }, filter: parseLedgerFilter(query), dims: parseDimensionFilter(query), ctx, lookups })
         if (m.ok) monthly = m.table
       }
       const file = await buildReportXlsx({ table, monthly, accounts: ctx.accounts, companyName, generatedAt: stamp() })

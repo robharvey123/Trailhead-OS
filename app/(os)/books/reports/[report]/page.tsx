@@ -9,7 +9,11 @@ import { londonToday } from '@/lib/books/data'
 import { reportDef } from '@/lib/books/reports/catalogue'
 import { formatCell } from '@/lib/books/reports/format'
 import { COMPARE_LABELS, PERIOD_KINDS, PERIOD_LABELS, parsePeriodSpec, specParams, stepSpec, type PeriodSpec } from '@/lib/books/reports/period'
-import { parseLedgerFilter, runReport } from '@/lib/books/reports/run'
+import { DIMENSIONS, DIMENSION_LABELS, parseDimensionFilter } from '@/lib/books/reports/dimensions'
+import { parseGroupBy, parseLedgerFilter, runReport } from '@/lib/books/reports/run'
+import { listSavedReports } from '@/lib/books/reports/saved'
+import { SaveReportButton } from '@/components/os/SavedReportsClient'
+import TagPicker from '@/components/os/TagPicker'
 import { isReportKey, type ReportRow } from '@/lib/books/reports/types'
 import { createClient } from '@/lib/supabase/server'
 
@@ -45,24 +49,35 @@ export default async function ReportPage({
   const query = (searchParams ? await searchParams : undefined) ?? {}
   const spec = parsePeriodSpec(query, londonToday(), def.defaults)
   const filter = parseLedgerFilter(query)
-  const result = await runReport(supabase as unknown as SupabaseClient, report, { spec, filter })
+  const dims = def.dimensions ? parseDimensionFilter(query) : {}
+  const by = parseGroupBy(query.by)
+  const db = supabase as unknown as SupabaseClient
+  const [result, saved] = await Promise.all([
+    runReport(db, report, { spec, filter, dims, by }),
+    query.saved ? listSavedReports(db) : Promise.resolve({ ready: true, reports: [] }),
+  ])
+  const savedReport = saved.reports.find((r) => r.id === query.saved) ?? null
 
-  const qs = (s: PeriodSpec, extra: Record<string, string | undefined> = {}) => {
-    const p = new URLSearchParams(specParams(s))
-    for (const [k, v] of Object.entries({ ...filter, ...extra })) if (v) p.set(k, v)
-    return p.toString()
+  /** Everything that defines this view, as query parameters. */
+  const viewParams = (s: PeriodSpec): Record<string, string> => {
+    const out: Record<string, string> = { ...specParams(s) }
+    for (const [k, v] of Object.entries({ account: filter.account, party: filter.party, type: filter.type, q: filter.q, ...dims })) if (v) out[k] = v
+    if (report === 'profitability') out.by = by
+    return out
   }
+  const qs = (s: PeriodSpec, extra: Record<string, string> = {}) => new URLSearchParams({ ...viewParams(s), ...extra }).toString()
   const exportHref = (format: 'xlsx' | 'pdf') => `/api/books/reports/${report}?${qs(spec, { format })}`
 
   const header = (
     <PageHeader
       eyebrow="Reports"
-      title={def.title}
+      title={savedReport?.name ?? (result.ok ? result.table.title : def.title)}
       description={def.description}
       back={{ href: '/books/reports', label: 'Reports' }}
       actions={
         result.ok ? (
           <>
+            <SaveReportButton reportKey={report} params={viewParams(spec)} saved={savedReport} defaultName={savedReport?.name ?? def.title} />
             <a href={exportHref('pdf')} className="btn btn-ghost">
               PDF
             </a>
@@ -85,7 +100,13 @@ export default async function ReportPage({
     )
   }
 
-  const { table, ctx } = result
+  const { table, ctx, lookups } = result
+  const options = {
+    client: [...lookups.clients].sort((a, b) => a[1].localeCompare(b[1])),
+    engagement: [...lookups.engagements].map(([id, e]) => [id, e.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])),
+    project: [...lookups.projects].map(([id, p]) => [id, p.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])),
+    workstream: [...lookups.workstreams].sort((a, b) => a[1].localeCompare(b[1])),
+  }
   const accounts = ctx.accounts.filter((a) => !a.archived)
   const showPeriod = def.basis !== 'today'
 
@@ -129,6 +150,35 @@ export default async function ReportPage({
               </select>
             </label>
           ) : null}
+          {report === 'profitability' ? (
+            <label className="text-sm">
+              <span className="field-label block">Group by</span>
+              <select name="by" defaultValue={by} className="os-input">
+                {DIMENSIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {DIMENSION_LABELS[d]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {def.dimensions
+            ? DIMENSIONS.filter((d) => report !== 'profitability' || d !== by).map((d) => (
+                <label key={d} className="text-sm">
+                  <span className="field-label block">{DIMENSION_LABELS[d]}</span>
+                  <select name={d} defaultValue={dims[d] ?? ''} className="os-input max-w-48">
+                    <option value="">All</option>
+                    <option value="none">Not assigned</option>
+                    {options[d].map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))
+            : null}
+          {query.saved ? <input type="hidden" name="saved" value={query.saved} /> : null}
           {report === 'general-ledger' ? (
             <>
               <label className="text-sm">
@@ -157,10 +207,10 @@ export default async function ReportPage({
             Show
           </button>
           <div className="ml-auto flex gap-2">
-            <Link href={`/books/reports/${report}?${qs(stepSpec(spec, ctx.yearEnd, -1))}`} className="btn btn-ghost" aria-label="Previous period">
+            <Link href={`/books/reports/${report}?${qs(stepSpec(spec, ctx.yearEnd, -1), query.saved ? { saved: query.saved } : {})}`} className="btn btn-ghost" aria-label="Previous period">
               ‹ Previous
             </Link>
-            <Link href={`/books/reports/${report}?${qs(stepSpec(spec, ctx.yearEnd, 1))}`} className="btn btn-ghost" aria-label="Next period">
+            <Link href={`/books/reports/${report}?${qs(stepSpec(spec, ctx.yearEnd, 1), query.saved ? { saved: query.saved } : {})}`} className="btn btn-ghost" aria-label="Next period">
               Next ›
             </Link>
           </div>
@@ -232,6 +282,11 @@ export default async function ReportPage({
                         ) : (
                           text
                         )}
+                        {c.label === 'Tagged to' && r.tag ? (
+                          <span className={text ? 'ml-2' : ''}>
+                            <TagPicker kind={r.tag.kind} id={r.tag.id} current={r.tag.dims} />
+                          </span>
+                        ) : null}
                       </td>
                     )
                   })}

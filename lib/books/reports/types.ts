@@ -1,7 +1,7 @@
 // The shape every Books report comes out in, so one page, one Excel writer and
 // one PDF writer can show them all.
 
-import type { Posting } from '../ledger'
+import type { Posting, PostingDims } from '../ledger'
 import type { Range } from './period'
 
 export const REPORT_KEYS = [
@@ -15,6 +15,7 @@ export const REPORT_KEYS = [
   'aged',
   'vat',
   'director-loans',
+  'profitability',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -22,7 +23,7 @@ export const isReportKey = (v: unknown): v is ReportKey => typeof v === 'string'
 
 export type Cell = number | string | null
 
-export type ColumnFormat = 'money' | 'pct' | 'text' | 'date'
+export type ColumnFormat = 'money' | 'pct' | 'text' | 'date' | 'number'
 
 export interface ReportColumn {
   label: string
@@ -47,6 +48,8 @@ export interface ReportRow {
   href?: string
   /** Shows every money cell in this row as a percentage instead. */
   format?: 'pct'
+  /** The record behind the row can be tagged to a client, engagement or project. */
+  tag?: { kind: 'invoice' | 'expense' | 'bill' | 'bank'; id: string; dims: PostingDims }
 }
 
 export interface ReportTable {

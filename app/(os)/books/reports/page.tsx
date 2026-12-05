@@ -3,7 +3,10 @@ import { redirect } from 'next/navigation'
 import BooksTabs from '@/components/os/BooksTabs'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { SavedReportsList } from '@/components/os/SavedReportsClient'
 import { REPORTS } from '@/lib/books/reports/catalogue'
+import { listSavedReports } from '@/lib/books/reports/saved'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata = { title: 'Reports' }
@@ -15,6 +18,8 @@ export default async function ReportsPage() {
   if (!roleIsAdmin(profile?.role)) redirect('/dashboard')
 
   const groups = [...new Set(REPORTS.map((r) => r.group))]
+  const saved = await listSavedReports(supabase as unknown as SupabaseClient)
+  const titles = Object.fromEntries(REPORTS.map((r) => [r.key, r.title]))
   return (
     <div className="space-y-6">
       <PageHeader
@@ -23,6 +28,16 @@ export default async function ReportsPage() {
         description="Every report from the one ledger, for any period, compared with another, and exported to Excel or PDF."
         tabs={<BooksTabs active="/books/reports" />}
       />
+      <section className="space-y-3">
+        <h2 className="os-label">Saved reports</h2>
+        {!saved.ready ? (
+          <p className="text-sm text-[color:var(--text-3)]">Run the Books reporting SQL (20261205150000_books_reporting.sql) to save reports.</p>
+        ) : saved.reports.length === 0 ? (
+          <p className="text-sm text-[color:var(--text-3)]">Open any report, set it up how you want it, and press Save report.</p>
+        ) : (
+          <SavedReportsList reports={saved.reports} titles={titles} />
+        )}
+      </section>
       {groups.map((g) => (
         <section key={g} className="space-y-3">
           <h2 className="os-label">{g}</h2>

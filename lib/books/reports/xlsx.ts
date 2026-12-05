@@ -42,6 +42,7 @@ function writeTable(wb: ExcelJS.Workbook, name: string, table: ReportTable) {
       const pct = col.format === 'pct' || (row.format === 'pct' && col.format === 'money')
       if (pct) cell.numFmt = PCT
       else if (col.format === 'money') cell.numFmt = XLSX_MONEY
+      else if (col.format === 'number') cell.numFmt = '#,##0.00'
     })
   }
   return sheet

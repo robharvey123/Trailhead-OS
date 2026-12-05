@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ledgerProfitAndLoss, type Ledger, type LedgerAccount, type Posting } from '@/lib/books/ledger'
-import { balanceSheetReport, byPartyReport, cashFlowReport, directorLoansReport, generalLedgerReport, profitAndLossReport, trialBalanceReport, withVariance } from './build'
+import { balanceSheetReport, byPartyReport, cashFlowReport, directorLoansReport, generalLedgerReport, profitAndLossReport, profitabilityReport, trialBalanceReport, withVariance } from './build'
+import { completeDims, matchesDimensions, parseDimensionFilter, tagLedger, type DimensionLookups } from './dimensions'
 import { lastYearRange, mainRange, parsePeriodSpec, periodColumns, priorRange, stepSpec, type PeriodSpec } from './period'
 import type { ReportTable } from './types'
 
@@ -178,7 +179,7 @@ describe('ledger and party reports', () => {
   it('filters the general ledger', () => {
     const t = generalLedgerReport(input, q1, { account: '6100' }, 'Q1')
     expect(t.rows.filter((r) => r.kind === 'line')).toHaveLength(2)
-    expect(row(t, '2 postings')?.cells.slice(4)).toEqual([500, 0])
+    expect(row(t, '2 postings')?.cells.slice(5)).toEqual([500, 0])
     const acme = generalLedgerReport(input, q1, { party: 'Acme', type: 'income' }, 'Q1')
     expect(acme.rows.filter((r) => r.kind === 'line')).toHaveLength(1)
   })
@@ -198,5 +199,86 @@ describe('ledger and party reports', () => {
   it('summarises director loans', () => {
     const t = directorLoansReport(input, q1, 'Q1')
     expect(row(t, 'Director loan, Rob')?.cells.slice(0, 4)).toEqual([0, 400, 0, 400])
+  })
+})
+
+describe('client, engagement and project tags', () => {
+  const C = '00000000-0000-0000-0000-00000000000c'
+  const E = '00000000-0000-0000-0000-00000000000e'
+  const P = '00000000-0000-0000-0000-00000000000f'
+  const W = '00000000-0000-0000-0000-0000000000aa'
+  const lookups: DimensionLookups = {
+    clients: new Map([[C, 'Qola']]),
+    engagements: new Map([[E, { name: 'Qola UK', client: C }]]),
+    projects: new Map([[P, { name: 'Launch', client: null, engagement: E, workstream: W }]]),
+    workstreams: new Map([[W, 'Consulting']]),
+  }
+
+  it('fills in what a project or engagement implies', () => {
+    expect(completeDims({ project: P }, lookups)).toEqual({ project: P, engagement: E, workstream: W, client: C })
+    expect(completeDims({ engagement: E }, lookups)).toEqual({ engagement: E, client: C })
+    expect(completeDims({}, lookups)).toEqual({})
+  })
+
+  it('tags postings from their source, including invoice payments', () => {
+    const l: Ledger = {
+      postings: [
+        { date: '2026-02-01', code: '4000', amount: -100, description: 'i', source: { kind: 'invoice', id: 'inv1' } },
+        { date: '2026-02-05', code: '1100', amount: -100, description: 'p', source: { kind: 'payment', id: 'pay1' } },
+        { date: '2026-02-06', code: '5000', amount: 40, description: 'b', source: { kind: 'bill', id: 'bill1' } },
+        { date: '2026-02-07', code: '6100', amount: 10, description: 'x', source: { kind: 'bank', id: 'l1' } },
+      ],
+      issues: [],
+      bankCodes: new Map(),
+    }
+    const tagged = tagLedger(
+      l,
+      {
+        invoice: new Map([['inv1', { engagement: E }]]),
+        expense: new Map(),
+        bill: new Map([['bill1', { project: P }]]),
+        bank: new Map(),
+        paymentInvoice: new Map([['pay1', 'inv1']]),
+      },
+      lookups
+    )
+    expect(tagged.postings[0].dims).toEqual({ engagement: E, client: C })
+    expect(tagged.postings[1].dims).toEqual({ engagement: E, client: C })
+    expect(tagged.postings[2].dims?.engagement).toBe(E)
+    expect(tagged.postings[3].dims).toBeUndefined()
+    expect(matchesDimensions(tagged.postings[2], { client: C })).toBe(true)
+    expect(matchesDimensions(tagged.postings[3], { client: C })).toBe(false)
+    expect(matchesDimensions(tagged.postings[3], { client: 'none' })).toBe(true)
+    expect(matchesDimensions(tagged.postings[0], { client: 'none' })).toBe(false)
+  })
+
+  it('reads only ids or none from the query', () => {
+    expect(parseDimensionFilter({ client: C, engagement: 'none', project: "x' or 1=1", workstream: '' })).toEqual({ client: C, engagement: 'none' })
+  })
+
+  it('works out profit and hours by engagement', () => {
+    const postings: Posting[] = [
+      { ...p('2026-02-01', '4000', -6000, 'invoice'), dims: { engagement: E, client: C } },
+      { ...p('2026-02-02', '5000', 1000, 'bill'), dims: { engagement: E, client: C } },
+      p('2026-02-03', '6100', 500, 'bank'),
+      p('2026-02-03', '8000', 100, 'asset'),
+    ]
+    const t = profitabilityReport(
+      { ledger: { postings, issues: [], bankCodes: new Map() }, accounts: ACCOUNTS, yearEnd: YE },
+      feb,
+      'engagement',
+      lookups,
+      [
+        { date: '2026-02-10', minutes: 600, dims: { engagement: E, client: C } },
+        { date: '2026-03-10', minutes: 600, dims: { engagement: E, client: C } },
+      ],
+      {},
+      'Feb'
+    )
+    expect(t.title).toBe('Profit by engagement')
+    expect(row(t, 'Qola UK')?.cells).toEqual([6000, 1000, 0, 5000, 0.8333, 10, 600])
+    expect(row(t, 'Not assigned')?.cells).toEqual([0, 0, 600, -600, null, null, null])
+    expect(row(t, 'Total')?.cells.slice(0, 4)).toEqual([6000, 1000, 600, 4400])
+    expect(row(t, 'Qola UK')?.hrefs?.[0]).toContain(`engagement=${E}`)
   })
 })
