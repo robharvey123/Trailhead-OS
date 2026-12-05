@@ -32,7 +32,16 @@ export async function POST(
     // When the client accepted a selection (online or recorded manually), invoice
     // exactly that: selected + required + included. Otherwise every line, as before.
     const accepted = await getAcceptedSelection(quote.id)
-    const invoiceLines = accepted ? quote.line_items.filter((item) => accepted.ids.has(item.id)) : quote.line_items
+    // Monthly lines are billed by the quote's retainer, never on this one-off invoice.
+    const invoiceLines = (accepted ? quote.line_items.filter((item) => accepted.ids.has(item.id)) : quote.line_items).filter(
+      (item) => item.billing !== 'monthly'
+    )
+    if (invoiceLines.length === 0) {
+      return NextResponse.json(
+        { error: 'Every line on this quote is monthly. Its retainer raises the invoices each month (see Retainers).' },
+        { status: 400 }
+      )
+    }
 
     const [account, contact] = await Promise.all([
       quote.account_id ? getAccountById(quote.account_id, auth.supabase).catch(() => null) : null,

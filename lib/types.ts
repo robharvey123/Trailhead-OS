@@ -667,6 +667,10 @@ export interface QuoteLineItem {
   default_selected?: boolean
   /** Plain-English, client-facing description shown on the card. Max 1,000 chars. */
   detail?: string
+  /** 'monthly' = billed every month on a retainer once accepted. Absent = one-off. */
+  billing?: 'monthly'
+  /** The catalogue package this line came from, if any. */
+  package_id?: string
 }
 
 /** Caps shared by every line-item sanitiser. */
@@ -745,6 +749,9 @@ export interface Invoice {
   /** Client invoice page token (/pay/<token>). Null = no live link. */
   public_token?: string | null
   published_at?: string | null
+  /** Set when a retainer raised this invoice. */
+  retainer_id?: string | null
+  retainer_period_start?: string | null
   sent_at?: string | null
   sent_to?: string[]
   first_viewed_at?: string | null
@@ -900,6 +907,8 @@ export interface PublicQuoteItem {
   default_selected: boolean
   /** line_total === 0 */
   included: boolean
+  /** Billed every month (retainer) rather than once. */
+  monthly: boolean
   duration: string | null
   deliverables: string[]
 }
@@ -2174,7 +2183,7 @@ export interface WhatsAppConversationWithMessages extends WhatsAppConversationWi
 
 // ── Invoice payments ledger ────────────────────────────
 
-export type InvoicePaymentMethod = 'bank_transfer' | 'stripe' | 'card' | 'cash' | 'cheque' | 'other'
+export type InvoicePaymentMethod = 'bank_transfer' | 'stripe' | 'card' | 'cash' | 'cheque' | 'other' | 'direct_debit'
 
 export interface InvoicePayment {
   id: string
@@ -2188,6 +2197,7 @@ export interface InvoicePayment {
   stripe_payment_intent_id: string | null
   bank_transaction_id?: string | null
   card_payment_link_id?: string | null
+  gocardless_payment_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -2329,4 +2339,84 @@ export interface CardPaymentLink {
   state: string
   paid_at: string | null
   created_at: string
+}
+
+// ── Retainers and GoCardless ───────────────────────────
+
+export type ServicePackageCategory = 'seo' | 'hosting' | 'maintenance' | 'other'
+
+export interface ServicePackage {
+  id: string
+  name: string
+  category: ServicePackageCategory
+  description: string | null
+  monthly_price: number
+  active: boolean
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export type RetainerStatus = 'draft' | 'active' | 'paused' | 'cancelled'
+export type RetainerCollectionMethod = 'direct_debit' | 'bank_transfer'
+
+export interface RetainerLine {
+  id: string
+  retainer_id: string
+  package_id: string | null
+  description: string
+  qty: number
+  unit_price: number
+  sort_order: number
+}
+
+export interface Retainer {
+  id: string
+  title: string
+  account_id: string | null
+  contact_id: string | null
+  workstream_id: string | null
+  quote_id: string | null
+  status: RetainerStatus
+  collection_method: RetainerCollectionMethod
+  vat_rate: number
+  currency: 'GBP'
+  billing_day: number
+  start_date: string
+  end_date: string | null
+  next_invoice_date: string | null
+  payment_terms_days: number
+  auto_send: boolean
+  notes: string | null
+  public_token: string | null
+  signer_name: string | null
+  signer_email: string | null
+  gocardless_billing_request_id: string | null
+  gocardless_customer_id: string | null
+  gocardless_mandate_id: string | null
+  mandate_status: string | null
+  mandate_reference: string | null
+  mandate_next_possible_charge_date: string | null
+  last_invoiced_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GoCardlessPaymentRow {
+  id: string
+  gocardless_payment_id: string
+  invoice_id: string | null
+  retainer_id: string | null
+  mandate_id: string
+  amount: number
+  currency: string
+  charge_date: string | null
+  status: string
+  failure_reason: string | null
+  retry_count: number
+  retry_due_on: string | null
+  payout_id: string | null
+  invoice_payment_id: string | null
+  created_at: string
+  updated_at: string
 }

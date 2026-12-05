@@ -141,7 +141,7 @@ export async function ensureManualAcceptance(quoteId: string, recordedBy: string
     snapshot: {
       quote,
       selected_line_item_ids: totals.counted_ids,
-      totals: { subtotal: totals.subtotal, vat_amount: totals.vat_amount, total: totals.total },
+      totals: { subtotal: totals.subtotal, vat_amount: totals.vat_amount, total: totals.total, monthly: totals.monthly },
     },
     subtotal: totals.subtotal,
     vat_amount: totals.vat_amount,
@@ -154,6 +154,14 @@ export async function ensureManualAcceptance(quoteId: string, recordedBy: string
     return
   }
   if (!error) await logQuoteEvent(quoteId, 'accepted', { ...meta, total: totals.total, items: totals.counted_ids.length })
+  // Monthly lines become a retainer, as they do on an online accept.
+  if (!error && totals.monthly.total > 0) {
+    const { createRetainerFromQuote } = await import('@/lib/retainers/data')
+    const { londonToday } = await import('@/lib/quotes/projection')
+    await createRetainerFromQuote({ quoteId, countedIds: totals.counted_ids, signer: null, today: londonToday() }).catch((err: unknown) =>
+      console.error('[quotes] retainer from manual acceptance failed', quoteId, err)
+    )
+  }
 }
 
 export interface AcceptedSelection {

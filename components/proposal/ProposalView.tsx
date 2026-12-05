@@ -25,6 +25,8 @@ interface ProposalViewProps {
   initialSelected: string[]
   mode: 'live' | 'preview'
   contact: ProposalContact
+  /** Accepted with monthly lines and no Direct Debit yet: where to set it up. */
+  directDebitHref?: string | null
 }
 
 const STEPS = ['Accept online', 'We confirm the start date', 'Built and reviewed with you', 'Signed off']
@@ -34,7 +36,7 @@ const focusRing =
 const primaryButton = `inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--on-accent)] transition-colors hover:bg-[color:var(--blue-bright)] disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`
 const secondaryButton = `inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--border-light)] bg-white px-5 py-3 text-sm font-semibold text-[color:var(--text)] transition-colors hover:bg-[color:var(--surface-2)] ${focusRing}`
 
-export default function ProposalView({ quote, token, initialSelected, mode, contact }: ProposalViewProps) {
+export default function ProposalView({ quote, token, initialSelected, mode, contact, directDebitHref = null }: ProposalViewProps) {
   const locked = quote.state === 'accepted' || quote.state === 'declined'
   const [selected, setSelected] = useState<string[]>(initialSelected)
   const [questionPrefill, setQuestionPrefill] = useState<string | null>(null)
@@ -105,8 +107,10 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
       vat={totals.vat_amount}
       total={totals.total}
       animatedTotal={animatedTotal}
+      monthly={totals.monthly.total}
       mode={mode}
       pdfHref={pdfHref}
+      directDebitHref={directDebitHref}
       canAccept={quote.state === 'open' && mode === 'live' && totals.priced_count > 0}
       onAskForUpdate={askForUpdate}
       onAccept={() => setAcceptOpen(true)}
@@ -351,8 +355,10 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
           of={pricedTotal}
           animatedTotal={animatedTotal}
           vat={totals.vat_amount}
+          monthly={totals.monthly.total}
           mode={mode}
           pdfHref={pdfHref}
+          directDebitHref={directDebitHref}
           canAccept={quote.state === 'open' && mode === 'live' && totals.priced_count > 0}
           onAskForUpdate={askForUpdate}
           onAccept={() => setAcceptOpen(true)}
@@ -376,7 +382,7 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
 
       {/* Announce total changes once, not on every animation frame. */}
       <p aria-live="polite" className="sr-only">
-        Total {gbp(totals.total)}, {pricedChosen} of {pricedTotal} features.
+        Total {gbp(totals.total)}{totals.monthly.total > 0 ? `, then ${gbp(totals.monthly.total)} a month` : ''}, {pricedChosen} of {pricedTotal} features.
       </p>
 
       {/* 7. Footer, as on the client invoice page */}
@@ -404,14 +410,17 @@ interface SummaryProps {
   of: number
   animatedTotal: number
   vat: number
+  /** Monthly retainer total incl. VAT; 0 when the selection has no monthly lines. */
+  monthly: number
   mode: 'live' | 'preview'
   pdfHref: string | null
+  directDebitHref: string | null
   canAccept: boolean
   onAskForUpdate: () => void
   onAccept: () => void
 }
 
-function Actions({ quote, mode, pdfHref, canAccept, onAskForUpdate, onAccept, compact }: Pick<SummaryProps, 'quote' | 'mode' | 'pdfHref' | 'canAccept' | 'onAskForUpdate' | 'onAccept'> & { compact?: boolean }) {
+function Actions({ quote, mode, pdfHref, directDebitHref, canAccept, onAskForUpdate, onAccept, compact }: Pick<SummaryProps, 'quote' | 'mode' | 'pdfHref' | 'directDebitHref' | 'canAccept' | 'onAskForUpdate' | 'onAccept'> & { compact?: boolean }) {
   const accepted = quote.state === 'accepted'
   const pdfLabel = accepted ? 'Download signed PDF' : 'Download PDF'
   const pdf = pdfHref ? (
@@ -439,6 +448,20 @@ function Actions({ quote, mode, pdfHref, canAccept, onAskForUpdate, onAccept, co
     )
   }
 
+  if (accepted && directDebitHref) {
+    return (
+      <div className={compact ? 'grid grid-cols-[1fr_auto] gap-2' : 'space-y-2'}>
+        <a href={directDebitHref} className={primaryButton}>
+          Set up Direct Debit
+        </a>
+        {pdfHref ? (
+          <a href={pdfHref} className={compact ? `${secondaryButton} px-4` : secondaryButton}>
+            {compact ? 'PDF' : pdfLabel}
+          </a>
+        ) : null}
+      </div>
+    )
+  }
   if (accepted) return <div className={compact ? '' : 'space-y-2'}>{pdfHref ? <a href={pdfHref} className={primaryButton}>{pdfLabel}</a> : pdf}</div>
 
   return (
@@ -458,7 +481,8 @@ function Actions({ quote, mode, pdfHref, canAccept, onAskForUpdate, onAccept, co
 }
 
 function SummaryCard(props: SummaryProps & { subtotal: number; total: number }) {
-  const { quote, chosen, of, subtotal, vat, animatedTotal } = props
+  const { quote, chosen, of, subtotal, vat, animatedTotal, monthly, total } = props
+  const monthlyOnly = monthly > 0 && total <= 0
   return (
     <div className="os-card p-5">
       <p className="mb-4 text-sm font-medium text-[color:var(--text-2)]">
@@ -476,17 +500,26 @@ function SummaryCard(props: SummaryProps & { subtotal: number; total: number }) 
           </div>
         ) : null}
       </dl>
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--text-3)]">Total</p>
-      <p className="mb-5 text-4xl font-bold tracking-tight tabular-nums text-[color:var(--text)]">
-        {gbp(animatedTotal)}
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--text-3)]">
+        {monthlyOnly ? 'Each month' : monthly > 0 ? 'One-off total' : 'Total'}
       </p>
+      <p className={`${monthly > 0 && !monthlyOnly ? 'mb-2' : 'mb-5'} text-4xl font-bold tracking-tight tabular-nums text-[color:var(--text)]`}>
+        {gbp(monthlyOnly ? monthly : animatedTotal)}
+      </p>
+      {monthly > 0 && !monthlyOnly ? (
+        <p className="mb-5 text-sm font-medium text-[color:var(--text-2)]">Then {gbp(monthly)} a month</p>
+      ) : null}
+      {monthly > 0 ? (
+        <p className="-mt-3 mb-5 text-xs text-[color:var(--text-3)]">Monthly fees are invoiced each month and paid by Direct Debit.</p>
+      ) : null}
       <Actions {...props} />
     </div>
   )
 }
 
 function MobileBar(props: SummaryProps) {
-  const { quote, chosen, of, vat, animatedTotal } = props
+  const { quote, chosen, of, vat, animatedTotal, monthly } = props
+  const monthlyOnly = monthly > 0 && animatedTotal <= 0
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-2.5 flex items-end justify-between gap-3">
@@ -494,7 +527,10 @@ function MobileBar(props: SummaryProps) {
           {chosen} of {of} features
           {quote.vat_rate > 0 ? <span className="block text-xs">incl. {gbp(vat)} VAT</span> : null}
         </p>
-        <p className="text-xl font-semibold tracking-tight tabular-nums text-[color:var(--text)]">{gbp(animatedTotal)}</p>
+        <p className="text-right text-xl font-semibold tracking-tight tabular-nums text-[color:var(--text)]">
+          {monthlyOnly ? `${gbp(monthly)} a month` : gbp(animatedTotal)}
+          {monthly > 0 && !monthlyOnly ? <span className="block text-xs font-normal text-[color:var(--text-2)]">then {gbp(monthly)} a month</span> : null}
+        </p>
       </div>
       <Actions {...props} compact />
     </div>

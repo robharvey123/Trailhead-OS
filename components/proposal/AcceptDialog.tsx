@@ -22,7 +22,7 @@ const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 type Phase =
   | { kind: 'form'; error: string | null; stale: boolean }
   | { kind: 'sending' }
-  | { kind: 'done'; acceptance: PublicQuoteAcceptance }
+  | { kind: 'done'; acceptance: PublicQuoteAcceptance; directDebitUrl: string | null }
 
 /**
  * Native <dialog> (focus trap, Escape and inert background for free). On a
@@ -67,11 +67,11 @@ export default function AcceptDialog({ open, onClose, token, quote, selected, to
         }),
       })
       const body = (await response.json().catch(() => null)) as
-        | { ok: true; acceptance: PublicQuoteAcceptance }
+        | { ok: true; acceptance: PublicQuoteAcceptance; direct_debit_url?: string | null }
         | { error?: string; state?: string }
         | null
       if (response.ok && body && 'acceptance' in body) {
-        setPhase({ kind: 'done', acceptance: body.acceptance })
+        setPhase({ kind: 'done', acceptance: body.acceptance, directDebitUrl: body.direct_debit_url ?? null })
         return
       }
       const message = (body && 'error' in body && body.error) || 'Something went wrong. Please try again.'
@@ -103,11 +103,24 @@ export default function AcceptDialog({ open, onClose, token, quote, selected, to
             </h2>
             <p className="mb-6 text-sm text-[color:var(--text-2)]">
               Rob will be in touch within one working day to agree a start date. A confirmation is on its way to {email}.
+              {phase.directDebitUrl ? ` The monthly fee of ${gbp(totals.monthly.total)} is paid by Direct Debit: set it up now in about a minute.` : ''}
             </p>
             <div className="space-y-2">
+              {phase.directDebitUrl ? (
+                <a
+                  href={phase.directDebitUrl}
+                  className={`inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--on-accent)] hover:bg-[color:var(--blue-bright)] ${focusRing}`}
+                >
+                  Set up Direct Debit
+                </a>
+              ) : null}
               <a
                 href={`/api/proposal/${token}/pdf`}
-                className={`inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--on-accent)] hover:bg-[color:var(--blue-bright)] ${focusRing}`}
+                className={`inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] px-5 py-3 text-sm font-semibold ${
+                  phase.directDebitUrl
+                    ? 'border border-[color:var(--border-light)] text-[color:var(--text)] hover:bg-[color:var(--surface-2)]'
+                    : 'bg-[color:var(--accent)] text-[color:var(--on-accent)] hover:bg-[color:var(--blue-bright)]'
+                } ${focusRing}`}
               >
                 Download signed PDF
               </a>
@@ -145,7 +158,7 @@ export default function AcceptDialog({ open, onClose, token, quote, selected, to
                   {chosen.map((item) => (
                     <li key={item.id} className="flex justify-between gap-3">
                       <span>{item.title}</span>
-                      <span className="shrink-0 tabular-nums">{item.included ? 'Included' : gbp(item.line_total)}</span>
+                      <span className="shrink-0 tabular-nums">{item.included ? 'Included' : `${gbp(item.line_total)}${item.monthly ? ' a month' : ''}`}</span>
                     </li>
                   ))}
                 </ul>
@@ -155,10 +168,18 @@ export default function AcceptDialog({ open, onClose, token, quote, selected, to
                     <span className="tabular-nums">{gbp(totals.vat_amount)}</span>
                   </p>
                 ) : null}
-                <p className="flex justify-between border-t border-[color:var(--border)] pt-2 text-base font-semibold text-[color:var(--text)]">
-                  <span>Total</span>
-                  <span className="tabular-nums">{gbp(totals.total)}</span>
-                </p>
+                {totals.total > 0 || totals.monthly.total <= 0 ? (
+                  <p className="flex justify-between border-t border-[color:var(--border)] pt-2 text-base font-semibold text-[color:var(--text)]">
+                    <span>{totals.monthly.total > 0 ? 'One-off total' : 'Total'}</span>
+                    <span className="tabular-nums">{gbp(totals.total)}</span>
+                  </p>
+                ) : null}
+                {totals.monthly.total > 0 ? (
+                  <p className="flex justify-between border-t border-[color:var(--border)] pt-2 text-base font-semibold text-[color:var(--text)]">
+                    <span>Each month, by Direct Debit</span>
+                    <span className="tabular-nums">{gbp(totals.monthly.total)}</span>
+                  </p>
+                ) : null}
               </div>
 
               <div>

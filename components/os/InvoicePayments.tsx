@@ -17,6 +17,7 @@ const METHOD_LABELS: Record<InvoicePaymentMethod, string> = {
   cash: 'Cash',
   cheque: 'Cheque',
   other: 'Other',
+  direct_debit: 'Direct Debit',
 }
 
 function fmtDate(value: string) {

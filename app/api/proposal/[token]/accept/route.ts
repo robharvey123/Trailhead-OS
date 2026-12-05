@@ -7,6 +7,8 @@ import { gbp } from '@/lib/quotes/format'
 import { notifyRob, osQuotePath } from '@/lib/quotes/notify'
 import { jsonError, limitOrNull, proposalNotFound, readJson, requestMeta } from '@/lib/quotes/proposal-api'
 import { getProposalContextByToken } from '@/lib/quotes/public'
+import { londonToday } from '@/lib/quotes/projection'
+import { createRetainerFromQuote, directDebitUrl } from '@/lib/retainers/data'
 import { appOrigin } from '@/lib/site'
 
 export const runtime = 'nodejs'
@@ -52,6 +54,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
 
   const { acceptance, totals } = result
   const company = quote.prepared_for.company ?? 'A client'
+  const monthly = totals.monthly.total
+
+  // Monthly lines become a retainer straight away, so the client can set up
+  // the Direct Debit from the page they are on. A failure here never undoes
+  // the acceptance: Rob can make the retainer from the quote in the OS.
+  let retainer: { id: string; token: string } | null = null
+  if (monthly > 0) {
+    retainer = await createRetainerFromQuote({
+      quoteId: ctx.quoteId,
+      countedIds: acceptance.selected_line_item_ids,
+      signer: { name: body.data.signer_name, email: body.data.signer_email },
+      today: londonToday(),
+    }).catch((err: unknown) => {
+      console.error('[proposal] retainer from acceptance failed', err)
+      return null
+    })
+  }
+  const ddUrl = retainer ? directDebitUrl(retainer.token) : null
+  const totalText = monthly > 0 ? (acceptance.total > 0 ? `${gbp(acceptance.total)} plus ${gbp(monthly)} a month` : `${gbp(monthly)} a month`) : gbp(acceptance.total)
   const titles = chosenTitles(quote, acceptance.selected_line_item_ids)
   const paidCount = totals.priced_count
 
@@ -59,17 +80,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   after(async () => {
     await Promise.allSettled([
       notifyRob({
-        subject: `${company} accepted ${quote.quote_number}: ${paidCount} ${paidCount === 1 ? 'feature' : 'features'}, ${gbp(acceptance.total)}`,
+        subject: `${company} accepted ${quote.quote_number}: ${paidCount} ${paidCount === 1 ? 'feature' : 'features'}, ${totalText}`,
         lines: [
           `${acceptance.signer_name}${body.data.signer_role ? ` (${body.data.signer_role})` : ''} accepted ${quote.quote_number}, ${quote.title}.`,
           `Email: ${body.data.signer_email}`,
           `Selected:\n${titles.map((title) => `- ${title}`).join('\n')}`,
-          `Total: ${gbp(acceptance.total)}`,
+          `Total: ${totalText}`,
+          ...(retainer
+            ? [`A monthly retainer was created. The first invoice is raised by tomorrow morning's run: pause or edit it in the OS first if anything needs changing.`]
+            : monthly > 0
+              ? ['The monthly lines could not be turned into a retainer automatically. Create it from the Retainers page.']
+              : []),
         ],
-        osPath: osQuotePath(ctx.quoteId),
+        osPath: retainer ? `/retainers/${retainer.id}` : osQuotePath(ctx.quoteId),
         replyTo: body.data.signer_email,
         pushTitle: `${company} accepted ${quote.quote_number}`,
-        pushBody: `${paidCount} features, ${gbp(acceptance.total)}`,
+        pushBody: `${paidCount} features, ${totalText}`,
         tag: `quote:${ctx.quoteId}:accepted`,
       }),
       (async () => {
@@ -87,6 +113,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
           quote: signedQuote,
           acceptance,
           proposalUrl: `${appOrigin()}/proposal/${token}`,
+          monthlyTotal: monthly,
+          directDebitUrl: ddUrl,
           ...(pdf ? { pdf: { filename: proposalPdfFilename(quote), content: pdf } } : {}),
         })
       })(),
@@ -95,5 +123,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     })
   })
 
-  return NextResponse.json({ ok: true, acceptance })
+  return NextResponse.json({ ok: true, acceptance, direct_debit_url: ddUrl })
 }

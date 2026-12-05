@@ -23,6 +23,7 @@ import type {
   QuoteLineItem,
   QuoteScope,
   QuoteStatus,
+  ServicePackage,
   Workstream,
 } from '@/lib/types'
 
@@ -187,6 +188,8 @@ interface QuoteFormProps {
   initialProjectScope?: QuoteScope[]
   /** For the live preview's From block. */
   companySettings?: CompanySettings | null
+  /** The monthly package catalogue (SEO, hosting, maintenance). */
+  packages?: ServicePackage[]
 }
 
 export default function QuoteForm({
@@ -201,6 +204,7 @@ export default function QuoteForm({
   initialProjectId = '',
   initialProjectScope = [],
   companySettings = null,
+  packages = [],
 }: QuoteFormProps) {
   const router = useRouter()
   const [title, setTitle] = useState(initialQuote?.title ?? '')
@@ -691,6 +695,7 @@ export default function QuoteForm({
                     />
                     <span className="col-span-3 text-right text-sm font-medium tabular-nums text-[color:var(--text)] sm:col-span-1">
                       {formatMoney(item.qty * item.unit_price)}
+                      {item.billing === 'monthly' ? <span className="ml-1 text-xs font-normal text-[color:var(--text-3)]">a month</span> : null}
                     </span>
                   </div>
                   <textarea
@@ -716,6 +721,15 @@ export default function QuoteForm({
                         className="!m-0 !h-4 !w-4"
                       />
                       Optional
+                    </label>
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={item.billing === 'monthly'}
+                        onChange={(event) => updateLineItem(item.id, { billing: event.target.checked ? 'monthly' : undefined })}
+                        className="!m-0 !h-4 !w-4"
+                      />
+                      Monthly
                     </label>
                     {item.optional ? (
                       <label className="inline-flex items-center gap-2">
@@ -750,6 +764,38 @@ export default function QuoteForm({
             >
               + Add line
             </button>
+            {packages.filter((p) => p.active).length > 0 ? (
+              <select
+                value=""
+                aria-label="Add a monthly package"
+                onChange={(event) => {
+                  const pkg = packages.find((p) => p.id === event.target.value)
+                  if (!pkg) return
+                  setLineItemsMode('manual')
+                  setLineItems((current) => [
+                    ...current,
+                    {
+                      ...createEmptyLineItem('fixed'),
+                      description: pkg.name,
+                      unit_price: pkg.monthly_price,
+                      billing: 'monthly',
+                      package_id: pkg.id,
+                      ...(pkg.description ? { detail: pkg.description } : {}),
+                    },
+                  ])
+                }}
+                className="os-select mt-3 ml-2 inline-block w-auto"
+              >
+                <option value="">+ Add monthly package</option>
+                {packages
+                  .filter((p) => p.active)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({formatMoney(p.monthly_price)} a month)
+                    </option>
+                  ))}
+              </select>
+            ) : null}
 
             <details className="group mt-5 rounded-card border border-[color:var(--border)]" open={scope.some((p) => p.phase || p.description) && !initialQuote}>
               <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
@@ -939,12 +985,17 @@ export default function QuoteForm({
         <aside className="space-y-4 self-start lg:sticky lg:top-6">
           <div className="os-card p-5">
             <div className="flex items-baseline justify-between gap-3">
-              <p className="text-xs font-medium text-[color:var(--text-3)]">Total</p>
+              <p className="text-xs font-medium text-[color:var(--text-3)]">{previewTotals.monthly.total > 0 ? 'One-off total' : 'Total'}</p>
               <p className="text-xs text-[color:var(--text-3)]">
                 {previewTotals.vat_amount > 0 ? `incl. ${formatMoney(previewTotals.vat_amount)} VAT` : 'No VAT'}
               </p>
             </div>
             <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-[color:var(--text)]">{formatMoney(previewTotals.total)}</p>
+            {previewTotals.monthly.total > 0 ? (
+              <p className="mt-0.5 text-sm font-medium tabular-nums text-[color:var(--text-2)]">
+                Plus {formatMoney(previewTotals.monthly.total)} a month by Direct Debit
+              </p>
+            ) : null}
             {fullTotals.total > previewTotals.total + 0.005 ? (
               <p className="mt-0.5 text-xs text-[color:var(--text-3)]">Up to {formatMoney(fullTotals.total)} with every option</p>
             ) : null}

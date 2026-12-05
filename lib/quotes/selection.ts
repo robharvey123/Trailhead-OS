@@ -10,13 +10,19 @@ import { calculateTotals, type InvoiceTotals, type PublicQuoteItem } from '@/lib
  */
 
 export interface SelectionTotals extends InvoiceTotals {
+  /**
+   * The top-level subtotal, VAT and total are the ONE-OFF lines only. Monthly
+   * (retainer) lines are totalled separately in `monthly`, so a proposal shows
+   * "£X once, then £Y a month" and never adds the two together.
+   */
+  monthly: InvoiceTotals
   /** Ids of every item counted: required + included + selected optional. */
   counted_ids: string[]
   /** Counted items with a price above zero. */
   priced_count: number
 }
 
-type SelectableItem = Pick<PublicQuoteItem, 'id' | 'qty' | 'unit_price' | 'optional' | 'title'>
+type SelectableItem = Pick<PublicQuoteItem, 'id' | 'qty' | 'unit_price' | 'optional' | 'title'> & { monthly?: boolean }
 
 export function isCounted(item: Pick<PublicQuoteItem, 'id' | 'optional'>, selected: ReadonlySet<string>): boolean {
   return !item.optional || selected.has(item.id)
@@ -29,12 +35,13 @@ export function selectionTotals(
 ): SelectionTotals {
   const selected = new Set(selectedIds)
   const counted = items.filter((item) => isCounted(item, selected))
-  const totals = calculateTotals(
-    counted.map((item) => ({ id: item.id, description: item.title, qty: item.qty, unit_price: item.unit_price })),
-    vat_rate
-  )
+  const asLines = (list: SelectableItem[]) =>
+    list.map((item) => ({ id: item.id, description: item.title, qty: item.qty, unit_price: item.unit_price }))
+  const totals = calculateTotals(asLines(counted.filter((item) => !item.monthly)), vat_rate)
+  const monthly = calculateTotals(asLines(counted.filter((item) => item.monthly)), vat_rate)
   return {
     ...totals,
+    monthly,
     counted_ids: counted.map((item) => item.id),
     priced_count: counted.filter((item) => item.qty * item.unit_price > 0).length,
   }

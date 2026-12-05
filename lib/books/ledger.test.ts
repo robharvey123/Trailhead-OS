@@ -116,6 +116,22 @@ describe('buildLedger', () => {
     expect(balanceOf(input, '1100')).toBe(0)
   })
 
+  it('runs a Direct Debit through GoCardless clearing to nil', () => {
+    const input = base({
+      accounts: [...ACCOUNTS, acc('1260', 'GoCardless clearing', 'asset', 'current_asset')],
+      invoices: [{ id: 'i1', number: 'TH-1', date: '2026-10-01', customer: 'Acme', currency: 'GBP', fxRateToGbp: 1, netGbp: 300, vatGbp: 0 }],
+      payments: [{ id: 'p1', invoiceId: 'i1', date: '2026-10-05', amount: 300, currency: 'GBP', bankTransactionId: null, method: 'direct_debit' }],
+      gocardlessFees: [{ id: 'po1', date: '2026-10-07', amount: 3.84, reference: 'GC-1' }],
+      bankLines: [line({ id: 'l9', direction: 'in', amount: 296.16, reviewStatus: 'explained', ledgerCode: '1260', date: '2026-10-07' })],
+    })
+    expect(ledgerImbalance(buildLedger(input))).toBe(0)
+    expect(balanceOf(input, '1260')).toBe(0)
+    expect(balanceOf(input, '1100')).toBe(0)
+    expect(balanceOf(input, '1200')).toBe(296.16)
+    expect(balanceOf(input, '6800')).toBe(3.84)
+    expect(balanceOf(input, '1250')).toBe(0)
+  })
+
   it('credits the bank for a bank expense and the director for a personal one', () => {
     const input = base({
       expenses: [

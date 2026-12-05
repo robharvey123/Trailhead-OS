@@ -77,7 +77,7 @@ export async function recordAcceptance(input: AcceptInput): Promise<AcceptResult
   const snapshot = {
     quote,
     selected_line_item_ids: totals.counted_ids,
-    totals: { subtotal: totals.subtotal, vat_amount: totals.vat_amount, total: totals.total },
+    totals: { subtotal: totals.subtotal, vat_amount: totals.vat_amount, total: totals.total, monthly: totals.monthly },
   }
   const { error: insertError } = await supabaseService.from('quote_acceptances').insert({
     quote_id: input.quoteId,

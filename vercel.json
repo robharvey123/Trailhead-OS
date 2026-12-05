@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["lhr1"],
+  "regions": [
+    "lhr1"
+  ],
   "crons": [
     {
       "path": "/api/cron/calendar-sync",
@@ -13,6 +15,10 @@
     {
       "path": "/api/cron/overdue-invoices",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/retainers",
+      "schedule": "15 6 * * *"
     },
     {
       "path": "/api/cron/gmail-sync",
@@ -186,6 +192,23 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=86400, s-maxage=604800"
+        }
+      ]
+    },
+    {
+      "source": "/direct-debit/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     }

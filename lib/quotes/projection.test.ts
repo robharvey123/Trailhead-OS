@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPublicQuote, cleanItemTitle, isProposalToken, londonToday, proposalState, type ProposalRow } from '@/lib/quotes/projection'
+import { buildPublicItems, buildPublicQuote, cleanItemTitle, isProposalToken, londonToday, proposalState, type ProposalRow } from '@/lib/quotes/projection'
 import { initialSelection, parseSelection, selectionTotals } from '@/lib/quotes/selection'
 
 // The exact key sets the public projection may carry. Adding a field to
@@ -9,7 +9,7 @@ const QUOTE_KEYS = [
   'prepared_for', 'quote_number', 'state', 'summary', 'title', 'updated_at', 'valid_until', 'vat_rate', 'version',
 ].sort()
 const ITEM_KEYS = [
-  'default_selected', 'deliverables', 'detail', 'duration', 'id', 'included', 'line_total', 'optional', 'qty',
+  'default_selected', 'deliverables', 'detail', 'duration', 'id', 'included', 'line_total', 'monthly', 'optional', 'qty',
   'title', 'unit_price',
 ].sort()
 
@@ -128,6 +128,22 @@ describe('selection', () => {
   it('adds selected optional items and VAT', () => {
     expect(selectionTotals(pq.items, ['a', 'b'], 0).total).toBe(1250)
     expect(selectionTotals(pq.items, ['a'], 20)).toMatchObject({ subtotal: 750, vat_amount: 150, total: 900 })
+  })
+
+  it('keeps monthly lines out of the one-off total', () => {
+    const items = buildPublicItems(
+      [
+        { id: 'x', description: 'Build', qty: 1, unit_price: 1000, type: 'fixed' },
+        { id: 'y', description: 'SEO package', qty: 1, unit_price: 300, type: 'fixed', billing: 'monthly' },
+        { id: 'z', description: 'Hosting package', qty: 1, unit_price: 50, type: 'fixed', billing: 'monthly', optional: true },
+      ],
+      []
+    )
+    expect(items.map((i) => i.monthly)).toEqual([false, true, true])
+    const t = selectionTotals(items, ['z'], 20)
+    expect(t).toMatchObject({ subtotal: 1000, vat_amount: 200, total: 1200, priced_count: 3 })
+    expect(t.monthly).toEqual({ subtotal: 350, vat_amount: 70, total: 420 })
+    expect(selectionTotals(items, [], 0).monthly.total).toBe(300)
   })
 
   it('parses ?sel= safely and falls back to defaults', () => {

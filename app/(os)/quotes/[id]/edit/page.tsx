@@ -1,3 +1,4 @@
+import { listPackages } from '@/lib/retainers/packages'
 import { redirect } from 'next/navigation'
 import QuoteForm from '@/components/os/QuoteForm'
 import { getAccounts } from '@/lib/db/accounts'
@@ -42,6 +43,7 @@ export default async function EditQuotePage({
       workstreams={workstreams}
       projects={projects}
       companySettings={companySettings}
+      packages={await listPackages(supabase)}
       initialQuote={quote}
     />
   )
