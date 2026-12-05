@@ -151,9 +151,20 @@ function Row({
       </td>
       <td className="py-4">
         {tx.review_status === 'matched' && tx.invoice_id ? (
-          <Link href={`/invoicing/${tx.invoice_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
-            Paid {invoiceNumbers[tx.invoice_id] ?? 'invoice'}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/invoicing/${tx.invoice_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+              Paid {invoiceNumbers[tx.invoice_id] ?? 'invoice'}
+            </Link>
+            <button
+              type="button"
+              disabled={busy}
+              title="Removes the payment from the invoice and moves this line back to review."
+              onClick={() => act(tx.id, { action: 'unmatch' }, 'Unmatched. The payment was removed from the invoice.')}
+              className="btn btn-ghost"
+            >
+              Unmatch
+            </button>
+          </div>
         ) : tx.review_status === 'expensed' && tx.expense_id ? (
           <Link href={`/expenses/${tx.expense_id}`} className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
             View expense
