@@ -209,6 +209,8 @@ export default function QuoteForm({
   const [title, setTitle] = useState(initialQuote?.title ?? '')
   const [accountId, setAccountId] = useState(initialQuote?.account_id ?? initialAccountId)
   const [contactId, setContactId] = useState(initialQuote?.contact_id ?? '')
+  // Name of a contact picked or created in this form, for ones not in `contacts` yet.
+  const [pickedContact, setPickedContact] = useState<{ id: string; label: string } | null>(null)
   const [workstreamId, setWorkstreamId] = useState(initialQuote?.workstream_id ?? '')
   const [projectId, setProjectId] = useState(initialQuote?.project_id ?? initialProjectId)
   const [pricingType, setPricingType] = useState<PricingType>(initialQuote?.pricing_type ?? 'fixed')
@@ -459,8 +461,9 @@ export default function QuoteForm({
     accounts.find((a) => a.id === accountId)?.name ??
     contacts.find((c) => c.id === contactId)?.company ??
     contacts.find((c) => c.id === contactId)?.name ??
-    null
-  const contactName = contacts.find((c) => c.id === contactId)?.name ?? null
+    (pickedContact?.id === contactId ? pickedContact.label : null)
+  const contactName =
+    contacts.find((c) => c.id === contactId)?.name ?? (pickedContact?.id === contactId ? pickedContact.label : null)
   const previewItems = buildPublicItems(
     lineItems.filter((item) => item.description.trim() || Number(item.unit_price) > 0),
     scope
@@ -504,7 +507,10 @@ export default function QuoteForm({
                 selectedLabel={accounts.find((a) => a.id === accountId)?.name}
                 onChange={(opt) => {
                   setAccountId(opt.id)
-                  if (opt.id && contacts.every((contact) => contact.id !== contactId || contact.account_id !== opt.id)) {
+                  // Only drop the contact when we know it belongs to a different
+                  // account; one created a moment ago is not in the list yet.
+                  const current = contacts.find((contact) => contact.id === contactId)
+                  if (opt.id && current && current.account_id !== opt.id) {
                     setContactId('')
                   }
                 }}
@@ -517,7 +523,10 @@ export default function QuoteForm({
                 value={contactId}
                 selectedLabel={filteredContacts.find((c) => c.id === contactId)?.name}
                 filters={accountId ? { account_id: accountId } : undefined}
-                onChange={(opt) => setContactId(opt.id)}
+                onChange={(opt) => {
+                  setContactId(opt.id)
+                  setPickedContact(opt.id ? { id: opt.id, label: opt.label } : null)
+                }}
                 clearable
               />
 
