@@ -17,6 +17,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('collect'), invoice_id: z.string().uuid() }),
   z.object({ action: z.literal('setup_link') }),
   z.object({ action: z.literal('email_setup_link'), to: z.string().trim().email().optional() }),
+  z.object({ action: z.literal('set_email'), email: z.string().trim().toLowerCase().email() }),
   z.object({ action: z.literal('refresh_mandate') }),
   z.object({ action: z.literal('pause') }),
   z.object({ action: z.literal('resume') }),
@@ -62,6 +63,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return NextResponse.json({ url: directDebitUrl(await ensureRetainerToken(id)) })
       case 'email_setup_link':
         return NextResponse.json({ sent_to: await sendDirectDebitSetupEmail(retainer, body.to) })
+      case 'set_email': {
+        // The retainer keeps its own billing email; a linked contact with no
+        // email gets it too, so invoices and other emails can use it.
+        const { error } = await supabaseService.from('retainers').update({ signer_email: body.email }).eq('id', id)
+        if (error) throw new Error(error.message)
+        let savedToContact = false
+        if (retainer.contact_id) {
+          const { data: contact } = await supabaseService.from('contacts').select('email').eq('id', retainer.contact_id).maybeSingle()
+          if (contact && !(contact.email as string | null)?.trim()) {
+            const { error: contactError } = await supabaseService.from('contacts').update({ email: body.email }).eq('id', retainer.contact_id)
+            savedToContact = !contactError
+          }
+        }
+        return NextResponse.json({ email: body.email, saved_to_contact: savedToContact })
+      }
       case 'refresh_mandate':
         if (!retainer.gocardless_mandate_id) return NextResponse.json({ error: 'No mandate yet.' }, { status: 409 })
         await syncMandate(retainer.gocardless_mandate_id)

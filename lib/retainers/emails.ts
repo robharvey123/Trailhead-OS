@@ -16,7 +16,7 @@ export async function sendDirectDebitSetupEmail(retainer: RetainerWithLines, toO
     to = (data?.email as string | null) ?? null
     name = name ?? ((data?.name as string | null) ?? null)
   }
-  if (!to) throw new Error('No email address for this client. Add one to the contact first.')
+  if (!to) throw new Error('No email address for this client. Add one above first.')
 
   const url = directDebitUrl(await ensureRetainerToken(retainer.id))
   const total = monthlyTotals(retainer.lines, retainer.vat_rate).total
