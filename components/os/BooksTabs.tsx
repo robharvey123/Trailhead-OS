@@ -11,6 +11,7 @@ const TABS = [
   { href: '/books/aged', label: 'Aged and forecast' },
   { href: '/books/year-end', label: 'Year end' },
   { href: '/books/directors', label: 'Directors' },
+  { href: '/books/payroll', label: 'Payroll' },
   { href: '/books/vat', label: 'VAT return' },
 ] as const
 

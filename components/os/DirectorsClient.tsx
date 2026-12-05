@@ -276,7 +276,7 @@ export function SalaryForm({ holders, today }: { holders: Holder[]; today: strin
         Cancel
       </button>
       <p className="w-full text-xs text-[color:var(--text-3)]">
-        Use the figures from your payroll. Net pay is owed to them on their loan account until it is paid out; explain the bank payment to that account.
+        For salary not run through the Payroll tab: use the figures from your payroll. Net pay is owed to them on their loan account until it is paid out; explain the bank payment to that account.
       </p>
       {error ? <p className="w-full text-sm text-[var(--red-strong)]">{error}</p> : null}
     </form>
