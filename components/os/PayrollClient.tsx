@@ -11,58 +11,6 @@ async function send<T = Record<string, unknown>>(url: string, method: string, bo
   return { ok: res.ok, error: data.error, data }
 }
 
-/** PAYE references and the Employment Allowance claim. */
-export function PayrollSettingsForm({
-  payeReference,
-  accountsOfficeReference,
-  employmentAllowance,
-}: {
-  payeReference: string | null
-  accountsOfficeReference: string | null
-  employmentAllowance: boolean
-}) {
-  const router = useRouter()
-  const [paye, setPaye] = useState(payeReference ?? '')
-  const [office, setOffice] = useState(accountsOfficeReference ?? '')
-  const [ea, setEa] = useState(employmentAllowance)
-  const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [busy, setBusy] = useState(false)
-  return (
-    <form
-      className="flex flex-wrap items-end gap-3"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        setBusy(true)
-        setSaved(false)
-        const r = await send('/api/books/payroll/settings', 'PATCH', { paye_reference: paye, accounts_office_reference: office, employment_allowance: ea })
-        setBusy(false)
-        if (!r.ok) return setError(r.error ?? 'Could not save')
-        setError(null)
-        setSaved(true)
-        router.refresh()
-      }}
-    >
-      <label className="text-sm">
-        <span className="field-label block">Employer PAYE reference</span>
-        <input className="os-input w-36" placeholder="123/AB45678" value={paye} onChange={(e) => setPaye(e.target.value)} />
-      </label>
-      <label className="text-sm">
-        <span className="field-label block">Accounts Office reference</span>
-        <input className="os-input w-44" placeholder="123PA00012345" value={office} onChange={(e) => setOffice(e.target.value)} />
-      </label>
-      <label className="flex items-center gap-1.5 text-sm" title="£10,500 a year off employer NI. Not available when a sole director is the only person paid above £5,000.">
-        <input type="checkbox" checked={ea} onChange={(e) => setEa(e.target.checked)} /> Claim Employment Allowance
-      </label>
-      <button type="submit" className="btn btn-ghost" disabled={busy}>
-        Save
-      </button>
-      {saved ? <span className="text-sm text-[color:var(--text-3)]">Saved</span> : null}
-      {error ? <p className="w-full text-sm text-[var(--red-strong)]">{error}</p> : null}
-    </form>
-  )
-}
-
 export interface EmployeeFormValue {
   id?: string
   name: string

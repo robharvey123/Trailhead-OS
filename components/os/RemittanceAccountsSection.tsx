@@ -140,11 +140,11 @@ export default function RemittanceAccountsSection({ initialAccounts }: { initial
             </div>
             {list.length === 0 ? (
               <p className="mt-2 text-sm text-[color:var(--text-3)]">
-                No accounts. {currency} invoices keep the legacy payment block until one is added here.
+                No extra accounts. {currency} invoices print the invoice bank account above.
               </p>
             ) : (
               <div className="mt-2 overflow-x-auto">
-                <table className="min-w-full text-sm">
+                <table className="min-w-full text-sm [&_td]:pr-4 [&_th]:pr-4">
                   <thead className="os-label text-left">
                     <tr><th className="pb-2">Label</th><th className="pb-2">Rail</th><th className="pb-2">Number</th><th className="pb-2 text-right">Order</th><th className="pb-2">Active</th><th className="pb-2">Use</th><th className="pb-2" /></tr>
                   </thead>

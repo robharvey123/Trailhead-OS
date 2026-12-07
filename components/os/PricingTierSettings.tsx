@@ -39,10 +39,10 @@ function CurrencyField({
   onChange: (value: string) => void
 }) {
   return (
-    <label className="space-y-2">
-      <span className="field-label">{label}</span>
-      <div className="relative">
-        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-[color:var(--text-3)]">
+    <label className="block">
+      <span className="field-label block whitespace-nowrap">{label}</span>
+      <div className="relative mt-1.5">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[color:var(--text-3)]">
           £
         </span>
         <input
@@ -51,7 +51,7 @@ function CurrencyField({
           step="0.01"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="os-input w-full px-8 py-3 text-sm"
+          className="os-input w-full pl-7!"
         />
       </div>
     </label>
@@ -156,120 +156,72 @@ export default function PricingTierSettings({
   }
 
   return (
-    <section className="os-card rounded-card p-6">
-      <div>
-        <p className="os-eyebrow">Pricing tiers</p>
-        <h2 className="os-section-title mt-2">Pricing tiers</h2>
-        <p className="mt-2 text-sm text-[color:var(--text-2)]">
-          Set your default rates for each tier. Changes apply to new quotes only - existing
-          quotes are not affected.
-        </p>
-      </div>
-
-      <div className="mt-6 grid gap-4 xl:grid-cols-3">
+    <div className="grid gap-4">
         {orderedDrafts.map((tier) => (
           <div
             key={tier.id}
-            className="os-card rounded-card p-5"
+            className="os-card-muted p-4 sm:p-5"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-lg font-semibold text-[color:var(--text)]">{tier.name}</p>
-                <p className="os-label mt-1">
-                  Read-only tier name
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-semibold text-[color:var(--text)]">{tier.name}</p>
+                {tier.is_default ? <span className="status-badge no-dot status-green">Default</span> : null}
               </div>
-              {tier.is_default ? (
-                <span className="rounded-pill border border-[color:var(--accent)]/30 bg-[var(--accent-dim)] px-3 py-1 text-xs font-semibold text-[color:var(--accent-strong)]">
-                  Default
-                </span>
-              ) : null}
+              <div className="flex items-center gap-3">
+                {tier.is_default ? null : (
+                  <label className="flex items-center gap-2 text-xs text-[color:var(--text-2)]">
+                    <input
+                      type="radio"
+                      name="default_pricing_tier"
+                      checked={tier.is_default}
+                      onChange={() => markDefaultTier(tier.id)}
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
+                    />
+                    Make default
+                  </label>
+                )}
+                {savedId === tier.id ? <span className="text-xs text-[color:var(--green-strong)]">Saved</span> : null}
+                <button type="button" onClick={() => saveTier(tier.id)} disabled={savingId !== null} className="btn btn-secondary btn-sm">
+                  {savingId === tier.id ? 'Saving…' : 'Save'}
+                </button>
+              </div>
             </div>
 
-            <div className="mt-5 space-y-4">
-              <label className="space-y-2">
-                <span className="field-label">Description</span>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))]">
+              <label className="col-span-2 block sm:col-span-3 lg:col-span-1">
+                <span className="field-label block">Description</span>
                 <input
                   value={tier.description}
                   onChange={(event) => updateDraft(tier.id, { description: event.target.value })}
-                  className="os-input w-full px-4 py-3 text-sm"
+                  className="os-input mt-1.5 block w-full"
                 />
               </label>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <CurrencyField
-                  label="Hourly rate"
-                  value={tier.hourly_rate}
-                  onChange={(value) => updateDraft(tier.id, { hourly_rate: value })}
-                />
-                <CurrencyField
-                  label="Day rate"
-                  value={tier.day_rate}
-                  onChange={(value) => updateDraft(tier.id, { day_rate: value })}
-                />
-                <CurrencyField
-                  label="Monthly retainer"
-                  value={tier.monthly_retainer}
-                  onChange={(value) => updateDraft(tier.id, { monthly_retainer: value })}
-                />
-                <CurrencyField
-                  label="Hosting & maintenance"
-                  value={tier.hosting_maintenance}
-                  onChange={(value) => updateDraft(tier.id, { hosting_maintenance: value })}
-                />
-              </div>
-
-              <label className="space-y-2">
-                <span className="field-label">Fixed fee margin</span>
-                <div className="relative">
+              <CurrencyField label="Hourly" value={tier.hourly_rate} onChange={(value) => updateDraft(tier.id, { hourly_rate: value })} />
+              <CurrencyField label="Day" value={tier.day_rate} onChange={(value) => updateDraft(tier.id, { day_rate: value })} />
+              <CurrencyField label="Retainer / mo" value={tier.monthly_retainer} onChange={(value) => updateDraft(tier.id, { monthly_retainer: value })} />
+              <CurrencyField label="Hosting / mo" value={tier.hosting_maintenance} onChange={(value) => updateDraft(tier.id, { hosting_maintenance: value })} />
+              <label className="block">
+                <span className="field-label block whitespace-nowrap">Margin</span>
+                <span className="relative mt-1.5 block">
                   <input
                     type="number"
                     min="0"
                     step="0.01"
                     value={tier.fixed_fee_margin}
-                    onChange={(event) =>
-                      updateDraft(tier.id, { fixed_fee_margin: event.target.value })
-                    }
-                    className="os-input w-full px-4 py-3 pr-8 text-sm"
+                    onChange={(event) => updateDraft(tier.id, { fixed_fee_margin: event.target.value })}
+                    className="os-input w-full pr-7!"
                   />
-                  <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-[color:var(--text-3)]">
-                    %
-                  </span>
-                </div>
-              </label>
-
-              <label className="flex items-center gap-3 rounded-control border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[color:var(--text-2)]">
-                <input
-                  type="radio"
-                  name="default_pricing_tier"
-                  checked={tier.is_default}
-                  onChange={() => markDefaultTier(tier.id)}
-                  className="h-4 w-4 accent-[var(--accent)]"
-                />
-                Default tier
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[color:var(--text-3)]">%</span>
+                </span>
               </label>
             </div>
 
             {errorById[tier.id] ? (
-              <p className="mt-4 text-sm text-[color:var(--red-strong)]">{errorById[tier.id]}</p>
+              <p className="mt-3 text-sm text-[color:var(--red-strong)]">{errorById[tier.id]}</p>
             ) : null}
 
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => saveTier(tier.id)}
-                disabled={savingId !== null}
-                className="btn btn-primary"
-              >
-                {savingId === tier.id ? 'Saving...' : 'Save'}
-              </button>
-              <span className="text-sm text-[color:var(--emerald-strong)]">
-                {savedId === tier.id ? 'Saved ✓' : ''}
-              </span>
-            </div>
           </div>
         ))}
-      </div>
-    </section>
+    </div>
   )
 }

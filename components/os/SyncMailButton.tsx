@@ -41,8 +41,8 @@ export default function SyncMailButton() {
   return (
     <span className="inline-flex items-center gap-2">
       {reconnect ? (
-        <Link href="/settings" className="td-sub text-[var(--amber-strong)]!">
-          Reconnect Gmail in Settings
+        <Link href="/calendar/integrations" className="td-sub text-[var(--amber-strong)]!">
+          Reconnect your Google account
         </Link>
       ) : error ? (
         <span className="td-sub text-[var(--red-strong)]!">{error}</span>

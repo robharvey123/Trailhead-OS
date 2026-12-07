@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { SUBTYPES_BY_TYPE } from '@/lib/books/accounts'
 import { ACCOUNT_TYPE_LABELS, SUBTYPE_LABELS, type AccountType } from '@/lib/books/ledger'
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 async function send(url: string, method: string, body: unknown) {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -126,53 +125,3 @@ export function ArchiveButton({ code, archived }: { code: string; archived: bool
   )
 }
 
-/** The company's financial year end. */
-export function YearEndForm({ month, day, booksStart }: { month: number; day: number; booksStart: string | null }) {
-  const router = useRouter()
-  const [m, setM] = useState(month)
-  const [d, setD] = useState(day)
-  const [start, setStart] = useState(booksStart ?? '')
-  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const [error, setError] = useState<string | null>(null)
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setState('saving')
-    setError(null)
-    try {
-      await send('/api/books/settings', 'PATCH', { year_end_month: m, year_end_day: d, books_start_date: start || null })
-      setState('saved')
-      router.refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save')
-      setState('idle')
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-      <label className="text-sm">
-        <span className="field-label block">Year end day</span>
-        <input type="number" min={1} max={31} className="os-input w-20" value={d} onChange={(e) => setD(Number(e.target.value))} />
-      </label>
-      <label className="text-sm">
-        <span className="field-label block">Month</span>
-        <select className="os-input" value={m} onChange={(e) => setM(Number(e.target.value))}>
-          {MONTHS.map((label, i) => (
-            <option key={label} value={i + 1}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="text-sm">
-        <span className="field-label block">Books start (optional)</span>
-        <input type="date" className="os-input" value={start} onChange={(e) => setStart(e.target.value)} />
-      </label>
-      <button type="submit" className="btn btn-ghost" disabled={state === 'saving'}>
-        {state === 'saving' ? 'Saving' : state === 'saved' ? 'Saved' : 'Save'}
-      </button>
-      {error ? <p className="w-full text-sm text-[var(--red-strong)]">{error}</p> : null}
-    </form>
-  )
-}

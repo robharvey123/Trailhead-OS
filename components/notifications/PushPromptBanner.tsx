@@ -53,7 +53,7 @@ export default function PushPromptBanner({ userId }: { userId: string }) {
       <div className="flex items-center gap-2">
         <button className="btn btn-primary btn-sm" onClick={enable} disabled={busy}>{busy ? 'Enabling…' : 'Enable'}</button>
         <button className="btn btn-ghost btn-sm" onClick={dismiss} disabled={busy}>Not now</button>
-        <Link href="/settings/notifications" onClick={dismiss} className="ml-auto text-[11px] text-[var(--text-3)]">
+        <Link href="/settings/account" onClick={dismiss} className="ml-auto text-[11px] text-[var(--text-3)]">
           Settings
         </Link>
       </div>

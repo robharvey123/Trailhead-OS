@@ -4,32 +4,14 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { SettingsRow } from '@/components/os/settings/SettingsCard'
 
-export default function RevolutSettings({
-  configured,
-  sandbox,
-  webhookRegistered,
-  lastSyncedAt,
-  lastSyncError,
-  receiptsNote,
-  merchantConfigured,
-  merchantWebhookRegistered,
-  cardPaymentsDefault,
-}: {
-  configured: boolean
-  sandbox: boolean
-  webhookRegistered: boolean
-  lastSyncedAt: string | null
-  lastSyncError: string | null
-  receiptsNote: string | null
-  merchantConfigured: boolean
-  merchantWebhookRegistered: boolean
-  cardPaymentsDefault: boolean
-}) {
+type PostKind = 'sync' | 'webhook' | 'merchant-webhook'
+
+function usePost() {
   const router = useRouter()
-  const [busy, setBusy] = useState<'sync' | 'webhook' | 'merchant-webhook' | null>(null)
-
-  async function post(kind: 'sync' | 'webhook' | 'merchant-webhook', done: (data: Record<string, unknown>) => string) {
+  const [busy, setBusy] = useState<PostKind | null>(null)
+  async function post(kind: PostKind, done: (data: Record<string, unknown>) => string) {
     setBusy(kind)
     try {
       const res = await fetch(`/api/bank/${kind}`, { method: 'POST' })
@@ -43,7 +25,77 @@ export default function RevolutSettings({
       setBusy(null)
     }
   }
+  return { busy, post }
+}
 
+/** The Revolut Business bank feed: sync, webhook, last run. Sits inside a settings card. */
+export function RevolutConnection({
+  configured,
+  webhookRegistered,
+  lastSyncedAt,
+  lastSyncError,
+  receiptsNote,
+}: {
+  configured: boolean
+  webhookRegistered: boolean
+  lastSyncedAt: string | null
+  lastSyncError: string | null
+  receiptsNote: string | null
+}) {
+  const { busy, post } = usePost()
+
+  if (!configured) {
+    return (
+      <p className="rounded-control border border-[color:var(--border)] bg-[var(--surface-2)] p-3 text-sm text-[color:var(--text-2)]">
+        Set <code>REVOLUT_API_KEY</code> and <code>REVOLUT_SIGNING_PRIVATE_KEY</code> in Vercel, then redeploy. Steps are in <code>docs/revolut-setup.md</code>.
+      </p>
+    )
+  }
+
+  return (
+    <div>
+      {lastSyncError ? (
+        <p className="mb-4 rounded-control border border-[color:var(--amber)] bg-[var(--amber-dim)] p-3 text-sm text-[var(--amber-strong)]">{lastSyncError}</p>
+      ) : null}
+      <SettingsRow
+        title="Transactions"
+        description={`${lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'Not synced yet.'}${receiptsNote ? ` ${receiptsNote}` : ''}`}
+        control={
+          <>
+            <Link href="/expenses/bank" className="btn btn-ghost btn-sm">
+              Open bank feed
+            </Link>
+            <button type="button" disabled={busy !== null} onClick={() => post('sync', (d) => `Synced ${Number(d.transactions ?? 0)} transactions.`)} className="btn btn-secondary btn-sm">
+              {busy === 'sync' ? 'Syncing…' : 'Sync now'}
+            </button>
+          </>
+        }
+      />
+      <SettingsRow
+        title={`Live updates: ${webhookRegistered ? 'On' : 'Off'}`}
+        description={webhookRegistered ? 'Payments arrive as they happen.' : 'Without the webhook the feed syncs hourly.'}
+        control={
+          <button type="button" disabled={busy !== null} onClick={() => post('webhook', () => 'Webhook registered. Payments now arrive as they happen.')} className="btn btn-ghost btn-sm">
+            {busy === 'webhook' ? 'Registering…' : webhookRegistered ? 'Re-register' : 'Turn on'}
+          </button>
+        }
+      />
+    </div>
+  )
+}
+
+/** Whether client invoices offer card payment, and the card webhook. Sits inside a settings card. */
+export function CardPaymentsControl({
+  merchantConfigured,
+  merchantWebhookRegistered,
+  cardPaymentsDefault,
+}: {
+  merchantConfigured: boolean
+  merchantWebhookRegistered: boolean
+  cardPaymentsDefault: boolean
+}) {
+  const router = useRouter()
+  const { busy, post } = usePost()
   const [savingCard, setSavingCard] = useState(false)
 
   async function setCardDefault(enabled: boolean) {
@@ -65,96 +117,66 @@ export default function RevolutSettings({
     }
   }
 
-  const connected = configured && Boolean(lastSyncedAt) && !lastSyncError
-  const pill = !configured
-    ? { text: 'Not configured', cls: 'bg-[var(--surface-2)] text-[var(--text-2)]' }
-    : connected
-      ? { text: sandbox ? 'Connected (sandbox)' : 'Connected', cls: 'bg-[var(--emerald-dim)] text-[var(--emerald-strong)]' }
-      : { text: lastSyncError ? 'Sync failing' : 'Not synced yet', cls: 'bg-[var(--amber-dim)] text-[var(--amber-strong)]' }
-
   return (
-    <section className="os-card p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="os-eyebrow">Banking</p>
-          <h2 className="mt-2 os-section-title">Revolut Business</h2>
-        </div>
-        <span className={`rounded-pill px-3 py-1 text-xs font-semibold ${pill.cls}`}>{pill.text}</span>
-      </div>
-
-      <p className="mt-3 text-sm text-[color:var(--text-2)]">
-        Matches money received to open invoices, feeds card and outgoing payments into expenses for review, and shows live balances on the dashboard.
-      </p>
-
-      {!configured ? (
-        <p className="mt-4 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-3 text-sm text-[color:var(--text-2)]">
-          Set <code>REVOLUT_API_KEY</code> and <code>REVOLUT_SIGNING_PRIVATE_KEY</code> in Vercel, then redeploy. Steps are in <code>docs/revolut-setup.md</code>.
-        </p>
-      ) : (
+    <div>
+      <SettingsRow
+        title="Bank transfer"
+        description="Always offered first, on the online invoice, the PDF and the email. Money lands straight in the account set in Banking."
+        control={<span className="status-badge no-dot status-green">Always on</span>}
+      />
+      {merchantConfigured ? (
         <>
-          {lastSyncError ? (
-            <p className="mt-4 rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] p-3 text-sm text-[var(--amber-strong)]">{lastSyncError}</p>
-          ) : null}
-          {receiptsNote ? <p className="mt-4 text-sm text-[color:var(--text-2)]">{receiptsNote}</p> : null}
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button type="button" disabled={busy !== null} onClick={() => post('sync', (d) => `Synced ${Number(d.transactions ?? 0)} transactions.`)} className="btn btn-primary">
-              {busy === 'sync' ? 'Syncing...' : 'Sync now'}
-            </button>
-            <button type="button" disabled={busy !== null} onClick={() => post('webhook', () => 'Webhook registered. Payments now arrive as they happen.')} className="btn btn-ghost">
-              {busy === 'webhook' ? 'Registering...' : webhookRegistered ? 'Re-register webhook' : 'Register webhook'}
-            </button>
-            <Link href="/expenses/bank" className="btn btn-ghost">
-              Open bank feed
-            </Link>
-          </div>
-          <p className="mt-3 text-xs text-[color:var(--text-3)]">
-            {lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString('en-GB')}.` : 'Not synced yet.'}{' '}
-            {webhookRegistered ? 'Webhook on.' : 'Webhook off: syncing hourly only.'}
-          </p>
-        </>
-      )}
-
-      <div className="mt-6 border-t border-[color:var(--border)] pt-4">
-        <p className="text-sm font-medium text-[color:var(--text)]">Card payments</p>
-        {merchantConfigured ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--border)] p-4">
-            <div>
-              <p className="text-sm font-medium text-[color:var(--text)]">
-                Offer card payment on invoices: {cardPaymentsDefault ? 'On' : 'Off'}
-              </p>
-              <p className="mt-1 text-xs text-[color:var(--text-3)]">
-                {cardPaymentsDefault
-                  ? 'Clients see Pay by card on the online invoice as well as bank transfer. Card money settles through the merchant account.'
-                  : 'Clients see bank transfer only, which lands straight in the account. Any single invoice can still be set to offer card.'}
-              </p>
-            </div>
-            <button type="button" disabled={savingCard} onClick={() => void setCardDefault(!cardPaymentsDefault)} className="btn btn-ghost">
-              {savingCard ? 'Saving...' : cardPaymentsDefault ? 'Turn off' : 'Turn on'}
-            </button>
-          </div>
-        ) : null}
-        {merchantConfigured ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => post('merchant-webhook', () => 'Card payment webhook registered.')}
-              className="btn btn-ghost"
-            >
-              {busy === 'merchant-webhook' ? 'Registering...' : merchantWebhookRegistered ? 'Re-register card webhook' : 'Register card webhook'}
-            </button>
-            <span className="text-xs text-[color:var(--text-3)]">
-              {merchantWebhookRegistered
+          <SettingsRow
+            title="Card payment"
+            description={
+              cardPaymentsDefault
+                ? 'Clients also see Pay by card. Card money settles through the Revolut merchant account. Any single invoice can turn it off.'
+                : 'Off by default. Any single invoice can still be set to offer card.'
+            }
+            control={
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cardPaymentsDefault}
+                aria-label="Offer card payment on invoices"
+                disabled={savingCard}
+                onClick={() => void setCardDefault(!cardPaymentsDefault)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-pill border transition disabled:opacity-60 ${
+                  cardPaymentsDefault ? 'border-[color:var(--accent)] bg-[var(--accent)]' : 'border-[color:var(--border-light)] bg-[var(--surface-3)]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-5 w-5 rounded-pill bg-white shadow-[var(--shadow-sm)] transition ${cardPaymentsDefault ? 'translate-x-5' : 'translate-x-0.5'}`}
+                />
+              </button>
+            }
+          />
+          <SettingsRow
+            title={`Card payment updates: ${merchantWebhookRegistered ? 'On' : 'Off'}`}
+            description={
+              merchantWebhookRegistered
                 ? 'Card links on invoices and quotes update as soon as the client pays.'
-                : 'Webhook off: use Check status on a link to see whether it has been paid.'}
-            </span>
-          </div>
-        ) : (
-          <p className="mt-2 text-sm text-[color:var(--text-2)]">
-            Set <code>REVOLUT_MERCHANT_SECRET_KEY</code> in Vercel to create pay-by-card links on invoices and quotes.
-          </p>
-        )}
-      </div>
-    </section>
+                : 'Without the webhook, use Check status on a link to see whether it has been paid.'
+            }
+            control={
+              <button type="button" disabled={busy !== null} onClick={() => post('merchant-webhook', () => 'Card payment webhook registered.')} className="btn btn-ghost btn-sm">
+                {busy === 'merchant-webhook' ? 'Registering…' : merchantWebhookRegistered ? 'Re-register' : 'Turn on'}
+              </button>
+            }
+          />
+        </>
+      ) : (
+        <SettingsRow
+          title="Card payment"
+          description={
+            <>
+              Set <code>REVOLUT_MERCHANT_SECRET_KEY</code> in Vercel to offer pay-by-card links on invoices and quotes.
+            </>
+          }
+          control={<span className="status-badge no-dot status-grey">Not set up</span>}
+        />
+      )}
+    </div>
   )
 }

@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import PageHeader from '@/components/ui/PageHeader'
 import { isSubscribed, pushSupported, subscribeToPush, unsubscribeFromPush } from '@/lib/push/client'
 import { updateNotificationSetting } from '@/app/(os)/settings/notifications/actions'
 import type { NotificationSettings } from '@/lib/types'
@@ -69,49 +68,41 @@ export default function NotificationsSettings({ initialSettings }: { initialSett
     : { text: 'Disabled', tone: 'status-grey' }
 
   return (
-    <div className="os-narrow">
-      <PageHeader title="Push notifications" />
-      <div className="panel grid max-w-[520px] gap-4 p-5">
-        <div className="flex items-center gap-2.5">
-          <span className={`status-badge no-dot ${pill.tone}`}>
-            {pill.text}
-          </span>
-        </div>
-
-        {perm === 'unsupported' ? (
-          <p className="m-0 text-[13px] text-[var(--text-2)]">
-            This browser doesn’t support web push. Try Chrome, Edge, Firefox, or Safari 16.4+ (add to Home Screen on iOS).
-          </p>
-        ) : perm === 'denied' ? (
-          <p className="m-0 text-[13px] text-[var(--text-2)]">
-            Notifications are blocked. Reset the permission for this site in your browser settings, then reload to enable.
-          </p>
-        ) : subscribed ? (
-          <button className="btn btn-ghost btn-sm justify-self-start" onClick={disable} disabled={busy}>
-            Disable on this device
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className={`status-badge no-dot ${pill.tone}`}>{pill.text} on this device</span>
+        {perm === 'unsupported' || perm === 'denied' ? null : subscribed ? (
+          <button className="btn btn-ghost btn-sm" onClick={disable} disabled={busy}>
+            Turn off on this device
           </button>
         ) : (
-          <button className="btn btn-primary btn-sm justify-self-start" onClick={enable} disabled={busy}>
-            {busy ? 'Enabling…' : 'Enable notifications'}
+          <button className="btn btn-primary btn-sm" onClick={enable} disabled={busy}>
+            {busy ? 'Turning on…' : 'Turn on for this device'}
           </button>
         )}
+      </div>
 
-        {error ? <p className="m-0 text-xs text-[var(--red)]">{error}</p> : null}
+      {perm === 'unsupported' ? (
+        <p className="m-0 text-sm text-[var(--text-2)]">
+          This browser doesn’t support web push. Try Chrome, Edge, Firefox, or Safari 16.4+ (add to Home Screen on iOS).
+        </p>
+      ) : perm === 'denied' ? (
+        <p className="m-0 text-sm text-[var(--text-2)]">
+          Notifications are blocked. Reset the permission for this site in your browser settings, then reload.
+        </p>
+      ) : null}
 
-        <div className="grid gap-2.5 border-t border-[var(--border)] pt-3.5">
-          <p className="os-label m-0">
-            Notify me about
-          </p>
-          {CATEGORIES.map((c) => (
-            <label key={c.key} className="flex cursor-pointer items-center justify-between gap-3 text-sm text-[var(--text)]">
-              <span>{c.label}</span>
-              <input type="checkbox" checked={settings[c.key]} onChange={() => toggle(c.key)} />
-            </label>
-          ))}
-          <p className="m-0 text-[11px] text-[var(--text-3)]">
-            Applies to every device you’ve enabled. Pushes only arrive while notifications are enabled above.
-          </p>
-        </div>
+      {error ? <p className="m-0 text-xs text-[var(--red-strong)]">{error}</p> : null}
+
+      <div className="border-t border-[var(--border)] pt-4">
+        <p className="os-label m-0 mb-1">Notify me about</p>
+        {CATEGORIES.map((c) => (
+          <label key={c.key} className="flex cursor-pointer items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 text-sm text-[var(--text)] last:border-b-0">
+            <span>{c.label}</span>
+            <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={settings[c.key]} onChange={() => toggle(c.key)} />
+          </label>
+        ))}
+        <p className="m-0 mt-2 text-xs text-[var(--text-3)]">Saved as you tick. Applies to every device you’ve turned on.</p>
       </div>
     </div>
   )

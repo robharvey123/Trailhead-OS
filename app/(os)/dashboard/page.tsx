@@ -56,7 +56,7 @@ export default async function DashboardPage() {
     <DailyBriefClient today={todayLabel} initialData={dailyBrief}>
       {coworkChangesToday > 0 ? (
         <Link
-          href="/settings"
+          href="/settings/activity"
           className="flex items-center justify-between gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[color:var(--text-2)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text)]"
         >
           <span>Claude made {coworkChangesToday} change{coworkChangesToday === 1 ? '' : 's'} today</span>

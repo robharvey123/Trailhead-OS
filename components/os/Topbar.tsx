@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   crm: 'CRM',
   os: 'OS',
   api: 'API',
+  rfi: 'RFI',
 }
 
 function labelFor(segment: string) {

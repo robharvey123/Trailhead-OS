@@ -327,7 +327,7 @@ export default function BankFeedClient({
             {syncing ? 'Syncing...' : 'Sync now'}
           </button>
         ) : (
-          <Link href="/settings" className="btn btn-ghost">
+          <Link href="/settings/banking" className="btn btn-ghost">
             Connect Revolut
           </Link>
         )}
