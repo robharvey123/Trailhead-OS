@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
         engagementRef: sp.get('engagement_id') ?? sp.get('engagement'),
         projectId: sp.get('project_id') ?? sp.get('project'),
         accountId: sp.get('account_id'),
-        category: sp.get('category'),
+        category: sp.get('ledger_account_code') ?? sp.get('category'),
         billable: parseBooleanParam(sp.get('billable')),
         billed: parseBooleanParam(sp.get('billed')),
         from: parseDateParam(sp.get('from'), 'from'),

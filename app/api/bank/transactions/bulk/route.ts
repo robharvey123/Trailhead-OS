@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { EXPENSE_CATEGORIES, bulkReview, saveBankRule } from '@/lib/bank/bulk'
+import { bulkReview, saveBankRule } from '@/lib/bank/bulk'
 import { isVatCode } from '@/lib/books/books'
+import { checkExpenseAccount } from '@/lib/books/expense-accounts-db'
 import { checkExplainAccount } from '@/lib/books/explain'
 import { requireBankAdmin } from '@/lib/revolut/admin-route'
-import type { ExpenseCategory } from '@/lib/types'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -13,7 +13,7 @@ const MAX_IDS = 1000
 
 /**
  * Review many bank lines at once. Admin only.
- *   { ids, action: 'expense', category, vat_code?, billable?, rules?: [{ key, direction }] }
+ *   { ids, action: 'expense', ledger_account_code, vat_code?, billable?, rules?: [{ key, direction }] }
  *   { ids, action: 'ignore', rules?: [...] }
  *   { ids, action: 'explain', ledger_account_code, rules?: [...] }
  * Each entry in rules is saved so future lines with that key are coded the same way.
@@ -38,15 +38,17 @@ export async function POST(request: NextRequest) {
     if (check) return NextResponse.json({ error: check }, { status: 400 })
   }
 
-  const category = typeof body.category === 'string' ? (body.category as ExpenseCategory) : undefined
-  if (action === 'expense' && (!category || !EXPENSE_CATEGORIES.includes(category))) {
-    return NextResponse.json({ error: 'Choose a category.' }, { status: 400 })
+  if (action === 'expense') {
+    // An old client may still send a category name: it maps onto its account.
+    const check = await checkExpenseAccount(supabase, body.ledger_account_code ?? body.category)
+    if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 })
+    ledgerCode = check.code
   }
   const vatCode = isVatCode(body.vat_code) ? body.vat_code : null
   const billable = Boolean(body.billable)
 
   try {
-    const result = await bulkReview(supabase, auth.user.id, { ids, action, category, vatCode, billable, ledgerCode })
+    const result = await bulkReview(supabase, auth.user.id, { ids, action, vatCode, billable, ledgerCode })
 
     const rules = Array.isArray(body.rules) ? body.rules.slice(0, 200) : []
     let rulesSaved = 0
@@ -61,10 +63,9 @@ export async function POST(request: NextRequest) {
           match_key: key,
           direction,
           action,
-          category: action === 'expense' ? category ?? null : null,
           vat_code: action === 'expense' ? vatCode : null,
           billable: action === 'expense' ? billable : false,
-          ...(action === 'explain' ? { ledger_account_code: ledgerCode } : {}),
+          ledger_account_code: action === 'ignore' ? null : ledgerCode,
         })
         rulesSaved += 1
       } catch (err) {

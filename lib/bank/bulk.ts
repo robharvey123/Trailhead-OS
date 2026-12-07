@@ -5,16 +5,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { vatCodeFromRate, vatFromGross, type VatCode } from '@/lib/books/books'
 import { groupKey } from '@/lib/bank/groups'
-import type { ExpenseCategory } from '@/lib/types'
-
-export const EXPENSE_CATEGORIES: ExpenseCategory[] = ['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other']
+import { DEFAULT_EXPENSE_ACCOUNT, resolveExpenseAccount } from '@/lib/books/expense-accounts'
 
 export interface BulkInput {
   ids: string[]
   action: 'expense' | 'ignore' | 'explain'
-  /** The ledger account an 'explain' sends the lines to. */
+  /**
+   * The ledger account: where an 'explain' sends the lines, or the account
+   * new expenses are coded to (left out, each line's suggestion is used).
+   */
   ledgerCode?: string | null
-  category?: ExpenseCategory
   /** Null leaves the VAT treatment to the rate entered in the Revolut app, if any. */
   vatCode?: VatCode | null
   billable?: boolean
@@ -33,7 +33,8 @@ export interface BankRule {
   match_key: string
   direction: 'in' | 'out'
   action: 'expense' | 'ignore' | 'explain'
-  category: ExpenseCategory | null
+  /** Legacy category name on rules saved before accounts. ledger_account_code wins. */
+  category?: string | null
   vat_code: VatCode | null
   billable: boolean
   ledger_account_code?: string | null
@@ -54,11 +55,12 @@ type Row = {
   state: string | null
   review_status: string
   internal: boolean
-  suggested_category: ExpenseCategory | null
+  suggested_category: string | null
+  suggested_account_code?: string | null
 }
 
 const ROW_SELECT =
-  'id, direction, amount, currency, reference, description, merchant_name, occurred_at, completed_at, state, review_status, internal, suggested_category'
+  'id, direction, amount, currency, reference, description, merchant_name, occurred_at, completed_at, state, review_status, internal, suggested_category, suggested_account_code'
 
 function chunks<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
@@ -133,7 +135,8 @@ export async function bulkReview(supabase: SupabaseClient, userId: string, input
       description: tx.merchant_name || tx.description || tx.reference || 'Bank payment',
       amount: Number(tx.amount),
       currency: tx.currency,
-      category: input.category ?? tx.suggested_category ?? 'other',
+      ledger_account_code:
+        input.ledgerCode ?? tx.suggested_account_code ?? resolveExpenseAccount(tx.suggested_category) ?? DEFAULT_EXPENSE_ACCOUNT,
       billable: Boolean(input.billable),
       billed: false,
       tax_deductible: true,
@@ -194,7 +197,7 @@ export async function listBankRules(supabase: SupabaseClient): Promise<BankRule[
 export async function saveBankRule(
   supabase: SupabaseClient,
   userId: string,
-  rule: Pick<BankRule, 'match_key' | 'direction' | 'action' | 'category' | 'vat_code' | 'billable' | 'ledger_account_code'>
+  rule: Pick<BankRule, 'match_key' | 'direction' | 'action' | 'vat_code' | 'billable' | 'ledger_account_code'>
 ): Promise<void> {
   const { error } = await supabase
     .from('bank_rules')
@@ -240,10 +243,9 @@ export async function applyBankRules(supabase: SupabaseClient): Promise<number> 
       const result = await bulkReview(supabase, rule.created_by, {
         ids,
         action: rule.action,
-        category: rule.category ?? undefined,
         vatCode: rule.vat_code,
         billable: rule.billable,
-        ledgerCode: rule.ledger_account_code ?? null,
+        ledgerCode: rule.ledger_account_code ?? (rule.action === 'expense' ? resolveExpenseAccount(rule.category) : null),
         note: rule.action === 'ignore' ? 'Dismissed by a saved rule.' : 'Coded by a saved rule.',
         completedOnly: true,
       })

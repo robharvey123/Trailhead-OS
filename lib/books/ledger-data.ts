@@ -137,7 +137,7 @@ export async function loadLedger(supabase: SupabaseClient): Promise<LedgerContex
         description: string
         amount: number
         currency: string | null
-        category: string
+        category: string | null
         ledger_account_code: string | null
         bank_transaction_id: string | null
       }>((f, t) =>

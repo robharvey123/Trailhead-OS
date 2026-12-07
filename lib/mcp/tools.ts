@@ -884,7 +884,15 @@ export const logExpenseTool = defineTool({
     amount: z.number().positive(),
     date: isoDate.optional(),
     currency: z.string().optional(),
-    category: z.enum(['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other']).optional(),
+    ledger_account_code: z
+      .string()
+      .regex(/^[0-9]{4}$/)
+      .optional()
+      .describe('Books nominal account the cost posts to, e.g. 6000 Travel, 6010 Subsistence, 6100 Software, 6110 Subscriptions, 6200 Equipment under £1,000, 6300 Accountancy, 6310 Legal and professional, 6400 Advertising and marketing, 6500 Telephone and internet, 6600 Office costs, 6700 Insurance, 6800 Bank charges, 6900 Other. Use books_accounts for the full chart. Default 6900.'),
+    category: z
+      .enum(['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other'])
+      .optional()
+      .describe('Deprecated shortcut for ledger_account_code. Ignored when ledger_account_code is given.'),
     engagement_id: engagementRef.optional(),
     project_id: z.string().optional(),
     account_id: z.string().optional(),
@@ -909,12 +917,13 @@ export const logExpenseTool = defineTool({
 
 export const listExpensesTool = defineTool({
   name: 'list_expenses',
-  description: 'List expenses with a summary (totals, by category, by engagement). Filter by engagement (code or uuid), project, account, category, billable, billed, or unbilled_only.',
+  description: 'List expenses with a summary (totals, by Books account, by engagement). Filter by engagement (code or uuid), project, account, Books account code (ledger_account_code), billable, billed, or unbilled_only.',
   inputSchema: z.object({
     engagement_id: engagementRef.optional(),
     project_id: z.string().optional(),
     account_id: z.string().optional(),
-    category: z.enum(['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other']).optional(),
+    ledger_account_code: z.string().regex(/^[0-9]{4}$/).optional().describe('Books nominal account code, e.g. 6100.'),
+    category: z.enum(['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other']).optional().describe('Deprecated: use ledger_account_code.'),
     billable: z.boolean().optional(),
     billed: z.boolean().optional(),
     unbilled_only: z.boolean().optional(),
@@ -927,7 +936,7 @@ export const listExpensesTool = defineTool({
       engagementRef: input.engagement_id,
       projectId: input.project_id,
       accountId: input.account_id,
-      category: input.category,
+      category: input.ledger_account_code ?? input.category,
       billable: input.unbilled_only ? true : input.billable,
       billed: input.unbilled_only ? false : input.billed,
       from: input.from,

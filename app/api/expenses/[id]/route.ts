@@ -6,16 +6,9 @@ import {
   deleteExpense,
 } from '@/lib/db/expenses'
 import { isVatCode } from '@/lib/books/books'
-import type { ExpenseCategory } from '@/lib/types'
+import { checkExpenseAccount } from '@/lib/books/expense-accounts-db'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
-const VALID_CATEGORIES: ExpenseCategory[] = [
-  'travel',
-  'software',
-  'equipment',
-  'meals',
-  'subscriptions',
-  'other',
-]
 
 export async function GET(
   _request: Request,
@@ -60,11 +53,10 @@ export async function PATCH(
       patch.amount = amount
     }
     if ('currency' in body) patch.currency = body.currency
-    if ('category' in body) {
-      if (!VALID_CATEGORIES.includes(body.category)) {
-        return NextResponse.json({ error: 'Invalid category' }, { status: 400 })
-      }
-      patch.category = body.category
+    if ('ledger_account_code' in body || 'category' in body) {
+      const account = await checkExpenseAccount(supabase as unknown as SupabaseClient, body.ledger_account_code ?? body.category)
+      if (!account.ok) return NextResponse.json({ error: account.error }, { status: 400 })
+      patch.ledger_account_code = account.code
     }
     if ('receipt_url' in body) patch.receipt_url = body.receipt_url || null
     if ('workstream_id' in body) patch.workstream_id = body.workstream_id || null

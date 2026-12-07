@@ -3,6 +3,10 @@ import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { periodRange } from '@/lib/books/books'
 import { loadBooks, londonToday } from '@/lib/books/data'
 import { buildBooksXlsx, type BankExportRow } from '@/lib/books/xlsx'
+import { ledgerProfitAndLoss } from '@/lib/books/ledger'
+import { loadLedger } from '@/lib/books/ledger-data'
+import { monthlyProfit } from '@/lib/books/series'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCompanySettings } from '@/lib/company-settings'
 import { createClient } from '@/lib/supabase/server'
 
@@ -24,7 +28,7 @@ export async function GET(request: Request) {
     const to = DATE.test(params.get('to') ?? '') ? params.get('to')! : fallback.to
     if (from > to) return NextResponse.json({ error: 'from must be on or before to' }, { status: 400 })
 
-    const [books, settings, bankRes] = await Promise.all([
+    const [books, settings, bankRes, ledgerCtx] = await Promise.all([
       loadBooks(supabase),
       getCompanySettings(supabase),
       supabase
@@ -34,6 +38,7 @@ export async function GET(request: Request) {
         .lte('occurred_at', `${to}T23:59:59Z`)
         .order('occurred_at', { ascending: true })
         .limit(10000),
+      loadLedger(supabase as unknown as SupabaseClient),
     ])
 
     const file = await buildBooksXlsx({
@@ -45,6 +50,13 @@ export async function GET(request: Request) {
       today,
       companyName: settings.company_name || 'Trailhead Holdings Ltd',
       vatRegistered: settings.vat_registered,
+      // The summary uses the ledger, so it matches Books and Reports.
+      ledger: ledgerCtx.ready
+        ? {
+            pnl: ledgerProfitAndLoss(ledgerCtx.ledger, ledgerCtx.accounts, from, to),
+            months: monthlyProfit(ledgerCtx.ledger, ledgerCtx.accounts, from, to).filter((m) => m.income !== 0 || m.costs !== 0),
+          }
+        : undefined,
     })
 
     return new NextResponse(new Uint8Array(file), {

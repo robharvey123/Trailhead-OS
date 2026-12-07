@@ -17,7 +17,7 @@ import {
   optionalDate,
   optionalString,
   parseBooleanBody,
-  parseExpenseCategory,
+  parseExpenseAccount,
   todayDate,
 } from './cowork-api'
 import { getEngagementRow, rpcScalar } from './cowork-engagements'
@@ -114,7 +114,7 @@ export async function listCoworkExpenses(filters: ExpenseListFilters) {
   if (engagement) query = query.eq('engagement_id', engagement.id)
   if (filters.projectId) query = query.eq('project_id', filters.projectId)
   if (filters.accountId) query = query.eq('account_id', filters.accountId)
-  if (filters.category) query = query.eq('category', parseExpenseCategory(filters.category))
+  if (filters.category) query = query.eq('ledger_account_code', parseExpenseAccount(filters.category))
   if (filters.billable !== undefined) query = query.eq('billable', filters.billable)
   if (filters.billed !== undefined) query = query.eq('billed', filters.billed)
   if (filters.from) query = query.gte('date', filters.from)
@@ -184,7 +184,7 @@ export async function createCoworkExpense(body: Record<string, unknown>): Promis
 
   const currency = (optionalString(body.currency) ?? 'GBP').toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency)) throw new CoworkApiError('currency must be a 3-letter code', 400)
-  const category = parseExpenseCategory(body.category)
+  const ledgerAccountCode = parseExpenseAccount(body.ledger_account_code ?? body.category)
 
   let accountId = optionalString(body.account_id)
   const accountName = optionalString(body.account_name)
@@ -222,7 +222,7 @@ export async function createCoworkExpense(body: Record<string, unknown>): Promis
       description,
       amount,
       currency,
-      category,
+      ledger_account_code: ledgerAccountCode,
       receipt_url: optionalString(body.receipt_url),
       workstream_id: workstream?.id ?? null,
       account_id: links.accountId,
@@ -249,7 +249,7 @@ export async function getCoworkExpense(id: string): Promise<FormattedExpense> {
   return formatExpense(data as never)
 }
 
-const PATCHABLE = ['description', 'amount', 'date', 'currency', 'category', 'engagement_id', 'project_id', 'account_id', 'account_name', 'workstream', 'billable', 'tax_deductible', 'notes', 'receipt_url']
+const PATCHABLE = ['description', 'amount', 'date', 'currency', 'category', 'ledger_account_code', 'engagement_id', 'project_id', 'account_id', 'account_name', 'workstream', 'billable', 'tax_deductible', 'notes', 'receipt_url']
 const BILLED_FROZEN = ['amount', 'currency', 'date', 'billable']
 
 export async function patchCoworkExpense(id: string, body: Record<string, unknown>): Promise<FormattedExpense> {
@@ -284,7 +284,7 @@ export async function patchCoworkExpense(id: string, body: Record<string, unknow
     if (!/^[A-Z]{3}$/.test(c)) throw new CoworkApiError('currency must be a 3-letter code', 400)
     updates.currency = c
   }
-  if ('category' in body) updates.category = parseExpenseCategory(body.category)
+  if ('ledger_account_code' in body || 'category' in body) updates.ledger_account_code = parseExpenseAccount(body.ledger_account_code ?? body.category)
   if ('billable' in body) updates.billable = parseBooleanBody(body.billable, 'billable') ?? current.billable
   if ('tax_deductible' in body) updates.tax_deductible = parseBooleanBody(body.tax_deductible, 'tax_deductible') ?? current.tax_deductible
   if ('notes' in body) updates.notes = optionalString(body.notes)

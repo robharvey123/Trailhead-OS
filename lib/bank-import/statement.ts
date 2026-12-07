@@ -7,8 +7,7 @@
 // CSV, lands on the same keys and adds nothing.
 
 import Papa from 'papaparse'
-import { suggestCategory } from '@/lib/revolut/normalise'
-import type { ExpenseCategory } from '@/lib/types'
+import { suggestAccount } from '@/lib/revolut/normalise'
 
 export interface StatementLine {
   /** YYYY-MM-DD */
@@ -50,7 +49,7 @@ export interface StatementBankRow {
   internal: boolean
   occurred_at: string
   completed_at: string
-  suggested_category: ExpenseCategory | null
+  suggested_account_code: string | null
   raw: { source: 'statement'; details: string; balance: number | null }
 }
 
@@ -137,8 +136,8 @@ export function toBankRows(statement: ParsedStatement): StatementBankRow[] {
       internal: INTERNAL_TYPE.test(line.type),
       occurred_at: at,
       completed_at: at,
-      suggested_category:
-        line.direction === 'out' ? suggestCategory(null, d.merchant ?? d.description, isFee ? 'fee' : undefined) : null,
+      suggested_account_code:
+        line.direction === 'out' ? suggestAccount(null, d.merchant ?? d.description, isFee ? 'fee' : undefined) : null,
       raw: { source: 'statement' as const, details: line.details, balance: line.balance },
     }
   })

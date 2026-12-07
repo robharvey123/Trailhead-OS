@@ -7,24 +7,18 @@ import { VAT_CODES, VAT_CODE_LABELS, type VatCode } from '@/lib/books/books'
 import { groupTransactions, type TxGroup } from '@/lib/bank/groups'
 import type { BankRule } from '@/lib/bank/bulk'
 import { formatCurrencyWithCode } from '@/lib/format'
-import type { BankTransaction, ExpenseCategory } from '@/lib/types'
-
-const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
-  travel: 'Travel',
-  software: 'Software',
-  equipment: 'Equipment',
-  meals: 'Meals',
-  subscriptions: 'Subscriptions',
-  other: 'Other',
-}
+import { expenseAccountLabel, resolveExpenseAccount, type ExpenseAccountOption } from '@/lib/books/expense-accounts'
+import ExpenseAccountSelect from '@/components/os/ExpenseAccountSelect'
+import type { BankTransaction } from '@/lib/types'
 
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/London' })
 const day = (iso: string) => dateFmt.format(new Date(iso))
 
-function ruleSummary(rule: BankRule): string {
+function ruleSummary(rule: BankRule, accounts: ExpenseAccountOption[]): string {
   if (rule.action === 'ignore') return 'Dismiss'
   if (rule.action === 'explain') return `Explain to account ${rule.ledger_account_code ?? ''}`.trim()
-  const parts = [rule.category ? CATEGORY_LABELS[rule.category] : 'Expense']
+  const code = rule.ledger_account_code ?? resolveExpenseAccount(rule.category)
+  const parts = [code ? `${code} ${expenseAccountLabel(code, accounts)}` : 'Expense']
   if (rule.vat_code) parts.push(VAT_CODE_LABELS[rule.vat_code])
   if (rule.billable) parts.push('billable')
   return parts.join(', ')
@@ -35,18 +29,21 @@ export default function BankGroupsClient({
   transactions,
   rules,
   explainAccounts = [],
+  expenseAccounts = [],
 }: {
   transactions: BankTransaction[]
   rules: BankRule[]
   /** Ledger accounts a line can be explained to. Empty until the ledger migration is run. */
   explainAccounts?: Array<{ code: string; name: string }>
+  /** Accounts a cost can be coded to. */
+  expenseAccounts?: ExpenseAccountOption[]
 }) {
   const router = useRouter()
   const [direction, setDirection] = useState<'out' | 'in'>('out')
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const [category, setCategory] = useState<ExpenseCategory | ''>('')
+  const [accountCode, setAccountCode] = useState('')
   const [vatCode, setVatCode] = useState<VatCode | ''>('')
   const [billable, setBillable] = useState(false)
   const [saveRule, setSaveRule] = useState(false)
@@ -105,8 +102,8 @@ export default function BankGroupsClient({
 
   async function run(action: 'expense' | 'ignore' | 'explain') {
     if (selectedLines.length === 0) return
-    if (action === 'expense' && !category) {
-      toast.error('Choose a category first.')
+    if (action === 'expense' && !accountCode) {
+      toast.error('Choose an account first.')
       return
     }
     if (action === 'explain' && !explainCode) {
@@ -121,10 +118,9 @@ export default function BankGroupsClient({
         body: JSON.stringify({
           ids: selectedLines.map((l) => l.id),
           action,
-          category: category || undefined,
+          ledger_account_code: action === 'expense' ? accountCode : action === 'explain' ? explainCode : undefined,
           vat_code: vatCode || undefined,
           billable,
-          ledger_account_code: action === 'explain' ? explainCode : undefined,
           rules: saveRule ? fullGroups.map((g) => ({ key: g.key, direction: g.direction })) : [],
         }),
       })
@@ -136,7 +132,7 @@ export default function BankGroupsClient({
       const done = data.done ?? 0
       toast.success(
         `${done} line${done === 1 ? '' : 's'} ${
-          action === 'expense' ? `added as ${CATEGORY_LABELS[category as ExpenseCategory]}` : action === 'explain' ? `explained to ${explainCode}` : 'dismissed'
+          action === 'expense' ? `added to ${accountCode} ${expenseAccountLabel(accountCode, expenseAccounts)}` : action === 'explain' ? `explained to ${explainCode}` : 'dismissed'
         }${
           data.rulesSaved ? `, ${data.rulesSaved} rule${data.rulesSaved === 1 ? '' : 's'} saved` : ''
         }.`
@@ -219,6 +215,7 @@ export default function BankGroupsClient({
                     <GroupRows
                       key={group.id}
                       group={group}
+                      accounts={expenseAccounts}
                       ticked={ticked}
                       open={open}
                       selected={selected}
@@ -248,14 +245,13 @@ export default function BankGroupsClient({
           </p>
           {direction === 'out' ? (
             <>
-              <select value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory | '')} className="os-select px-3 py-2 text-sm" aria-label="Category">
-                <option value="">Category</option>
-                {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORY_LABELS[c]}
-                  </option>
-                ))}
-              </select>
+              <ExpenseAccountSelect
+                options={expenseAccounts}
+                value={accountCode}
+                onChange={setAccountCode}
+                placeholder="Account"
+                className="os-select px-3 py-2 text-sm"
+              />
               <select value={vatCode} onChange={(e) => setVatCode(e.target.value as VatCode | '')} className="os-select px-3 py-2 text-sm" aria-label="VAT treatment">
                 <option value="">VAT: not set</option>
                 {VAT_CODES.map((c) => (
@@ -320,7 +316,7 @@ export default function BankGroupsClient({
                   <span className="text-[color:var(--text-3)]"> ({rule.direction === 'out' ? 'money out' : 'money in'})</span>
                 </span>
                 <span className="flex items-center gap-3 text-[color:var(--text-2)]">
-                  {ruleSummary(rule)}
+                  {ruleSummary(rule, expenseAccounts)}
                   <button type="button" onClick={() => removeRule(rule.id)} className="btn btn-ghost">
                     Remove
                   </button>
@@ -336,6 +332,7 @@ export default function BankGroupsClient({
 
 function GroupRows({
   group,
+  accounts,
   ticked,
   open,
   selected,
@@ -344,6 +341,7 @@ function GroupRows({
   onExpand,
 }: {
   group: TxGroup<BankTransaction>
+  accounts: ExpenseAccountOption[]
   ticked: number
   open: boolean
   selected: Set<string>
@@ -378,7 +376,7 @@ function GroupRows({
           {formatCurrencyWithCode(group.total, group.currency)}
         </td>
         <td className="whitespace-nowrap py-3 pr-4 text-[color:var(--text-2)]">{group.from === group.to ? day(group.from) : `${day(group.from)} to ${day(group.to)}`}</td>
-        <td className="py-3 text-[color:var(--text-2)]">{group.suggested ? CATEGORY_LABELS[group.suggested] : ''}</td>
+        <td className="py-3 text-[color:var(--text-2)]">{group.suggested ? `${group.suggested} ${expenseAccountLabel(group.suggested, accounts)}` : ''}</td>
       </tr>
       {open
         ? group.lines.map((line) => (

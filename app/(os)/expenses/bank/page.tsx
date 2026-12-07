@@ -9,6 +9,7 @@ import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { listBankRules } from '@/lib/bank/bulk'
 import { listBankTransactions } from '@/lib/db/bank'
 import { NOT_FOR_EXPLAINING } from '@/lib/books/explain'
+import { expenseAccountOptions } from '@/lib/books/expense-accounts'
 import { loadBillOptions } from '@/lib/books/bills-data'
 import { londonToday } from '@/lib/books/data'
 import { listLedgerAccounts } from '@/lib/books/ledger-data'
@@ -50,6 +51,7 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
   const explainAccounts = ledgerAccounts
     .filter((a) => !a.archived && !a.bankAccountId && !NOT_FOR_EXPLAINING.has(a.code))
     .map((a) => ({ code: a.code, name: a.name }))
+  const expenseAccounts = expenseAccountOptions(ledgerAccounts)
 
   // Invoice numbers for rows already matched (they may no longer be open).
   const matchedIds = [...new Set(transactions.map((t) => t.invoice_id).filter((id): id is string => Boolean(id)))]
@@ -116,12 +118,12 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
               {v.label}
             </Link>
           ))}
-          {grouped ? <span className="text-[color:var(--text-3)]">Tick merchants, pick a category, and code them in one go.</span> : null}
+          {grouped ? <span className="text-[color:var(--text-3)]">Tick merchants, pick an account, and code them in one go.</span> : null}
         </div>
       ) : null}
 
       {grouped ? (
-        <BankGroupsClient transactions={transactions} rules={rules} explainAccounts={explainAccounts} />
+        <BankGroupsClient transactions={transactions} rules={rules} explainAccounts={explainAccounts} expenseAccounts={expenseAccounts} />
       ) : (
         <BankFeedClient
           transactions={transactions}
@@ -129,6 +131,7 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
           invoiceNumbers={invoiceNumbers}
           configured={revolutConfigured()}
           explainAccounts={explainAccounts}
+          expenseAccounts={expenseAccounts}
           openBills={billOptions.open}
           billLabels={billOptions.labels}
         />
