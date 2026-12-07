@@ -41,9 +41,9 @@ describe('toBankRows', () => {
   })
   it('marks own transfers internal and suggests a category for money out only', () => {
     expect(rows[0].internal).toBe(true)
-    expect(rows[1]).toMatchObject({ internal: false, suggested_category: null, type: 'top_up' })
+    expect(rows[1]).toMatchObject({ internal: false, suggested_account_code: null, type: 'top_up' })
     expect(rows[3]).toMatchObject({ merchant_name: 'ZOOM.COM', direction: 'out', state: 'completed' })
-    expect(rows[3].suggested_category).not.toBeNull()
+    expect(rows[3].suggested_account_code).not.toBeNull()
   })
 })
 

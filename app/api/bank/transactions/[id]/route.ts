@@ -6,11 +6,10 @@ import { recordBankPayment } from '@/lib/revolut/sync'
 import { unmatchBankLine } from '@/lib/bank/release'
 import { checkExplainAccount } from '@/lib/books/explain'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ExpenseCategory } from '@/lib/types'
+import { checkExpenseAccount } from '@/lib/books/expense-accounts-db'
 
 export const runtime = 'nodejs'
 
-const CATEGORIES: ExpenseCategory[] = ['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other']
 
 type TxRow = {
   id: string
@@ -25,6 +24,7 @@ type TxRow = {
   review_status: string
   internal: boolean
   suggested_category: string | null
+  suggested_account_code: string | null
 }
 
 /**
@@ -45,7 +45,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const { data: tx, error } = await auth.supabase
     .from('bank_transactions')
-    .select('id, direction, amount, currency, reference, description, merchant_name, occurred_at, completed_at, review_status, internal, suggested_category')
+    .select('id, direction, amount, currency, reference, description, merchant_name, occurred_at, completed_at, review_status, internal, suggested_category, suggested_account_code')
     .eq('id', id)
     .maybeSingle<TxRow>()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -135,8 +135,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (tx.direction !== 'out') {
         return NextResponse.json({ error: 'Only money out can become an expense' }, { status: 400 })
       }
-      const category = (typeof body.category === 'string' ? body.category : tx.suggested_category ?? 'other') as ExpenseCategory
-      if (!CATEGORIES.includes(category)) return NextResponse.json({ error: 'Invalid category' }, { status: 400 })
+      // The account picked, an old category name, or the line's suggestion.
+      const check = await checkExpenseAccount(
+        auth.supabase as unknown as SupabaseClient,
+        body.ledger_account_code ?? body.category ?? tx.suggested_account_code ?? tx.suggested_category ?? '6900'
+      )
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 })
       const description =
         (typeof body.description === 'string' && body.description.trim()) ||
         tx.merchant_name ||
@@ -151,7 +155,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           description,
           amount: Number(tx.amount),
           currency: tx.currency,
-          category,
+          ledger_account_code: check.code,
           account_id: typeof body.account_id === 'string' && body.account_id ? body.account_id : null,
           engagement_id: typeof body.engagement_id === 'string' && body.engagement_id ? body.engagement_id : null,
           billable: Boolean(body.billable),

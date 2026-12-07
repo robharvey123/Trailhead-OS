@@ -2,6 +2,8 @@ import ExcelJS from 'exceljs'
 import { BRAND_ARGB } from '@/lib/pdf/brand'
 import { VAT_CODE_LABELS, VAT_REGISTRATION_THRESHOLD, profitAndLoss, thresholdTracker, vatReturn } from './books'
 import type { BooksData } from './data'
+import type { LedgerProfitAndLoss } from './ledger'
+import type { MonthRow } from './series'
 
 export interface BankExportRow {
   occurred_at: string
@@ -52,8 +54,10 @@ export async function buildBooksXlsx(input: {
   today: string
   companyName: string
   vatRegistered: boolean
+  /** The ledger's profit and loss. When given, the summary uses it (the figures Books shows). */
+  ledger?: { pnl: LedgerProfitAndLoss; months: MonthRow[] }
 }): Promise<Buffer> {
-  const { books, bank, from, to, today, companyName, vatRegistered } = input
+  const { books, bank, from, to, today, companyName, vatRegistered, ledger } = input
   const inPeriod = (date: string) => date >= from && date <= to
   const sales = books.sales.filter((s) => inPeriod(s.date))
   const purchases = books.purchases.filter((p) => inPeriod(p.date))
@@ -71,21 +75,33 @@ export async function buildBooksXlsx(input: {
   s.addRow(['Company', companyName])
   s.addRow(['Period', `${from} to ${to}`])
   s.addRow([])
-  s.addRow(['Income']).font = { bold: true }
-  for (const line of pnl.income) s.addRow([line.label, line.amount])
-  s.addRow(['Total income', pnl.totalIncome]).font = { bold: true }
-  s.addRow([])
-  s.addRow(['Costs']).font = { bold: true }
-  for (const line of pnl.costs) s.addRow([line.label, line.amount])
-  s.addRow(['Total costs', pnl.totalCosts]).font = { bold: true }
-  s.addRow([])
-  s.addRow(['Profit before tax', pnl.profit]).font = { bold: true }
+  if (ledger) {
+    for (const sec of ledger.pnl.sections) {
+      s.addRow([sec.label]).font = { bold: true }
+      for (const line of sec.lines) s.addRow([`${line.code} ${line.name}`, line.amount])
+      s.addRow([`Total ${sec.label.toLowerCase()}`, sec.total]).font = { bold: true }
+      s.addRow([])
+    }
+    s.addRow(['Total income', ledger.pnl.income]).font = { bold: true }
+    s.addRow(['Total costs', ledger.pnl.costs]).font = { bold: true }
+    s.addRow(['Profit', ledger.pnl.profit]).font = { bold: true }
+  } else {
+    s.addRow(['Income']).font = { bold: true }
+    for (const line of pnl.income) s.addRow([line.label, line.amount])
+    s.addRow(['Total income', pnl.totalIncome]).font = { bold: true }
+    s.addRow([])
+    s.addRow(['Costs']).font = { bold: true }
+    for (const line of pnl.costs) s.addRow([line.label, line.amount])
+    s.addRow(['Total costs', pnl.totalCosts]).font = { bold: true }
+    s.addRow([])
+    s.addRow(['Profit before tax', pnl.profit]).font = { bold: true }
+  }
   s.addRow([])
   s.addRow(['Month', 'Income', 'Costs', 'Profit']).font = { bold: true }
   s.getColumn(3).width = 18
   s.getColumn(4).width = 18
   money(s, [3, 4])
-  for (const m of pnl.months) s.addRow([m.month, m.income, m.costs, m.profit])
+  for (const m of ledger?.months ?? pnl.months) s.addRow([m.month, m.income, m.costs, m.profit])
 
   // ── Sales ──
   const sa = wb.addWorksheet('Sales')

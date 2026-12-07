@@ -66,7 +66,7 @@ describe('groupTransactions', () => {
     ])
     expect(groups[0].from).toBe('2026-05-07')
     expect(groups[0].to).toBe('2026-07-07')
-    expect(groups[0].suggested).toBe('software')
+    expect(groups[0].suggested).toBe('6100')
   })
 
   it('never mixes directions or currencies', () => {

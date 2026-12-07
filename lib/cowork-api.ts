@@ -3,6 +3,7 @@ import { sendInvoicePaidNotification } from '@/lib/stripe/notifications'
 import { supabaseService } from '@/lib/supabase/service'
 import { calculateTotals, type InvoiceStatus, type LineItem, type TaskPriority, type TouchpointType } from '@/lib/types'
 import { SUPPORTED_CURRENCIES, isSupportedCurrency, quoteToRateToGbp, rateToGbpToQuote } from '@/lib/money'
+import { DEFAULT_EXPENSE_ACCOUNT, expenseAccountLabel, expenseAccountOf, resolveExpenseAccount } from '@/lib/books/expense-accounts'
 
 const TASK_PRIORITIES = new Set<TaskPriority>(['low', 'medium', 'high', 'urgent'])
 const CONTACT_STATUSES = new Set(['lead', 'active', 'inactive', 'archived'])
@@ -416,6 +417,7 @@ export const EXPENSE_SELECT = `
   amount,
   currency,
   category,
+  ledger_account_code,
   billable,
   billed,
   tax_deductible,
@@ -1264,14 +1266,19 @@ export function formatTouchpoint(row: TouchpointRow) {
   }
 }
 
-const EXPENSE_CATEGORIES = new Set(['travel', 'software', 'equipment', 'meals', 'subscriptions', 'other'])
 
-export function parseExpenseCategory(value: unknown, fallback = 'other') {
+/**
+ * The Books account a cost is coded to: a four digit code (e.g. 6300), or an
+ * old category name (travel, software, equipment, meals, subscriptions, other)
+ * which maps onto its account.
+ */
+export function parseExpenseAccount(value: unknown, fallback = DEFAULT_EXPENSE_ACCOUNT) {
   if (value === null || value === undefined || value === '') return fallback
-  if (typeof value !== 'string' || !EXPENSE_CATEGORIES.has(value)) {
-    throw new CoworkApiError('category must be travel, software, equipment, meals, subscriptions, or other', 400)
+  const code = resolveExpenseAccount(value)
+  if (!code) {
+    throw new CoworkApiError('ledger_account_code must be a four digit Books account code such as 6100 (or an old category name)', 400)
   }
-  return value
+  return code
 }
 
 type ExpenseRow = {
@@ -1280,7 +1287,8 @@ type ExpenseRow = {
   description: string
   amount: number | string
   currency: string
-  category: string
+  category: string | null
+  ledger_account_code: string | null
   billable: boolean
   billed: boolean
   tax_deductible: boolean
@@ -1310,7 +1318,8 @@ export function formatExpense(row: ExpenseRow) {
     description: row.description,
     amount: Number(row.amount),
     currency: row.currency,
-    category: row.category,
+    ledger_account_code: expenseAccountOf(row),
+    category: `${expenseAccountOf(row)} ${expenseAccountLabel(expenseAccountOf(row))}`,
     billable: row.billable,
     billed: row.billed,
     tax_deductible: row.tax_deductible,

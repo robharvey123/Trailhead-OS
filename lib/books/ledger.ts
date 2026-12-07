@@ -19,6 +19,7 @@
 //
 // Manual journals (opening balances, adjustments) are stored and added as they are.
 
+import { LEGACY_CATEGORY_ACCOUNTS } from './expense-accounts'
 import { roundMoney } from '@/lib/types'
 import { billPostings, type Bill, type BillPayment } from './bills'
 import { adjustmentPostings, assetPostings, type FixedAsset, type PeriodAdjustment } from './year-end'
@@ -53,15 +54,8 @@ export const CODES = {
   suspense: '9999',
 } as const
 
-/** The account each expense category posts to unless the expense overrides it. */
-export const CATEGORY_ACCOUNTS: Record<string, string> = {
-  travel: '6000',
-  meals: '6010',
-  software: '6100',
-  subscriptions: '6110',
-  equipment: '6200',
-  other: '6900',
-}
+/** The account each old expense category name posts to. Expenses now carry their own account code. */
+export const CATEGORY_ACCOUNTS: Record<string, string> = LEGACY_CATEGORY_ACCOUNTS
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   asset: 'Assets',
@@ -129,7 +123,8 @@ export interface LedgerExpense {
   /** Gross, in the expense's currency. */
   amount: number
   currency: string
-  category: string
+  /** Legacy category name, used only when ledgerCode is missing. */
+  category?: string | null
   /** VAT inside the gross, in pounds. Only reclaimed when VAT registered. */
   vatGbp: number
   ledgerCode: string | null
@@ -352,7 +347,7 @@ export function buildLedger(input: LedgerInput): Ledger {
       continue
     }
     const vat = input.vatRegistered ? Math.min(e.vatGbp, gross) : 0
-    const code = accountOr(e.ledgerCode ?? CATEGORY_ACCOUNTS[e.category], CODES.otherExpenses, {
+    const code = accountOr(e.ledgerCode ?? CATEGORY_ACCOUNTS[e.category ?? ''], CODES.otherExpenses, {
       id: e.id,
       date: e.date,
       description: e.description,

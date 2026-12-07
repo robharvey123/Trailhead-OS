@@ -5,27 +5,11 @@ import { getExpenses, type ExpenseFilters } from '@/lib/db/expenses'
 import { getAccounts } from '@/lib/db/accounts'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
-import type { ExpenseCategory } from '@/lib/types'
+import { expenseAccountLabel, expenseAccountOf, resolveExpenseAccount } from '@/lib/books/expense-accounts'
+import { listExpenseAccountOptions } from '@/lib/books/expense-accounts-db'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const metadata = { title: 'Expenses' }
-
-const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
-  travel: 'Travel',
-  software: 'Software',
-  equipment: 'Equipment',
-  meals: 'Meals',
-  subscriptions: 'Subscriptions',
-  other: 'Other',
-}
-
-const CATEGORY_CLASSES: Record<ExpenseCategory, string> = {
-  travel: 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]',
-  software: 'border-[var(--grey)]/40 bg-[var(--grey-dim)] text-[var(--grey-strong)]',
-  equipment: 'border-[color:var(--amber)] bg-[var(--amber-dim)] text-[color:var(--amber-strong)]',
-  meals: 'border-[color:var(--emerald)] bg-[var(--emerald-dim)] text-[color:var(--emerald-strong)]',
-  subscriptions: 'border-[var(--grey)]/40 bg-[var(--grey-dim)] text-[var(--grey-strong)]',
-  other: 'border-[color:var(--border)] bg-[var(--surface-2)] text-[color:var(--text-2)]',
-}
 
 const FILTER_TABS = [
   { value: 'all', label: 'All' },
@@ -45,6 +29,8 @@ export default async function ExpensesPage({
     tab?: string
     workstream_id?: string
     account_id?: string
+    /** Books account code. `category` (an old name) still works. */
+    code?: string
     category?: string
     date_from?: string
     date_to?: string
@@ -58,7 +44,8 @@ export default async function ExpensesPage({
   const filters: ExpenseFilters = {}
   if (resolved?.workstream_id) filters.workstream_id = resolved.workstream_id
   if (resolved?.account_id) filters.account_id = resolved.account_id
-  if (resolved?.category) filters.category = resolved.category as ExpenseCategory
+  const codeFilter = resolveExpenseAccount(resolved?.code ?? resolved?.category)
+  if (codeFilter) filters.ledger_account_code = codeFilter
   if (resolved?.date_from) filters.date_from = resolved.date_from
   if (resolved?.date_to) filters.date_to = resolved.date_to
 
@@ -71,10 +58,11 @@ export default async function ExpensesPage({
     filters.billed = true
   }
 
-  const [expenses, accounts, workstreams] = await Promise.all([
+  const [expenses, accounts, workstreams, codeOptions] = await Promise.all([
     getExpenses(filters, supabase).catch(() => []),
     getAccounts({}, supabase).catch(() => []),
     getWorkstreams(supabase).catch(() => []),
+    listExpenseAccountOptions(supabase as unknown as SupabaseClient),
   ])
 
   const totalAmount = expenses.reduce((sum, e) => sum + Number(e.amount), 0)
@@ -90,7 +78,7 @@ export default async function ExpensesPage({
     if (tab !== 'all') params.set('tab', tab)
     if (resolved?.workstream_id) params.set('workstream_id', resolved.workstream_id)
     if (resolved?.account_id) params.set('account_id', resolved.account_id)
-    if (resolved?.category) params.set('category', resolved.category)
+    if (codeFilter) params.set('code', codeFilter)
     if (resolved?.date_from) params.set('date_from', resolved.date_from)
     if (resolved?.date_to) params.set('date_to', resolved.date_to)
     const qs = params.toString()
@@ -186,16 +174,19 @@ export default async function ExpensesPage({
           </select>
 
           <select
-            name="category"
-            defaultValue={resolved?.category ?? ''}
+            name="code"
+            defaultValue={codeFilter ?? ''}
             className="os-select px-3 py-2 text-sm"
           >
             <option value="">All categories</option>
-            {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((cat) => (
-              <option key={cat} value={cat}>
-                {CATEGORY_LABELS[cat]}
-              </option>
-            ))}
+            {codeOptions
+              .filter((o, i, list) => list.findIndex((x) => x.code === o.code) === i)
+              .sort((a, b) => a.code.localeCompare(b.code))
+              .map((o) => (
+                <option key={o.code} value={o.code}>
+                  {o.code} {o.name}
+                </option>
+              ))}
           </select>
 
           <input
@@ -252,13 +243,9 @@ export default async function ExpensesPage({
                       <td className="py-4 text-[color:var(--text-2)]">{expense.date}</td>
                       <td className="py-4 font-medium text-[color:var(--text)]">{expense.description}</td>
                       <td className="py-4">
-                        <span
-                          className={`inline-block rounded-pill border px-2.5 py-1 text-xs font-medium ${
-                            CATEGORY_CLASSES[expense.category as ExpenseCategory] ??
-                            CATEGORY_CLASSES.other
-                          }`}
-                        >
-                          {CATEGORY_LABELS[expense.category as ExpenseCategory] ?? expense.category}
+                        <span className="inline-block rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)]">
+                          <span className="tabular-nums text-[color:var(--text-3)]">{expenseAccountOf(expense)}</span>{' '}
+                          {expenseAccountLabel(expenseAccountOf(expense), codeOptions)}
                         </span>
                       </td>
                       <td className="py-4">

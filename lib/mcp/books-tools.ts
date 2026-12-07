@@ -179,7 +179,7 @@ const bankLines = tool({
       bill_id: t.bill_id ?? null,
       invoice_id: t.invoice_id,
       expense_id: t.expense_id,
-      suggested_category: t.suggested_category,
+      suggested_account_code: t.suggested_account_code ?? null,
     }))
   },
 })

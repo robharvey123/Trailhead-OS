@@ -1329,6 +1329,7 @@ export interface BlogPostInput {
 
 // ── Expenses ──────────────────────────────────────────────
 
+/** Legacy category names. Still accepted as shortcuts for an account code; never stored by new code. */
 export type ExpenseCategory =
   | 'travel'
   | 'software'
@@ -1345,7 +1346,10 @@ export interface Expense {
   description: string
   amount: number
   currency: string
-  category: ExpenseCategory
+  /** Legacy. Use ledger_account_code. */
+  category?: string | null
+  /** The Books nominal account the cost posts to, e.g. 6100 Software. */
+  ledger_account_code: string
   receipt_url: string | null
   workstream_id: string | null
   account_id: string | null
@@ -2274,7 +2278,10 @@ export interface BankTransaction {
   occurred_at: string
   completed_at: string | null
   review_status: BankReviewStatus
-  suggested_category: ExpenseCategory | null
+  /** Legacy suggestion. Use suggested_account_code. */
+  suggested_category?: string | null
+  /** The expense account suggested from the merchant or the Revolut category. */
+  suggested_account_code?: string | null
   suggested_invoice_id: string | null
   invoice_id: string | null
   expense_id: string | null

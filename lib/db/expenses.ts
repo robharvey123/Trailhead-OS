@@ -2,7 +2,6 @@ import { createClient } from '@/lib/supabase/server'
 import type {
   Account,
   Expense,
-  ExpenseCategory,
   ExpenseWithRelations,
 } from '@/lib/types'
 
@@ -39,7 +38,8 @@ export interface ExpenseFilters {
   account_id?: string
   project_id?: string
   engagement_id?: string
-  category?: ExpenseCategory
+  /** Books nominal account code. */
+  ledger_account_code?: string
   billable?: boolean
   billed?: boolean
   date_from?: string
@@ -69,8 +69,8 @@ export async function getExpenses(
   if (filters.engagement_id) {
     query = query.eq('engagement_id', filters.engagement_id)
   }
-  if (filters.category) {
-    query = query.eq('category', filters.category)
+  if (filters.ledger_account_code) {
+    query = query.eq('ledger_account_code', filters.ledger_account_code)
   }
   if (typeof filters.billable === 'boolean') {
     query = query.eq('billable', filters.billable)

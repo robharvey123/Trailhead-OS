@@ -4,21 +4,13 @@ import { VAT_CODES, VAT_CODE_LABELS, vatFromGross, type VatCode } from '@/lib/bo
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import PageHeader from '@/components/ui/PageHeader'
+import ExpenseAccountSelect from '@/components/os/ExpenseAccountSelect'
+import { expenseAccountOf, type ExpenseAccountOption } from '@/lib/books/expense-accounts'
 import type {
   Account,
   Expense,
-  ExpenseCategory,
   Workstream,
 } from '@/lib/types'
-
-const CATEGORIES: { value: ExpenseCategory; label: string }[] = [
-  { value: 'travel', label: 'Travel' },
-  { value: 'software', label: 'Software' },
-  { value: 'equipment', label: 'Equipment' },
-  { value: 'meals', label: 'Meals' },
-  { value: 'subscriptions', label: 'Subscriptions' },
-  { value: 'other', label: 'Other' },
-]
 
 function formatMoney(value: number) {
   return `£${value.toFixed(2)}`
@@ -28,11 +20,14 @@ export type ExpenseEngagementOption = { id: string; code: string | null; name: s
 
 export default function ExpenseForm({
   accounts,
+  codeOptions,
   workstreams,
   engagements = [],
   initialExpense,
 }: {
   accounts: Account[]
+  /** Books accounts a cost can be coded to. */
+  codeOptions: ExpenseAccountOption[]
   workstreams: Workstream[]
   engagements?: ExpenseEngagementOption[]
   initialExpense?: Expense
@@ -48,9 +43,7 @@ export default function ExpenseForm({
     initialExpense ? String(initialExpense.amount) : ''
   )
   const [currency] = useState(initialExpense?.currency ?? 'GBP')
-  const [category, setCategory] = useState<ExpenseCategory>(
-    (initialExpense?.category as ExpenseCategory) ?? 'other'
-  )
+  const [accountCode, setAccountCode] = useState(initialExpense ? expenseAccountOf(initialExpense) : '6900')
   const [workstreamId, setWorkstreamId] = useState(initialExpense?.workstream_id ?? '')
   const [accountId, setAccountId] = useState(initialExpense?.account_id ?? '')
   const [engagementId, setEngagementId] = useState(initialExpense?.engagement_id ?? '')
@@ -90,7 +83,7 @@ export default function ExpenseForm({
         description: trimmedDescription,
         amount: numAmount,
         currency,
-        category,
+        ledger_account_code: accountCode,
         workstream_id: workstreamId || null,
         account_id: accountId || null,
         engagement_id: engagementId || null,
@@ -192,17 +185,7 @@ export default function ExpenseForm({
 
           <label className="space-y-2">
             <span className="field-label block">Category</span>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-              className="os-select w-full"
-            >
-              {CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
+            <ExpenseAccountSelect options={codeOptions} value={accountCode} onChange={setAccountCode} ariaLabel="Category" />
           </label>
 
           <label className="space-y-2 md:col-span-2">

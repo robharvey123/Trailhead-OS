@@ -3,6 +3,7 @@
 // The VAT columns come from a later migration, so they are read in a second
 // query that is allowed to fail: the books still work before it has been run.
 
+import { expenseAccountLabel, expenseAccountOf } from './expense-accounts'
 import { calculateTotals, roundMoney, type LineItem } from '@/lib/types'
 import type { createClient } from '@/lib/supabase/server'
 import { inferSaleVatCode, isVatCode, vatFromGross, type PurchaseLine, type SaleLine, type VatCode } from './books'
@@ -46,14 +47,6 @@ export interface BooksData {
 /** Invoices that count as sales: issued, whether or not they are paid yet. */
 const COUNTED = ['sent', 'part_paid', 'paid', 'overdue']
 
-export const CATEGORY_LABELS: Record<string, string> = {
-  travel: 'Travel',
-  software: 'Software',
-  equipment: 'Equipment',
-  meals: 'Meals',
-  subscriptions: 'Subscriptions',
-  other: 'Other',
-}
 
 interface InvoiceRow {
   id: string
@@ -76,7 +69,8 @@ interface ExpenseRow {
   description: string
   amount: number
   currency: string | null
-  category: string
+  category: string | null
+  ledger_account_code: string | null
   tax_deductible: boolean | null
   receipt_url: string | null
 }
@@ -92,7 +86,7 @@ export async function loadBooks(supabase: SupabaseClient): Promise<BooksData> {
       .limit(5000),
     supabase
       .from('expenses')
-      .select('id, date, description, amount, currency, category, tax_deductible, receipt_url')
+      .select('id, date, description, amount, currency, category, ledger_account_code, tax_deductible, receipt_url')
       .order('date', { ascending: true })
       .limit(10000),
     supabase.from('invoices').select('id, vat_code').not('vat_code', 'is', null).limit(5000),
@@ -157,7 +151,7 @@ export async function loadBooks(supabase: SupabaseClient): Promise<BooksData> {
       grossGbp: gross,
       vatGbp: code === 'reverse_charge' ? 0 : vat?.vat ?? vatFromGross(gross, code),
       code,
-      category: CATEGORY_LABELS[row.category] ?? row.category,
+      category: `${expenseAccountOf(row)} ${expenseAccountLabel(expenseAccountOf(row))}`,
       taxDeductible: row.tax_deductible ?? true,
       hasReceipt: !!row.receipt_url,
     })

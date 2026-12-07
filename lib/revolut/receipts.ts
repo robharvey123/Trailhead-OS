@@ -2,7 +2,6 @@
 // bank feed. Server only, service role. Read only on the Revolut side.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ExpenseCategory } from '@/lib/types'
 import { RevolutError, getExpenseReceipt, listExpenses, type RevolutExpense } from './client'
 
 const BUCKET = 'receipts'
@@ -12,15 +11,25 @@ const MAX_RECEIPT_BYTES = 15 * 1024 * 1024
 
 // ── Pure helpers (tested) ───────────────────────────────────────────────────
 
-/** Map a Revolut accounting category name onto ours. Null when nothing fits. */
-export function mapRevolutCategory(name: string | null | undefined): ExpenseCategory | null {
+/** Map a Revolut accounting category name onto a Books expense account. Null when nothing fits. */
+export function mapRevolutCategory(name: string | null | undefined): string | null {
   const n = (name ?? '').toLowerCase()
   if (!n) return null
-  if (/subscription/.test(n)) return 'subscriptions'
-  if (/software|saas|\bit\b|cloud|hosting|licen[cs]e/.test(n)) return 'software'
-  if (/meal|food|restaurant|subsistence|entertain|coffee|groceries/.test(n)) return 'meals'
-  if (/travel|transport|accommodation|hotel|fuel|mileage|flight|taxi|parking|vehicle/.test(n)) return 'travel'
-  if (/equipment|hardware|computer|office suppl|furniture|tools/.test(n)) return 'equipment'
+  if (/subscription/.test(n)) return '6110'
+  if (/software|saas|\bit\b|cloud|hosting|licen[cs]e/.test(n)) return '6100'
+  if (/entertain/.test(n)) return '6910'
+  if (/meal|food|restaurant|subsistence|coffee|groceries/.test(n)) return '6010'
+  if (/mileage/.test(n)) return '6020'
+  if (/travel|transport|accommodation|hotel|fuel|flight|taxi|parking|vehicle/.test(n)) return '6000'
+  if (/equipment|hardware|computer|furniture|tools/.test(n)) return '6200'
+  if (/office|stationery|postage/.test(n)) return '6600'
+  if (/phone|telephone|mobile|internet|broadband/.test(n)) return '6500'
+  if (/advertis|marketing/.test(n)) return '6400'
+  if (/insurance/.test(n)) return '6700'
+  if (/accountan|bookkeep/.test(n)) return '6300'
+  if (/legal|professional/.test(n)) return '6310'
+  if (/bank|fee|charge/.test(n)) return '6800'
+  if (/subcontract|contractor|freelanc/.test(n)) return '5100'
   return null
 }
 
@@ -90,7 +99,7 @@ type TxRow = {
   expense_id: string | null
   receipt_path: string | null
   receipt_ids: string[] | null
-  suggested_category: string | null
+  suggested_account_code: string | null
 }
 
 /**
@@ -121,7 +130,7 @@ export async function syncRevolutReceipts(admin: SupabaseClient, from: Date, to:
 
     const { data: rows, error } = await admin
       .from('bank_transactions')
-      .select('id, review_status, expense_id, receipt_path, receipt_ids, suggested_category')
+      .select('id, review_status, expense_id, receipt_path, receipt_ids, suggested_account_code')
       .eq('provider', 'revolut')
       .eq('external_id', expense.transaction_id)
       .eq('direction', 'out')
@@ -135,7 +144,7 @@ export async function syncRevolutReceipts(admin: SupabaseClient, from: Date, to:
     const update: Record<string, unknown> = { ...details }
     const mapped = mapRevolutCategory(details.revolut_category)
     // A category chosen in Revolut beats the guess from the merchant, until the line is reviewed here.
-    if (mapped && tx.review_status === 'new' && mapped !== tx.suggested_category) update.suggested_category = mapped
+    if (mapped && tx.review_status === 'new' && mapped !== tx.suggested_account_code) update.suggested_account_code = mapped
 
     let receiptPath = tx.receipt_path
     const receiptId = details.receipt_ids[0]

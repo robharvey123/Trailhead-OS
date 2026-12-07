@@ -4,7 +4,11 @@ import BooksSalesTable from '@/components/os/BooksSalesTable'
 import BooksTabs from '@/components/os/BooksTabs'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
-import { PERIOD_KEYS, periodRange, profitAndLoss, thresholdTracker } from '@/lib/books/books'
+import { PERIOD_KEYS, periodRange, thresholdTracker } from '@/lib/books/books'
+import { ledgerProfitAndLoss } from '@/lib/books/ledger'
+import { loadLedger } from '@/lib/books/ledger-data'
+import { monthlyProfit } from '@/lib/books/series'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadBooks, londonToday } from '@/lib/books/data'
 import { listSavedReports, savedHref } from '@/lib/books/reports/saved'
 import { getCompanySettings } from '@/lib/company-settings'
@@ -56,16 +60,25 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
   const resolved = searchParams ? await searchParams : undefined
   const today = londonToday()
   const period = periodRange(resolved?.period, today)
-  const [books, settings, workstreamRes, saved] = await Promise.all([
+  const [books, settings, workstreamRes, saved, ledgerCtx] = await Promise.all([
     loadBooks(supabase),
     getCompanySettings(supabase),
     supabase.from('workstreams').select('id, label').order('sort_order'),
     listSavedReports(supabase as unknown as Parameters<typeof listSavedReports>[0]),
+    loadLedger(supabase as unknown as SupabaseClient),
   ])
   const pinned = saved.reports.filter((r) => r.pinned)
   const periodSales = books.sales.filter((s) => s.date >= period.from && s.date <= period.to).reverse()
   const uncategorised = periodSales.filter((s) => !s.workstreamId).length
-  const pnl = profitAndLoss(books.sales, books.purchases, period.from, period.to, { vatRegistered: settings.vat_registered })
+  // One P&L: the ledger, by nominal account, the same figures as Reports.
+  const pnl = ledgerProfitAndLoss(ledgerCtx.ledger, ledgerCtx.accounts, period.from, period.to)
+  const firstPosting = ledgerCtx.ledger.postings.reduce<string | null>((min, p) => (min == null || p.date < min ? p.date : min), null)
+  const monthsFrom = period.from > (firstPosting ?? period.from) ? period.from : firstPosting ?? period.from
+  const months = monthlyProfit(ledgerCtx.ledger, ledgerCtx.accounts, monthsFrom, period.to)
+    .filter((m) => m.income !== 0 || m.costs !== 0)
+    .reverse()
+  const incomeSections = pnl.sections.filter((x) => x.subtype === 'sales' || x.subtype === 'other_income')
+  const costSections = pnl.sections.filter((x) => x.subtype !== 'sales' && x.subtype !== 'other_income')
   const tracker = thresholdTracker(books.sales, today)
   const exportHref = `/api/books/export?from=${period.from}&to=${period.to}`
 
@@ -74,7 +87,7 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
       <PageHeader
         eyebrow="Finance"
         title="Books"
-        description="Profit and loss from your invoices and expenses, in pounds. Sales count on the invoice date, before VAT."
+        description="Profit and loss from the ledger, by nominal account, in pounds. The same figures as Reports."
         actions={
           <>
             <Link href="/expenses/bank/reconcile" className="btn btn-ghost">
@@ -114,31 +127,52 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="os-card p-6">
           <h2 className="mb-3 text-base font-semibold text-[color:var(--text)]">Profit and loss, {period.label.toLowerCase()}</h2>
+          {!ledgerCtx.ready ? (
+            <p className="py-1.5 text-sm text-[color:var(--text-3)]">Run the ledger migration to see the profit and loss.</p>
+          ) : null}
           <p className="field-label mb-1">Income</p>
-          {pnl.income.length === 0 ? (
-            <p className="py-1.5 text-sm text-[color:var(--text-3)]">No invoices in this period.</p>
+          {incomeSections.length === 0 ? (
+            <p className="py-1.5 text-sm text-[color:var(--text-3)]">No income in this period.</p>
           ) : (
-            pnl.income.map((line) => <Row key={line.label} label={line.label} value={formatMoney(line.amount)} />)
+            incomeSections.flatMap((sec) =>
+              sec.lines.map((line) => (
+                <Row key={line.code} label={`${line.code} ${line.name}`} value={formatMoney(line.amount)} />
+              ))
+            )
           )}
           <div className="border-t border-[color:var(--border)]">
-            <Row label="Total income" value={formatMoney(pnl.totalIncome)} strong />
+            <Row label="Total income" value={formatMoney(pnl.income)} strong />
           </div>
-          <p className="field-label mb-1 mt-4">Costs</p>
-          {pnl.costs.length === 0 ? (
-            <p className="py-1.5 text-sm text-[color:var(--text-3)]">No expenses in this period.</p>
+          {costSections.length === 0 ? (
+            <>
+              <p className="field-label mb-1 mt-4">Costs</p>
+              <p className="py-1.5 text-sm text-[color:var(--text-3)]">No costs in this period.</p>
+            </>
           ) : (
-            pnl.costs.map((line) => <Row key={line.label} label={line.label} value={formatMoney(line.amount)} />)
+            costSections.map((sec) => (
+              <div key={sec.subtype}>
+                <p className="field-label mb-1 mt-4">{sec.label}</p>
+                {sec.lines.map((line) => (
+                  <Link key={line.code} href={`/expenses?code=${line.code}`} className="block hover:opacity-80">
+                    <Row label={`${line.code} ${line.name}`} value={formatMoney(line.amount)} />
+                  </Link>
+                ))}
+              </div>
+            ))
           )}
           <div className="border-t border-[color:var(--border)]">
-            <Row label="Total costs" value={formatMoney(pnl.totalCosts)} strong />
+            <Row label="Total costs" value={formatMoney(pnl.costs)} strong />
           </div>
           <div className="mt-4 border-t-2 border-[color:var(--border)] pt-1">
-            <Row label="Profit before tax" value={formatMoney(pnl.profit)} strong />
+            <Row label="Profit" value={formatMoney(pnl.profit)} strong />
           </div>
-          {pnl.totalIncome > 0 ? (
+          {pnl.income > 0 ? (
             <p className="mt-2 text-xs text-[color:var(--text-3)]">
-              Margin {Math.round((pnl.profit / pnl.totalIncome) * 100)}%.{' '}
-              {settings.vat_registered ? 'Costs exclude VAT you can reclaim.' : 'Costs include VAT, as you are not VAT registered.'}
+              Margin {Math.round((pnl.profit / pnl.income) * 100)}%.{' '}
+              {settings.vat_registered ? 'Costs exclude VAT you can reclaim.' : 'Costs include VAT, as you are not VAT registered.'}{' '}
+              <Link href="/books/reports" className="underline">
+                Full reports
+              </Link>
             </p>
           ) : null}
         </div>
@@ -173,7 +207,7 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
 
       <div className="os-card p-6">
         <h2 className="mb-3 text-base font-semibold text-[color:var(--text)]">Month by month</h2>
-        {pnl.months.length === 0 ? (
+        {months.length === 0 ? (
           <p className="text-sm text-[color:var(--text-3)]">Nothing in this period.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -187,7 +221,7 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
                 </tr>
               </thead>
               <tbody>
-                {pnl.months.map((m) => (
+                {months.map((m) => (
                   <tr key={m.month} className="border-t border-[color:var(--border)]">
                     <td className="py-2 pr-4 text-[color:var(--text-2)]">{monthLabel(m.month)}</td>
                     <td className="py-2 pr-4 text-right tabular-nums text-[color:var(--text)]">{formatMoney(m.income)}</td>

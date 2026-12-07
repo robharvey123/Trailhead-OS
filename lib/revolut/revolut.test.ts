@@ -2,7 +2,7 @@ import { createHmac, generateKeyPairSync, verify } from 'crypto'
 import { describe, expect, it } from 'vitest'
 import { signRequest, signingMessage } from '@/lib/revolut/client'
 import { matchIncomingPayment, referenceNamesInvoice, type OpenInvoice } from '@/lib/revolut/match'
-import { normaliseTransaction, suggestCategory } from '@/lib/revolut/normalise'
+import { normaliseTransaction, suggestAccount } from '@/lib/revolut/normalise'
 import { buildCounterparty, draftStatus, toPayees, validatePayment } from '@/lib/revolut/payments'
 import { expenseDetails, mapRevolutCategory, receiptExtension } from '@/lib/revolut/receipts'
 import { resolveCardOffer } from '@/lib/revolut/card-links'
@@ -61,7 +61,7 @@ describe('normaliseTransaction', () => {
       merchant: { name: 'Trainline', category_code: '4112' },
       legs: [{ leg_id: 'l1', account_id: 'acc', amount: -42.1, currency: 'GBP', description: 'Trainline' }],
     })
-    expect(row).toMatchObject({ direction: 'out', amount: 42.1, internal: false, suggested_category: 'travel' })
+    expect(row).toMatchObject({ direction: 'out', amount: 42.1, internal: false, suggested_account_code: '6000' })
   })
   it('flags exchanges and own-account transfers as internal', () => {
     const rows = normaliseTransaction({
@@ -71,16 +71,19 @@ describe('normaliseTransaction', () => {
         { leg_id: 'l2', account_id: 'eur', amount: 115, currency: 'EUR' },
       ],
     })
-    expect(rows.every((r) => r.internal && r.suggested_category === null)).toBe(true)
+    expect(rows.every((r) => r.internal && r.suggested_account_code === null)).toBe(true)
   })
 })
 
-describe('suggestCategory', () => {
+describe('suggestAccount', () => {
   it('uses the merchant code, then the name', () => {
-    expect(suggestCategory('5812', 'Somewhere')).toBe('meals')
-    expect(suggestCategory(null, 'VERCEL INC')).toBe('software')
-    expect(suggestCategory(null, 'Uber Eats')).toBe('meals')
-    expect(suggestCategory(null, 'Unknown Ltd')).toBe('other')
+    expect(suggestAccount('5812', 'Somewhere')).toBe('6010')
+    expect(suggestAccount(null, 'VERCEL INC')).toBe('6100')
+    expect(suggestAccount(null, 'Uber Eats')).toBe('6010')
+    expect(suggestAccount('4814', 'Vodafone')).toBe('6500')
+    expect(suggestAccount(null, 'Company Pro plan fee')).toBe('6800')
+    expect(suggestAccount(null, 'Anything', 'fee')).toBe('6800')
+    expect(suggestAccount(null, 'Unknown Ltd')).toBe('6900')
   })
 })
 
@@ -181,12 +184,14 @@ describe('supplier payments', () => {
 
 describe('revolut receipts', () => {
   it('maps Revolut categories onto ours', () => {
-    expect(mapRevolutCategory('Software & IT')).toBe('software')
-    expect(mapRevolutCategory('Travel and accommodation')).toBe('travel')
-    expect(mapRevolutCategory('Meals & Entertainment')).toBe('meals')
-    expect(mapRevolutCategory('Software subscriptions')).toBe('subscriptions')
-    expect(mapRevolutCategory('Office supplies')).toBe('equipment')
-    expect(mapRevolutCategory('Professional fees')).toBeNull()
+    expect(mapRevolutCategory('Software & IT')).toBe('6100')
+    expect(mapRevolutCategory('Travel and accommodation')).toBe('6000')
+    expect(mapRevolutCategory('Meals')).toBe('6010')
+    expect(mapRevolutCategory('Client entertainment')).toBe('6910')
+    expect(mapRevolutCategory('Software subscriptions')).toBe('6110')
+    expect(mapRevolutCategory('Office supplies')).toBe('6600')
+    expect(mapRevolutCategory('Professional fees')).toBe('6310')
+    expect(mapRevolutCategory('Sundries')).toBeNull()
     expect(mapRevolutCategory(undefined)).toBeNull()
   })
 

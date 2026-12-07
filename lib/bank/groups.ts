@@ -1,7 +1,7 @@
 // Grouping for the bank feed: lines from the same merchant or with the same
 // kind of reference fall into one group, so they can be coded together. Pure.
 
-import type { ExpenseCategory } from '@/lib/types'
+import { resolveExpenseAccount } from '@/lib/books/expense-accounts'
 
 export interface GroupableTx {
   id: string
@@ -13,7 +13,8 @@ export interface GroupableTx {
   merchant_name: string | null
   occurred_at: string
   completed_at?: string | null
-  suggested_category?: ExpenseCategory | null
+  suggested_category?: string | null
+  suggested_account_code?: string | null
 }
 
 export interface TxGroup<T extends GroupableTx = GroupableTx> {
@@ -28,8 +29,8 @@ export interface TxGroup<T extends GroupableTx = GroupableTx> {
   total: number
   from: string
   to: string
-  /** Most common suggested category among the lines. */
-  suggested: ExpenseCategory | null
+  /** Most common suggested expense account code among the lines. */
+  suggested: string | null
   lines: T[]
 }
 
@@ -109,7 +110,9 @@ export function groupTransactions<T extends GroupableTx>(txs: T[]): TxGroup<T>[]
       total: Math.round(lines.reduce((sum, l) => sum + Number(l.amount), 0) * 100) / 100,
       from: dates[0],
       to: dates[dates.length - 1],
-      suggested: mostCommon(lines.map((l) => l.suggested_category ?? null).filter((c): c is ExpenseCategory => c != null)),
+      suggested: mostCommon(
+        lines.map((l) => l.suggested_account_code ?? resolveExpenseAccount(l.suggested_category)).filter((c): c is string => c != null)
+      ),
       lines,
     })
   }

@@ -6,16 +6,9 @@ import {
   type ExpenseFilters,
 } from '@/lib/db/expenses'
 import { isVatCode, vatFromGross } from '@/lib/books/books'
-import type { ExpenseCategory } from '@/lib/types'
-
-const VALID_CATEGORIES: ExpenseCategory[] = [
-  'travel',
-  'software',
-  'equipment',
-  'meals',
-  'subscriptions',
-  'other',
-]
+import { checkExpenseAccount } from '@/lib/books/expense-accounts-db'
+import { resolveExpenseAccount } from '@/lib/books/expense-accounts'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export async function GET(request: Request) {
   try {
@@ -34,10 +27,9 @@ export async function GET(request: Request) {
     const engagementId = searchParams.get('engagement_id')
     if (engagementId) filters.engagement_id = engagementId
 
-    const category = searchParams.get('category')
-    if (category && VALID_CATEGORIES.includes(category as ExpenseCategory)) {
-      filters.category = category as ExpenseCategory
-    }
+    // account (a code) or the old category name.
+    const account = resolveExpenseAccount(searchParams.get('account') ?? searchParams.get('category'))
+    if (account) filters.ledger_account_code = account
 
     const billable = searchParams.get('billable')
     if (billable === 'true') filters.billable = true
@@ -92,12 +84,12 @@ export async function POST(request: Request) {
       )
     }
 
-    if (body.category && !VALID_CATEGORIES.includes(body.category)) {
-      return NextResponse.json(
-        { error: 'Invalid category' },
-        { status: 400 }
-      )
-    }
+    // An account code, or an old category name for older clients.
+    const account = await checkExpenseAccount(
+      supabase as unknown as SupabaseClient,
+      body.ledger_account_code ?? body.category ?? '6900'
+    )
+    if (!account.ok) return NextResponse.json({ error: account.error }, { status: 400 })
 
     // Only sent when a VAT treatment is chosen, so saving works before the
     // VAT columns exist.
@@ -119,7 +111,7 @@ export async function POST(request: Request) {
       description: body.description.trim(),
       amount: Number(body.amount),
       currency: body.currency || 'GBP',
-      category: body.category || 'other',
+      ledger_account_code: account.code,
       receipt_url: body.receipt_url || null,
       workstream_id: body.workstream_id || null,
       account_id: body.account_id || null,

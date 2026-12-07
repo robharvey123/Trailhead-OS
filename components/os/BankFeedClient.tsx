@@ -6,16 +6,9 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { formatCurrencyWithCode } from '@/lib/format'
 import type { OpenInvoice } from '@/lib/revolut/match'
-import type { BankTransaction, ExpenseCategory } from '@/lib/types'
-
-const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
-  travel: 'Travel',
-  software: 'Software',
-  equipment: 'Equipment',
-  meals: 'Meals',
-  subscriptions: 'Subscriptions',
-  other: 'Other',
-}
+import { DEFAULT_EXPENSE_ACCOUNT, resolveExpenseAccount, type ExpenseAccountOption } from '@/lib/books/expense-accounts'
+import ExpenseAccountSelect from '@/components/os/ExpenseAccountSelect'
+import type { BankTransaction } from '@/lib/types'
 
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/London' })
 
@@ -89,6 +82,7 @@ function Row({
   openInvoices,
   invoiceNumbers,
   explainAccounts,
+  expenseAccounts,
   openBills,
   billLabels,
   busy,
@@ -98,13 +92,16 @@ function Row({
   openInvoices: OpenInvoice[]
   invoiceNumbers: Record<string, string>
   explainAccounts: ExplainAccount[]
+  expenseAccounts: ExpenseAccountOption[]
   openBills: OpenBill[]
   billLabels: Record<string, string>
   busy: boolean
   act: (id: string, body: Record<string, unknown>, done: string) => Promise<{ expense_id?: string } | null>
 }) {
   const candidates = openInvoices.filter((i) => i.currency === tx.currency)
-  const [category, setCategory] = useState<ExpenseCategory>(tx.suggested_category ?? 'other')
+  const [accountCode, setAccountCode] = useState(
+    tx.suggested_account_code ?? resolveExpenseAccount(tx.suggested_category) ?? DEFAULT_EXPENSE_ACCOUNT
+  )
   const [billable, setBillable] = useState(false)
   const [invoiceId, setInvoiceId] = useState(
     tx.suggested_invoice_id && candidates.some((i) => i.id === tx.suggested_invoice_id) ? tx.suggested_invoice_id : ''
@@ -190,13 +187,12 @@ function Row({
           </button>
         ) : tx.direction === 'out' ? (
           <div className="flex flex-wrap items-center gap-2">
-            <select value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory)} className="os-select px-3 py-2 text-sm" aria-label="Category">
-              {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
+            <ExpenseAccountSelect
+              options={expenseAccounts}
+              value={accountCode}
+              onChange={setAccountCode}
+              className="os-select max-w-[14rem] px-3 py-2 text-sm"
+            />
             <label className="flex items-center gap-1.5 text-xs text-[color:var(--text-2)]">
               <input type="checkbox" checked={billable} onChange={(e) => setBillable(e.target.checked)} />
               Billable
@@ -205,7 +201,7 @@ function Row({
               type="button"
               disabled={busy}
               onClick={async () => {
-                const res = await act(tx.id, { action: 'expense', category, billable }, 'Added to expenses.')
+                const res = await act(tx.id, { action: 'expense', ledger_account_code: accountCode, billable }, 'Added to expenses.')
                 if (res?.expense_id) {
                   toast('Attach the receipt?', { action: { label: 'Open expense', onClick: () => window.location.assign(`/expenses/${res.expense_id}`) } })
                 }
@@ -255,6 +251,7 @@ export default function BankFeedClient({
   invoiceNumbers,
   configured,
   explainAccounts = [],
+  expenseAccounts = [],
   openBills = [],
   billLabels = {},
 }: {
@@ -264,6 +261,8 @@ export default function BankFeedClient({
   configured: boolean
   /** Ledger accounts a line can be explained to. Empty until the ledger migration is run. */
   explainAccounts?: ExplainAccount[]
+  /** Accounts a cost can be coded to. */
+  expenseAccounts?: ExpenseAccountOption[]
   /** Unpaid supplier bills. Empty until the bills migration is run. */
   openBills?: OpenBill[]
   billLabels?: Record<string, string>
@@ -356,6 +355,7 @@ export default function BankFeedClient({
                   openInvoices={openInvoices}
                   invoiceNumbers={invoiceNumbers}
                   explainAccounts={explainAccounts}
+                  expenseAccounts={expenseAccounts}
                   openBills={openBills}
                   billLabels={billLabels}
                   busy={busyId === tx.id}
