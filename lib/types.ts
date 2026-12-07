@@ -497,7 +497,7 @@ export type ApprovalStatus = 'Open' | 'Approved' | 'Declined' | 'Withdrawn'
 
 export const APPROVAL_TYPE_LABELS: Record<ApprovalType, string> = {
   hours_overage: 'Hours overage',
-  slotting_fee: 'Slotting fee',
+  slotting_fee: 'Listing fee',
   exhibition: 'Exhibition spend',
   travel: 'Travel',
   third_party: 'Third-party cost',

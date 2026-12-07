@@ -1,217 +1,90 @@
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
 import { getProjectById } from '@/lib/db/projects'
 import { listEngagements } from '@/lib/db/engagements'
 import { listProjectTasks } from '@/lib/db/engagement-tasks'
 import { getTasksTimeTotals, listTimeEntries } from '@/lib/db/timesheet'
 import { listPeople } from '@/lib/db/people'
-import TimeLedger, { type TimeLedgerEngagement } from '@/components/time/TimeLedger'
+import { londonTodayIso } from '@/lib/engagements/periods'
+import type { TimeLedgerEngagement } from '@/components/time/TimeLedger'
 import { createClient } from '@/lib/supabase/server'
-import EngagementTasksClient from '@/app/(os)/engagements/[id]/tasks/EngagementTasksClient'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { mockupFontVars } from '@/lib/fonts'
-import PageHeader from '@/components/ui/PageHeader'
-import ProjectStatusPanel from '@/components/projects/ProjectStatusPanel'
-import MilestoneList from '@/components/projects/MilestoneList'
-import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
+import ProjectDetailClient from '@/components/os/projects/ProjectDetailClient'
+import ProjectDetailsPanel from '@/components/os/projects/ProjectDetailsPanel'
 
 export const metadata = { title: 'Project' }
 
-function fmtDate(v: string) {
-  return new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
-function fmtTimeline(start: string | null, end: string | null): string {
-  if (!start && !end) return 'No dates set'
-  const f = (v: string) => new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
-  if (start && end) return `${f(start)} to ${f(end)}`
-  return start ? `From ${f(start)}` : `Until ${f(end as string)}`
-}
-
-export default async function ProjectDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>
-}) {
+export default async function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createClient()
   const project = await getProjectById(id, supabase).catch(() => null)
-
-  if (!project) {
-    notFound()
-  }
+  if (!project) notFound()
 
   const profile = await getCurrentProfile(supabase).catch(() => null)
   const isAdmin = roleIsAdmin(profile?.role)
 
-  // Status/engagement panel data.
-  const engagements = await listEngagements({ excludeTerminal: true }, supabase).catch(() => [])
-  let linkedEngagement: { id: string; name: string } | null = null
-  if (project.engagement_id) {
-    const match = engagements.find((e) => e.id === project.engagement_id)
-    if (match) linkedEngagement = { id: match.id, name: match.name }
-    else {
-      const { data } = await supabase.from('engagements').select('id, name').eq('id', project.engagement_id).maybeSingle()
-      linkedEngagement = data ? { id: data.id, name: data.name } : null
-    }
-  }
-  const { count: openTaskCount } = await supabase
-    .from('engagement_tasks')
-    .select('id', { count: 'exact', head: true })
-    .eq('project_id', id)
-    .not('status', 'in', '(done,cancelled)')
-
-  const [projectTasks, taskPeople, projectTime] = await Promise.all([
+  const [engagements, projectTasks, people, projectTime, importsRes] = await Promise.all([
+    listEngagements({ excludeTerminal: true }, supabase).catch(() => []),
     listProjectTasks(id, supabase).catch(() => []),
     listPeople({ activeOnly: true }, supabase).catch(() => []),
     listTimeEntries({ project_id: id, limit: 2000 }, supabase).catch(() => []),
+    isAdmin
+      ? supabase.from('roadmap_imports').select('id, source_filename, status, task_count_committed, created_at').eq('project_id', id).order('created_at', { ascending: false }).limit(10)
+      : Promise.resolve({ data: [] }),
   ])
-  const minutesByTask = await getTasksTimeTotals(projectTasks.map((t) => t.id), supabase).catch(() => ({}))
 
-  // Ledger context: the linked engagement's billing months, or calendar months.
+  // The linked engagement: for the header chip, the ledger's billing months and the task board.
   let ledgerEngagement: TimeLedgerEngagement | null = null
   if (project.engagement_id) {
-    const { data: engRow } = await supabase
+    const { data } = await supabase
       .from('engagements')
       .select('id, code, name, included_hours_monthly, end_client_account_id, start_date, billing_month_start_day')
       .eq('id', project.engagement_id)
       .maybeSingle()
-    ledgerEngagement = (engRow as TimeLedgerEngagement | null) ?? null
+    ledgerEngagement = (data as TimeLedgerEngagement | null) ?? null
   }
 
-  // Milestone dependents = tasks soft-linked via custom_fields.milestone_id (no FK).
+  const minutesByTask = await getTasksTimeTotals(projectTasks.map((t) => t.id), supabase).catch(() => ({}))
+
+  // Milestone dependents = legacy tasks soft-linked via custom_fields.milestone_id (no FK).
   const milestoneDependentCounts: Record<string, number> = {}
   for (const t of project.tasks ?? []) {
     const mid = (t.custom_fields?.milestone_id ?? t.custom_fields?.milestoneId) as string | undefined
     if (mid) milestoneDependentCounts[mid] = (milestoneDependentCounts[mid] ?? 0) + 1
   }
 
-  const imports = isAdmin
-    ? (await supabase
-        .from('roadmap_imports')
-        .select('id, source_filename, status, task_count_committed, created_at')
-        .eq('project_id', id)
-        .order('created_at', { ascending: false })
-        .limit(10)).data ?? []
-    : []
-
-  const summary = project.description || project.brief
   return (
-    <>
-      <div className={`thmock ${mockupFontVars} mb-4`}>
-        <PageHeader
-          eyebrow="Project"
-          title={project.title || project.name}
-          description={summary}
-          actions={<Link href={`/projects/records/${id}/edit`} className="btn btn-ghost btn-sm">Edit project</Link>}
-        />
-        <div className="panel p-5">
-          <div className="flex flex-wrap gap-7">
-            <div>
-              <div className="field-label">Owner</div>
-              <div className="td-name">{project.owner || 'Unassigned'}</div>
-            </div>
-            <div>
-              <div className="field-label">Timeline</div>
-              <div className="td-name">{fmtTimeline(project.start_date, project.end_date ?? project.estimated_end_date)}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className={`thmock ${mockupFontVars} mb-4`}>
-        <ProjectStatusPanel
-          projectId={id}
-          status={project.status}
-          endedAt={project.ended_at ?? null}
-          endedReason={project.ended_reason ?? null}
-          linkedEngagement={linkedEngagement}
-          engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status }))}
-          openTaskCount={openTaskCount ?? 0}
-          isAdmin={isAdmin}
-        />
-      </div>
-
-      <div className={`thmock ${mockupFontVars} mt-4`}>
-        <div className="panel overflow-hidden">
-          <div className="panel-section-title px-5 pt-4">Time</div>
-          <TimeLedger
-            rows={projectTime}
-            scope={{ project_id: id, engagement_id: project.engagement_id ?? undefined }}
-            engagement={ledgerEngagement}
-            noEngagementNote={
-              project.engagement_id
-                ? null
-                : "Time on this project won't count against any engagement allowance. Link an engagement in the status panel."
-            }
-          />
-        </div>
-      </div>
-
-      <div className={`thmock ${mockupFontVars} mt-4`}>
-        <div className="panel p-5">
-          <div className="panel-section-title">Tasks</div>
-          {project.engagement_id ? (
-            <EngagementTasksClient
-              engagementId={project.engagement_id}
-              projectId={id}
-              initialTasks={projectTasks}
-              minutesByTask={minutesByTask}
-              people={taskPeople.map((p) => ({ id: p.id, name: p.full_name }))}
-              backHref={`/projects/records/${id}`}
-            />
-          ) : (
-            <p className="text-[13px] text-[var(--text-3)]">Link this project to an engagement to manage its tasks.</p>
-          )}
-        </div>
-      </div>
-
-      {isAdmin ? (
-        <div className={`thmock ${mockupFontVars} mt-4`}>
-          <div className="panel p-5">
-            <div className="panel-section-title">Information requests</div>
-            <LinkedRfis scope="project" id={id} />
-          </div>
-        </div>
-      ) : null}
-
-      {isAdmin ? (
-        <div className={`thmock ${mockupFontVars} mt-4`}>
-          <MilestoneList milestones={project.milestones ?? []} dependentCounts={milestoneDependentCounts} />
-        </div>
-      ) : null}
-
-      {isAdmin ? (
-        <div className={`thmock ${mockupFontVars} mt-4`}>
-          <div className="panel p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="panel-section-title m-0!">Roadmap imports</div>
-              <Link className="btn btn-primary btn-sm" href={`/projects/records/${id}/import-roadmap`}>Import roadmap</Link>
-            </div>
-            {imports.length === 0 ? (
-              <p className="text-xs text-[var(--text-3)]">No imports yet. Upload a .docx or .md roadmap to extract tasks.</p>
-            ) : (
-              <div className="overflow-x-auto">
-              <table className="data-table">
-                <thead><tr><th>File</th><th>Status</th><th>Tasks</th><th>Imported</th></tr></thead>
-                <tbody>
-                  {imports.map((imp) => (
-                    <tr key={imp.id} className="cursor-pointer">
-                      <td className="td-name">
-                        <Link href={`/projects/records/${id}/import-roadmap?import_id=${imp.id}`}>{imp.source_filename}</Link>
-                      </td>
-                      <td><span className="channel-tag">{imp.status}</span></td>
-                      <td className="td-num">{imp.task_count_committed ?? '—'}</td>
-                      <td className="td-num">{fmtDate(imp.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : null}
-    </>
+    <div className={`thmock ${mockupFontVars}`}>
+      <ProjectDetailClient
+        project={{
+          id: project.id,
+          name: project.title || project.name,
+          description: project.description,
+          brief: project.brief,
+          status: project.status,
+          owner: project.owner,
+          start_date: project.start_date,
+          end_date: project.end_date,
+          estimated_end_date: project.estimated_end_date,
+          ended_at: project.ended_at ?? null,
+          ended_reason: project.ended_reason ?? null,
+          hourly_rate: project.hourly_rate ?? null,
+          client: project.account ? { id: project.account.id, name: project.account.name } : null,
+        }}
+        phases={[...(project.phases ?? [])].sort((a, b) => a.sort_order - b.sort_order)}
+        milestones={[...(project.milestones ?? [])].sort((a, b) => (a.due_date ?? a.date).localeCompare(b.due_date ?? b.date))}
+        milestoneDependentCounts={milestoneDependentCounts}
+        engagement={ledgerEngagement}
+        engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status }))}
+        tasks={projectTasks}
+        minutesByTask={minutesByTask}
+        people={people.map((p) => ({ id: p.id, name: p.full_name }))}
+        timeEntries={projectTime}
+        imports={(importsRes.data ?? []) as Array<{ id: string; source_filename: string; status: string; task_count_committed: number | null; created_at: string }>}
+        isAdmin={isAdmin}
+        today={londonTodayIso()}
+        detailsPanel={<ProjectDetailsPanel project={project} />}
+      />
+    </div>
   )
 }
