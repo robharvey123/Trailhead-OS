@@ -10,10 +10,17 @@ async function getSupabase(client?: SupabaseClient) {
 
 export type InboxFolder = 'inbox' | 'unread' | 'all' | 'starred' | 'unmatched' | 'sent' | 'archived' | 'trash'
 
+// The thread list never shows bodies; leaving them out keeps an 800-row list
+// query small (bodies are often 50 to 200 KB of HTML each).
+const LIST_SELECT =
+  'id, gmail_message_id, gmail_thread_id, account_id, contact_id, direction, from_address, from_name, to_addresses, cc_addresses, subject, snippet, is_unread, is_starred, labels, attachments, match_method, received_at, sent_at, created_at, account:accounts(id,name), contact:contacts(id,name)'
+
 const SELECT =
   'id, gmail_message_id, gmail_thread_id, account_id, contact_id, direction, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, subject, snippet, body_html, body_text, is_unread, is_starred, labels, attachments, match_method, received_at, sent_at, created_at, account:accounts(id,name), contact:contacts(id,name)'
 
 type Row = EmailLog & { account?: { id: string; name: string } | null; contact?: { id: string; name: string } | null }
+
+const BULK_CATEGORIES = ['CATEGORY_UPDATES', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_FORUMS']
 
 function tsOf(r: Row): string {
   return r.received_at || r.sent_at || r.created_at
@@ -24,33 +31,39 @@ export async function listThreads(
   client?: SupabaseClient
 ): Promise<EmailThread[]> {
   const supabase = await getSupabase(client)
-  let query = supabase.from('email_logs').select(SELECT).order('created_at', { ascending: false }).limit(800)
+  // Newest mail by message date. message_at arrives with
+  // 20261207150000_gmail_sync_state.sql; until then fall back to ingest order.
+  const run = (orderBy: 'message_at' | 'created_at') => {
+    let query = supabase.from('email_logs').select(LIST_SELECT).order(orderBy, { ascending: false }).limit(800)
 
-  // SQL pre-filter only for non-label folders. inbox/archived/unread/sent depend
-  // on per-thread state, so they're filtered after grouping (below). In
-  // particular 'sent' means "the thread has an outbound message" (has_outbound),
-  // not "this row is outbound" — so it must be a post-group filter to match the
-  // client-side definition.
-  switch (opts.folder) {
-    case 'starred': query = query.eq('is_starred', true); break
-    case 'unmatched': query = query.is('account_id', null); break
-    default: break
-  }
-  if (opts.accountId) query = query.eq('account_id', opts.accountId)
-  if (opts.contactId) query = query.eq('contact_id', opts.contactId)
-  if (opts.search) {
-    // Match across the headline text columns. Sanitise chars that would break
-    // PostgREST's or() grammar (commas/parens); body_text is intentionally
-    // excluded — too heavy for ilike (full-body search is a later brief).
-    const s = opts.search.replace(/[,()]/g, ' ').trim()
-    if (s) {
-      query = query.or(
-        `subject.ilike.%${s}%,from_name.ilike.%${s}%,from_address.ilike.%${s}%,snippet.ilike.%${s}%`
-      )
+    // SQL pre-filter only for non-label folders. inbox/archived/unread/sent depend
+    // on per-thread state, so they're filtered after grouping (below). In
+    // particular 'sent' means "the thread has an outbound message" (has_outbound),
+    // not "this row is outbound" — so it must be a post-group filter to match the
+    // client-side definition.
+    switch (opts.folder) {
+      case 'starred': query = query.eq('is_starred', true); break
+      case 'unmatched': query = query.is('account_id', null); break
+      default: break
     }
+    if (opts.accountId) query = query.eq('account_id', opts.accountId)
+    if (opts.contactId) query = query.eq('contact_id', opts.contactId)
+    if (opts.search) {
+      // Match across the headline text columns. Sanitise chars that would break
+      // PostgREST's or() grammar (commas/parens); body_text is intentionally
+      // excluded — too heavy for ilike (full-body search is a later brief).
+      const s = opts.search.replace(/[,()]/g, ' ').trim()
+      if (s) {
+        query = query.or(
+          `subject.ilike.%${s}%,from_name.ilike.%${s}%,from_address.ilike.%${s}%,snippet.ilike.%${s}%`
+        )
+      }
+    }
+    return query
   }
 
-  const { data, error } = await query
+  let { data, error } = await run('message_at')
+  if (error && /message_at/.test(error.message ?? '')) ({ data, error } = await run('created_at'))
   if (error) throw new Error(error.message || 'Failed to load threads')
   const rows = (data ?? []) as unknown as Row[]
 
@@ -64,6 +77,7 @@ export async function listThreads(
   for (const [key, msgs] of byThread) {
     msgs.sort((a, b) => tsOf(b).localeCompare(tsOf(a)))
     const latest = msgs[0]
+    const lastInbound = msgs.find((m) => m.direction === 'inbound')
     const account = msgs.find((m) => m.account)?.account ?? null
     const contact = msgs.find((m) => m.contact)?.contact ?? null
     // A thread is "in inbox" if any of its messages still carries the INBOX label.
@@ -78,8 +92,11 @@ export async function listThreads(
       contact_name: contact?.name ?? null,
       subject: latest.subject || '(no subject)',
       snippet: latest.snippet || '',
-      from_name: latest.from_name || latest.from_address,
-      from_address: latest.from_address,
+      // Name the other party: the latest sender who isn't us, else who we wrote to.
+      from_name: lastInbound
+        ? lastInbound.from_name || lastInbound.from_address
+        : `To: ${latest.to_addresses?.[0] ?? latest.from_address}`,
+      from_address: lastInbound?.from_address ?? latest.from_address,
       last_at: tsOf(latest),
       message_count: msgs.length,
       is_unread: msgs.some((m) => m.is_unread),
@@ -89,6 +106,11 @@ export async function listThreads(
       has_attachments: hasAttachments,
       has_outbound: msgs.some((m) => m.direction === 'outbound'),
       in_trash: inTrash,
+      is_update:
+        !account &&
+        !latest.account_id &&
+        !msgs.some((m) => m.direction === 'outbound') &&
+        msgs.some((m) => (m.labels ?? []).some((l) => BULK_CATEGORIES.includes(l))),
     })
   }
 
