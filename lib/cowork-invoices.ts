@@ -7,6 +7,7 @@ import {
   formatInvoice,
   getInvoiceById,
   getWorkstreamBySlug,
+  isUuid,
   noRecognisedFieldsError,
   optionalDate,
   optionalLinkedId,
@@ -340,6 +341,135 @@ export async function updateCoworkInvoice(id: string, body: Record<string, unkno
 
   const refreshed = await getInvoiceById(id)
   return { invoice: formatInvoice(refreshed as never), priorStatus: existing.status, before, changed, paidViaLedger: false }
+}
+
+/** Find a live (not soft-deleted) invoice by uuid or invoice number (e.g. INV-0042). */
+export async function resolveInvoiceId(ref: string): Promise<string> {
+  const value = ref.trim()
+  if (isUuid(value)) return value
+  const { data, error } = await supabaseService
+    .from('invoices')
+    .select('id')
+    .ilike('invoice_number', value)
+    .is('deleted_at', null)
+    .limit(2)
+  if (error) throw new CoworkApiError(error.message || 'Failed to load invoice', 500)
+  const rows = (data ?? []) as { id: string }[]
+  if (rows.length === 0) throw new CoworkApiError(`Invoice not found: ${value}`, 404)
+  if (rows.length > 1) throw new CoworkApiError(`More than one invoice numbered ${value}; pass the uuid`, 409)
+  return rows[0].id
+}
+
+export interface RelinkInvoiceInput {
+  /** Engagement code or uuid; null unlinks. */
+  engagement?: string | null
+  /** Account uuid; null unlinks. */
+  account_id?: string | null
+  /** Exact sales account name (case-insensitive), instead of account_id. */
+  account_name?: string
+  due_date?: string
+}
+
+export interface RelinkedInvoice extends UpdatedInvoice {
+  /** Non-blocking things the caller should know (mismatched client, bill-to rewritten on an issued invoice, billed items on another engagement). */
+  warnings: string[]
+  /** True when the account was filled from the engagement because none was supplied and the invoice had none. */
+  accountDefaulted: boolean
+}
+
+/**
+ * Relink an existing invoice: engagement, account and due date only. Thin layer
+ * over updateCoworkInvoice (so bill_to_* is re-snapshotted on an account change,
+ * exactly as the REST PATCH and the OS form do) that adds the checks a relink
+ * needs: name lookup for the account, the engagement's billing account as the
+ * default when the invoice has none, and warnings rather than refusals when the
+ * links disagree, because third-party billing (billed_via) is legitimate.
+ *
+ * Status is never touched here, so paid / part_paid invoices can be relinked
+ * without going near the payments ledger. Soft-deleted invoices 404.
+ */
+export async function relinkCoworkInvoice(ref: string, input: RelinkInvoiceInput): Promise<RelinkedInvoice> {
+  if (input.account_id !== undefined && input.account_name !== undefined) {
+    throw new CoworkApiError('Pass account_id or account_name, not both', 400)
+  }
+  const id = await resolveInvoiceId(ref)
+  const existing = await getInvoiceById(id)
+
+  const body: Record<string, unknown> = {}
+  if (input.due_date !== undefined) body.due_date = input.due_date
+
+  let engagement: Awaited<ReturnType<typeof getEngagementRow>> | null = null
+  if (input.engagement !== undefined) {
+    engagement = input.engagement === null ? null : await getEngagementRow(input.engagement)
+    body.engagement_id = engagement?.id ?? null
+  }
+
+  let accountId: string | null | undefined
+  if (input.account_name !== undefined) {
+    const account = await findAccountByName(input.account_name)
+    if (!account) throw new CoworkApiError(`Account not found: ${input.account_name}`, 404)
+    accountId = account.id
+  } else if (input.account_id !== undefined) {
+    accountId = input.account_id
+  }
+
+  let accountDefaulted = false
+  if (accountId === undefined && engagement && !existing.account_id) {
+    const fallback = engagement.billed_via_account_id ?? engagement.end_client_account_id
+    if (fallback) {
+      accountId = fallback
+      accountDefaulted = true
+    }
+  }
+  if (accountId !== undefined) body.account_id = accountId
+
+  if (Object.keys(body).length === 0) {
+    throw new CoworkApiError('Nothing to change: pass engagement, account_id / account_name or due_date', 400)
+  }
+
+  const result = await updateCoworkInvoice(id, body)
+  const warnings: string[] = []
+
+  // Does the account match the engagement it now sits on?
+  const finalEngagement =
+    engagement ??
+    (input.engagement === undefined && existing.engagement_id ? await getEngagementRow(existing.engagement_id).catch(() => null) : null)
+  const finalAccountId = 'account_id' in body ? (body.account_id as string | null) : existing.account_id
+  if (finalEngagement && finalAccountId) {
+    const allowed = [finalEngagement.end_client_account_id, finalEngagement.billed_via_account_id].filter(Boolean)
+    if (allowed.length > 0 && !allowed.includes(finalAccountId)) {
+      warnings.push(
+        `The account is neither the end client nor the billed-via account on ${finalEngagement.code ?? finalEngagement.name}. Check this is intended.`
+      )
+    }
+  }
+
+  if (result.changed.includes('account_id') && existing.status !== 'draft') {
+    warnings.push(
+      `Bill-to details were re-snapshotted from the new account on a ${existing.status} invoice, so the PDF and client page now address the new account.`
+    )
+  }
+
+  if (result.changed.includes('engagement_id')) {
+    const newEngagementId = (body.engagement_id as string | null) ?? null
+    const [time, expenses] = await Promise.all([
+      supabaseService.from('time_entries').select('id, engagement_id').eq('invoice_id', id),
+      supabaseService.from('expenses').select('id, engagement_id').eq('invoice_id', id),
+    ])
+    const stray = (rows: { engagement_id: string | null }[] | null) =>
+      (rows ?? []).filter((row) => row.engagement_id && row.engagement_id !== newEngagementId).length
+    const strayTime = time.error ? 0 : stray(time.data as { engagement_id: string | null }[] | null)
+    const strayExpenses = expenses.error ? 0 : stray(expenses.data as { engagement_id: string | null }[] | null)
+    if (strayTime || strayExpenses) {
+      const parts = [
+        strayTime ? `${strayTime} time entr${strayTime === 1 ? 'y' : 'ies'}` : null,
+        strayExpenses ? `${strayExpenses} expense${strayExpenses === 1 ? '' : 's'}` : null,
+      ].filter(Boolean)
+      warnings.push(`${parts.join(' and ')} billed on this invoice still belong to another engagement; they were not moved.`)
+    }
+  }
+
+  return { ...result, warnings, accountDefaulted }
 }
 
 /**

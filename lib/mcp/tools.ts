@@ -63,6 +63,7 @@ import {
   deleteCoworkInvoice,
   deleteCoworkPayment,
   listCoworkInvoices,
+  relinkCoworkInvoice,
   setInvoiceStatus,
   updateCoworkPayment,
 } from '@/lib/cowork-invoices'
@@ -1363,6 +1364,38 @@ export const deleteInvoicePaymentTool = defineTool({
   },
 })
 
+export const updateInvoiceTool = defineTool({
+  name: 'update_invoice',
+  description:
+    'Relink an existing invoice or move its due date. invoice is the invoice number (e.g. INV-0042) or uuid. Send only what changes: engagement (code like QOLA-UKEU-26, or uuid; null unlinks), the account as account_id (uuid; null unlinks) or account_name (exact sales account name, case-insensitive), due_date (YYYY-MM-DD). If you set an engagement, give no account, and the invoice has none, the account defaults to the engagement\'s billed-via account, else its end client (same rule as raise_invoice). Works on any status, paid included: status and payments are never touched, and Books reports pick up the new links straight away. Changing the account re-snapshots the bill-to name and address, so on a sent or paid invoice the PDF and client page then show the new account. Returns the invoice plus warnings: account not matching the engagement, bill-to rewritten on an issued invoice, or billed time/expenses left on another engagement (they are not moved). Use mark_invoice_paid for status and update_invoice_payment for payments.',
+  inputSchema: z.object({
+    invoice: z.string().min(1).describe('invoice number (e.g. INV-0042) or uuid'),
+    engagement: engagementRef.nullable().optional().describe('engagement code (e.g. QOLA-UKEU-26) or uuid; null unlinks'),
+    account_id: z.string().uuid().nullable().optional().describe('account uuid; null unlinks. Not with account_name'),
+    account_name: z.string().min(1).optional().describe('exact sales account name instead of account_id'),
+    due_date: isoDate.optional(),
+  }),
+  handler: async ({ invoice: ref, ...changes }) => {
+    const { invoice, before, changed, warnings, accountDefaulted } = await relinkCoworkInvoice(ref, changes)
+    if (changed.length > 0) {
+      void recordCoworkWrite({
+        action: 'update', entity: 'invoice', entityId: invoice.id, entityLabel: invoice.invoice_number,
+        engagementId: invoice.engagement?.id ?? null,
+        summary: `Updated invoice ${invoice.invoice_number} (${changed.join(', ')})${invoice.engagement ? `, engagement ${invoice.engagement.code ?? invoice.engagement.name}` : ''}${invoice.account ? `, account ${invoice.account.name}` : ''}`,
+        before, payload: changes as Record<string, unknown>,
+      })
+    }
+    return {
+      invoice,
+      changed,
+      before,
+      unchanged: changed.length === 0,
+      account_defaulted_from_engagement: accountDefaulted,
+      warnings,
+    }
+  },
+})
+
 export const deleteInvoiceTool = defineTool({
   name: 'delete_invoice',
   description:
@@ -1854,6 +1887,7 @@ export const tools: McpTool[] = [
   listInvoicesTool,
   raiseInvoiceTool,
   markInvoicePaidTool,
+  updateInvoiceTool,
   updateInvoicePaymentTool,
   deleteInvoicePaymentTool,
   deleteInvoiceTool,
