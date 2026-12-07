@@ -171,3 +171,136 @@ export async function deleteMilestones(
   revalidatePath('/projects')
   return { deleted: ids.length }
 }
+
+// ── Project page: Details cards, phases and milestones ─────────────────────
+
+const fdText = (fd: FormData, k: string) => {
+  const v = fd.get(k)
+  return typeof v === 'string' ? v.trim() : ''
+}
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** Saves one card of the project's Details tab (Settings-style: each card writes its own columns). */
+export async function saveProjectSection(id: string, section: 'basics' | 'dates' | 'billing', fd: FormData): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  try {
+    await requireAdmin(supabase)
+  } catch {
+    return { error: 'Not authorised' }
+  }
+  const patch: Record<string, unknown> = {}
+  if (section === 'basics') {
+    const name = fdText(fd, 'name')
+    if (!name) return { error: 'Name is required.' }
+    patch.name = name
+    patch.title = name
+    patch.owner = fdText(fd, 'owner') || null
+    patch.description = fdText(fd, 'description') || null
+    patch.brief = fdText(fd, 'brief') || null
+  } else if (section === 'dates') {
+    const start = fdText(fd, 'start_date') || null
+    const end = fdText(fd, 'end_date') || null
+    const est = fdText(fd, 'estimated_end_date') || null
+    if (start && end && end < start) return { error: 'End date is before the start date.' }
+    patch.start_date = start
+    patch.end_date = end
+    patch.estimated_end_date = est
+  } else if (section === 'billing') {
+    const raw = fdText(fd, 'hourly_rate')
+    const rate = raw === '' ? null : Number(raw)
+    if (rate !== null && (!Number.isFinite(rate) || rate < 0)) return { error: 'Hourly rate must be a positive number.' }
+    patch.hourly_rate = rate
+  }
+  const { error } = await supabase.from('projects').update(patch).eq('id', id)
+  if (error) return { error: error.message }
+  revalidateProject(id)
+  return {}
+}
+
+export async function savePhase(input: {
+  projectId: string
+  id?: string
+  name: string
+  start_date: string | null
+  end_date: string | null
+}): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  try {
+    await requireAdmin(supabase)
+  } catch {
+    return { error: 'Not authorised' }
+  }
+  const name = input.name.trim()
+  if (!name) return { error: 'Give the phase a name.' }
+  for (const d of [input.start_date, input.end_date]) if (d && !ISO_DATE.test(d)) return { error: 'Dates must be YYYY-MM-DD.' }
+  if (input.start_date && input.end_date && input.end_date < input.start_date) return { error: 'The phase ends before it starts.' }
+  const row = { name, start_date: input.start_date || null, end_date: input.end_date || null }
+  if (input.id) {
+    const { error } = await supabase.from('project_phases').update(row).eq('id', input.id).eq('project_id', input.projectId)
+    if (error) return { error: error.message }
+  } else {
+    const { data: last } = await supabase.from('project_phases').select('sort_order').eq('project_id', input.projectId).order('sort_order', { ascending: false }).limit(1)
+    const sort = ((last?.[0]?.sort_order as number | undefined) ?? -1) + 1
+    const { error } = await supabase.from('project_phases').insert({ ...row, project_id: input.projectId, sort_order: sort })
+    if (error) return { error: error.message }
+  }
+  revalidateProject(input.projectId)
+  return {}
+}
+
+export async function deletePhase(projectId: string, id: string): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  try {
+    await requireAdmin(supabase)
+  } catch {
+    return { error: 'Not authorised' }
+  }
+  const { error } = await supabase.from('project_phases').delete().eq('id', id).eq('project_id', projectId)
+  if (error) return { error: error.message }
+  revalidateProject(projectId)
+  return {}
+}
+
+/** Create or edit a milestone. Writes both the current (title, due_date, status) and legacy (name, date, completed) columns. */
+export async function saveMilestone(input: {
+  projectId: string
+  id?: string
+  title?: string
+  due_date?: string
+  status?: 'pending' | 'achieved' | 'missed'
+}): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  try {
+    await requireAdmin(supabase)
+  } catch {
+    return { error: 'Not authorised' }
+  }
+  const patch: Record<string, unknown> = {}
+  if (input.title !== undefined) {
+    const t = input.title.trim()
+    if (!t) return { error: 'Give the milestone a name.' }
+    patch.title = t
+    patch.name = t
+  }
+  if (input.due_date !== undefined) {
+    if (!ISO_DATE.test(input.due_date)) return { error: 'Pick a due date.' }
+    patch.due_date = input.due_date
+    patch.date = input.due_date
+  }
+  if (input.status !== undefined) {
+    if (!['pending', 'achieved', 'missed'].includes(input.status)) return { error: 'Invalid status' }
+    patch.status = input.status
+    patch.completed = input.status === 'achieved'
+    patch.completed_at = input.status === 'achieved' ? new Date().toISOString() : null
+  }
+  if (input.id) {
+    const { error } = await supabase.from('project_milestones').update(patch).eq('id', input.id).eq('project_id', input.projectId)
+    if (error) return { error: error.message }
+  } else {
+    if (!patch.title || !patch.due_date) return { error: 'A milestone needs a name and a date.' }
+    const { error } = await supabase.from('project_milestones').insert({ ...patch, project_id: input.projectId, status: patch.status ?? 'pending' })
+    if (error) return { error: error.message }
+  }
+  revalidateProject(input.projectId)
+  return {}
+}

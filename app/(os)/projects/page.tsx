@@ -1,117 +1,71 @@
-import Link from 'next/link'
-import ProjectCard from '@/components/os/ProjectCard'
-import PageHeader from '@/components/ui/PageHeader'
+import ProjectListClient, { type ProjectListRow } from '@/components/os/projects/ProjectListClient'
 import { getProjects } from '@/lib/db/projects'
+import { londonTodayIso } from '@/lib/engagements/periods'
+import { mockupFontVars } from '@/lib/fonts'
+import { milestoneState, nextMilestone, projectTabFor, timelineState } from '@/lib/projects/view'
 import { createClient } from '@/lib/supabase/server'
-import type { ProjectStatus } from '@/lib/types'
 
 export const metadata = { title: 'Projects' }
 
-const PROJECT_TABS: Array<{ value: 'all' | ProjectStatus; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'planning', label: 'Planning' },
-  { value: 'active', label: 'Active' },
-  { value: 'on_hold', label: 'On hold' },
-  { value: 'completed', label: 'Completed' },
-]
+// Old ?status= links keep working.
+const LEGACY_TAB: Record<string, string> = { completed: 'done', cancelled: 'done' }
 
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ status?: string; search?: string; account_id?: string }>
+  searchParams?: Promise<{ status?: string; tab?: string; search?: string; q?: string }>
 }) {
-  const resolvedSearchParams = searchParams ? await searchParams : undefined
-  const activeStatus = resolvedSearchParams?.status ?? 'all'
-  const search = resolvedSearchParams?.search ?? ''
+  const sp = searchParams ? await searchParams : undefined
+  const rawTab = sp?.tab ?? sp?.status ?? 'active'
   const supabase = await createClient()
 
-  const projects = await getProjects(
-    {
-      status:
-        activeStatus === 'planning' ||
-        activeStatus === 'active' ||
-        activeStatus === 'on_hold' ||
-        activeStatus === 'completed' ||
-        activeStatus === 'cancelled'
-          ? activeStatus
-          : undefined,
-      search: search || undefined,
-    },
-    supabase
-  ).catch(() => [])
+  const projects = await getProjects({}, supabase).catch(() => [])
+  const ids = projects.map((p) => p.id)
+  const engagementIds = [...new Set(projects.map((p) => p.engagement_id).filter((x): x is string => Boolean(x)))]
+
+  const [milestonesRes, engagementsRes, minutesRes] = await Promise.all([
+    ids.length ? supabase.from('project_milestones').select('id, project_id, title, due_date, status').in('project_id', ids) : Promise.resolve({ data: [] }),
+    engagementIds.length ? supabase.from('engagements').select('id, name, code').in('id', engagementIds) : Promise.resolve({ data: [] }),
+    ids.length ? supabase.from('time_entries').select('project_id, duration_minutes').in('project_id', ids).eq('is_running', false) : Promise.resolve({ data: [] }),
+  ])
+
+  const milestones = (milestonesRes.data ?? []) as Array<{ id: string; project_id: string; title: string; due_date: string; status: string }>
+  const engagements = new Map(((engagementsRes.data ?? []) as Array<{ id: string; name: string; code: string | null }>).map((e) => [e.id, e]))
+  const minutes = new Map<string, number>()
+  for (const t of (minutesRes.data ?? []) as Array<{ project_id: string; duration_minutes: number | null }>) {
+    minutes.set(t.project_id, (minutes.get(t.project_id) ?? 0) + (t.duration_minutes ?? 0))
+  }
+
+  const today = londonTodayIso()
+  const rows: ProjectListRow[] = projects.map((p) => {
+    const ms = milestones.filter((m) => m.project_id === p.id)
+    const next = nextMilestone(ms)
+    const ended = p.status === 'completed' || p.status === 'cancelled'
+    const end = p.end_date ?? p.estimated_end_date
+    const timeline = timelineState(p.start_date, end, today, ended)
+    const eng = p.engagement_id ? engagements.get(p.engagement_id) : undefined
+    return {
+      id: p.id,
+      name: p.title || p.name,
+      summary: p.description || p.brief || null,
+      status: p.status,
+      tab: projectTabFor(p.status),
+      client: p.account?.name ?? null,
+      engagement: eng ? { id: eng.id, name: eng.name, code: eng.code } : null,
+      owner: p.owner,
+      tasks: p.task_count,
+      done: p.completed_task_count,
+      milestones: { total: ms.length, achieved: ms.filter((m) => m.status === 'achieved').length },
+      next: next ? { title: next.title, date: next.due_date, ...milestoneState(next, today) } : null,
+      lateMilestones: ms.filter((m) => m.status === 'pending' && m.due_date < today).length,
+      timeline,
+      hours: (minutes.get(p.id) ?? 0) / 60,
+    }
+  })
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Delivery"
-        title="Projects"
-        count={projects.length}
-        actions={
-          <Link
-            href="/projects/new"
-            className="btn btn-primary"
-          >
-            New project
-          </Link>
-        }
-      />
-
-      <form className="os-card grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_auto]">
-        <input
-          type="text"
-          name="search"
-          defaultValue={search}
-          placeholder="Search by project name or summary"
-          className="os-input rounded-control px-4 py-3 text-sm"
-        />
-        <button
-          type="submit"
-          className="btn btn-ghost"
-        >
-          Apply
-        </button>
-      </form>
-
-      <div className="flex flex-wrap gap-2">
-        {PROJECT_TABS.map((tab) => {
-          const params = new URLSearchParams()
-          if (tab.value !== 'all') {
-            params.set('status', tab.value)
-          }
-          if (search) {
-            params.set('search', search)
-          }
-
-          const href = params.toString() ? `/projects?${params}` : '/projects'
-          const active = activeStatus === tab.value
-
-          return (
-            <Link
-              key={tab.value}
-              href={href}
-              className={`rounded-pill border px-4 py-2 text-sm transition ${
-                active
-                  ? 'border-[color:var(--border)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
-                  : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:border-[color:var(--border-light)] hover:text-[color:var(--text)]'
-              }`}
-            >
-              {tab.label}
-            </Link>
-          )
-        })}
-      </div>
-
-      {projects.length === 0 ? (
-        <div className="rounded-card border border-dashed border-[color:var(--border)] px-4 py-10 text-center text-sm text-[color:var(--text-3)]">
-          No projects match this view yet.
-        </div>
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {projects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
-        </div>
-      )}
+    <div className={`thmock ${mockupFontVars}`}>
+      <ProjectListClient rows={rows} initialTab={LEGACY_TAB[rawTab] ?? rawTab} initialQuery={sp?.q ?? sp?.search ?? ''} />
     </div>
   )
 }
