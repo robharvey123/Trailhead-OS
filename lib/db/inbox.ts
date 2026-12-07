@@ -10,6 +10,11 @@ async function getSupabase(client?: SupabaseClient) {
 
 export type InboxFolder = 'inbox' | 'unread' | 'all' | 'starred' | 'unmatched' | 'sent' | 'archived' | 'trash'
 
+// The thread list never shows bodies; leaving them out keeps an 800-row list
+// query small (bodies are often 50 to 200 KB of HTML each).
+const LIST_SELECT =
+  'id, gmail_message_id, gmail_thread_id, account_id, contact_id, direction, from_address, from_name, to_addresses, cc_addresses, subject, snippet, is_unread, is_starred, labels, attachments, match_method, received_at, sent_at, created_at, account:accounts(id,name), contact:contacts(id,name)'
+
 const SELECT =
   'id, gmail_message_id, gmail_thread_id, account_id, contact_id, direction, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, subject, snippet, body_html, body_text, is_unread, is_starred, labels, attachments, match_method, received_at, sent_at, created_at, account:accounts(id,name), contact:contacts(id,name)'
 
@@ -24,33 +29,39 @@ export async function listThreads(
   client?: SupabaseClient
 ): Promise<EmailThread[]> {
   const supabase = await getSupabase(client)
-  let query = supabase.from('email_logs').select(SELECT).order('created_at', { ascending: false }).limit(800)
+  // Newest mail by message date. message_at arrives with
+  // 20261207150000_gmail_sync_state.sql; until then fall back to ingest order.
+  const run = (orderBy: 'message_at' | 'created_at') => {
+    let query = supabase.from('email_logs').select(LIST_SELECT).order(orderBy, { ascending: false }).limit(800)
 
-  // SQL pre-filter only for non-label folders. inbox/archived/unread/sent depend
-  // on per-thread state, so they're filtered after grouping (below). In
-  // particular 'sent' means "the thread has an outbound message" (has_outbound),
-  // not "this row is outbound" — so it must be a post-group filter to match the
-  // client-side definition.
-  switch (opts.folder) {
-    case 'starred': query = query.eq('is_starred', true); break
-    case 'unmatched': query = query.is('account_id', null); break
-    default: break
-  }
-  if (opts.accountId) query = query.eq('account_id', opts.accountId)
-  if (opts.contactId) query = query.eq('contact_id', opts.contactId)
-  if (opts.search) {
-    // Match across the headline text columns. Sanitise chars that would break
-    // PostgREST's or() grammar (commas/parens); body_text is intentionally
-    // excluded — too heavy for ilike (full-body search is a later brief).
-    const s = opts.search.replace(/[,()]/g, ' ').trim()
-    if (s) {
-      query = query.or(
-        `subject.ilike.%${s}%,from_name.ilike.%${s}%,from_address.ilike.%${s}%,snippet.ilike.%${s}%`
-      )
+    // SQL pre-filter only for non-label folders. inbox/archived/unread/sent depend
+    // on per-thread state, so they're filtered after grouping (below). In
+    // particular 'sent' means "the thread has an outbound message" (has_outbound),
+    // not "this row is outbound" — so it must be a post-group filter to match the
+    // client-side definition.
+    switch (opts.folder) {
+      case 'starred': query = query.eq('is_starred', true); break
+      case 'unmatched': query = query.is('account_id', null); break
+      default: break
     }
+    if (opts.accountId) query = query.eq('account_id', opts.accountId)
+    if (opts.contactId) query = query.eq('contact_id', opts.contactId)
+    if (opts.search) {
+      // Match across the headline text columns. Sanitise chars that would break
+      // PostgREST's or() grammar (commas/parens); body_text is intentionally
+      // excluded — too heavy for ilike (full-body search is a later brief).
+      const s = opts.search.replace(/[,()]/g, ' ').trim()
+      if (s) {
+        query = query.or(
+          `subject.ilike.%${s}%,from_name.ilike.%${s}%,from_address.ilike.%${s}%,snippet.ilike.%${s}%`
+        )
+      }
+    }
+    return query
   }
 
-  const { data, error } = await query
+  let { data, error } = await run('message_at')
+  if (error && /message_at/.test(error.message ?? '')) ({ data, error } = await run('created_at'))
   if (error) throw new Error(error.message || 'Failed to load threads')
   const rows = (data ?? []) as unknown as Row[]
 

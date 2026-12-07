@@ -383,41 +383,6 @@ export async function getThreadReplyHeaders(threadId: string): Promise<{ inReply
   return { inReplyTo: messageId, references: [priorRefs, messageId].filter(Boolean).join(' ') }
 }
 
-/** List message ids matching a Gmail search query (e.g. "(in:inbox OR in:sent) newer_than:90d"). */
-export async function listMessageIds(query: string, max = 300): Promise<string[]> {
-  const gmail = await getGmailClient()
-  const ids: string[] = []
-  let pageToken: string | undefined
-  do {
-    const res = await gmail.users.messages.list({ userId: 'me', q: query, maxResults: 100, pageToken })
-    for (const m of res.data.messages ?? []) if (m.id) ids.push(m.id)
-    pageToken = res.data.nextPageToken ?? undefined
-  } while (pageToken && ids.length < max)
-  return ids.slice(0, max)
-}
-
-export async function getFullMessage(id: string): Promise<gmail_v1.Schema$Message> {
-  const gmail = await getGmailClient()
-  const res = await gmail.users.messages.get({ userId: 'me', id, format: 'full' })
-  return res.data
-}
-
-/**
- * Metadata-only fetch of a message's current Gmail labels (UNREAD/STARRED/INBOX…).
- * Cheap relative to a full fetch — used to refresh read/archive state on messages
- * already ingested into email_logs.
- */
-export async function getMessageLabels(id: string): Promise<string[]> {
-  const gmail = await getGmailClient()
-  const res = await gmail.users.messages.get({
-    userId: 'me',
-    id,
-    format: 'metadata',
-    metadataHeaders: [],
-  })
-  return res.data.labelIds ?? []
-}
-
 export function parseGmailMessage(msg: gmail_v1.Schema$Message): Partial<EmailLog> {
   const headers = msg.payload?.headers || []
   const get = (name: string) =>

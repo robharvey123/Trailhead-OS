@@ -3,7 +3,9 @@ import { syncMailbox } from '@/lib/google/gmail-sync'
 
 export const maxDuration = 60
 
-// Polling fallback — ingests recent INBOX + SENT into email_logs.
+// Every 5 minutes. Incremental from the Gmail history cursor; when there is no
+// cursor (first run, or it expired after a long outage) it scans from the last
+// good sync, or 14 days back, and carries on over as many runs as it needs.
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -11,7 +13,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await syncMailbox({ sinceDays: 1, notify: true })
+    const result = await syncMailbox({ sinceDays: 14, notify: true, budgetMs: 45_000 })
     return NextResponse.json(result)
   } catch (error) {
     return NextResponse.json(
