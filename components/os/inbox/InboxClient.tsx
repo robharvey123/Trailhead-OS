@@ -34,18 +34,49 @@ type ComposeConfig = {
   signature?: string
 }
 
-const FOLDERS: Array<{ key: Folder; label: string; icon: string }> = [
-  { key: 'inbox', label: 'Inbox', icon: '📥' },
-  { key: 'unread', label: 'Unread', icon: '✉' },
-  { key: 'all', label: 'All', icon: '⊞' },
-  { key: 'starred', label: 'Starred', icon: '★' },
-  { key: 'unmatched', label: 'Unmatched', icon: '⚠' },
-  { key: 'sent', label: 'Sent', icon: '↗' },
-  { key: 'drafts', label: 'Drafts', icon: '📝' },
-  { key: 'scheduled', label: 'Scheduled', icon: '⏰' },
-  { key: 'archived', label: 'Archived', icon: '🗄' },
-  { key: 'trash', label: 'Trash', icon: '🗑' },
+const FOLDER_GROUPS: Array<{ label: string; folders: Array<{ key: Folder; label: string }> }> = [
+  {
+    label: 'Mail',
+    folders: [
+      { key: 'inbox', label: 'Inbox' },
+      { key: 'unread', label: 'Unread' },
+      { key: 'starred', label: 'Starred' },
+      { key: 'sent', label: 'Sent' },
+      { key: 'drafts', label: 'Drafts' },
+      { key: 'scheduled', label: 'Scheduled' },
+    ],
+  },
+  {
+    label: 'CRM',
+    folders: [
+      { key: 'unmatched', label: 'Needs linking' },
+    ],
+  },
+  {
+    label: 'More',
+    folders: [
+      { key: 'archived', label: 'Archived' },
+      { key: 'all', label: 'All mail' },
+      { key: 'trash', label: 'Trash' },
+    ],
+  },
 ]
+
+/** Inbox and Unread split people from notifications, like Gmail's Primary tab. */
+type Tab = 'people' | 'updates'
+const TABBED: Folder[] = ['inbox', 'unread']
+
+type SyncStatus = { syncedAt: string | null; error: string | null; needsReconnect: boolean }
+
+function agoLabel(iso: string | null, now: number) {
+  if (!iso) return null
+  const mins = Math.max(0, Math.round((now - Date.parse(iso)) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  const hrs = Math.round(mins / 60)
+  if (hrs < 48) return `${hrs} hr ago`
+  return `${Math.round(hrs / 24)} days ago`
+}
 
 // --- Undo send (client-side 10s delay) --------------------------------------
 // The timer lives at MODULE scope so navigating away from /inbox within the app
@@ -154,6 +185,7 @@ export default function InboxClient({
   selfEmail,
   selfEmails = [],
   signature = '',
+  syncStatus = { syncedAt: null, error: null, needsReconnect: false },
 }: {
   initialThreads: EmailThread[]
   accounts: Named[]
@@ -162,6 +194,7 @@ export default function InboxClient({
   selfEmail: string
   selfEmails?: string[]
   signature?: string
+  syncStatus?: SyncStatus
 }) {
   const [composeConfig, setComposeConfig] = useState<ComposeConfig | null>(null)
   const [undoPayload, setUndoPayload] = useState<ComposePayload | null>(null)
@@ -172,6 +205,17 @@ export default function InboxClient({
   const [searchingAll, setSearchingAll] = useState(false)
   const [threads, setThreads] = useState(initialThreads)
   const [folder, setFolder] = useState<Folder>('inbox')
+  const [tab, setTab] = useState<Tab>('people')
+  const [sync, setSync] = useState<SyncStatus>(syncStatus)
+  const [syncNote, setSyncNote] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [kbdNav, setKbdNav] = useState(false)
+  const [expandedMsgs, setExpandedMsgs] = useState<Set<string>>(new Set())
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
   const [search, setSearch] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<EmailLog[]>([])
@@ -199,6 +243,7 @@ export default function InboxClient({
   useEffect(() => { threadsRef.current = threads }, [threads])
   const activeIdRef = useRef<string | null>(null)
   useEffect(() => { activeIdRef.current = activeId }, [activeId])
+  useEffect(() => { setExpandedMsgs(new Set()) }, [activeId])
 
   // Optimistic field overrides not yet confirmed by the server, keyed by thread.
   // Re-applied on top of any refetch so realtime/sync refreshes never stomp an
@@ -250,13 +295,26 @@ export default function InboxClient({
     unread: threads.filter((t) => t.is_unread && t.in_inbox && !t.in_trash).length,
     all: threads.filter((t) => !t.in_trash).length,
     starred: threads.filter((t) => t.is_starred && !t.in_trash).length,
-    unmatched: threads.filter((t) => !t.account_id && !t.in_trash).length,
+    unmatched: threads.filter((t) => !t.account_id && !t.is_update && !t.in_trash).length,
     sent: threads.filter((t) => t.has_outbound && !t.in_trash).length,
     archived: threads.filter((t) => !t.in_inbox && !t.in_trash).length,
     trash: threads.filter((t) => t.in_trash).length,
     drafts: drafts.length,
     scheduled: scheduled.length,
   }), [threads, drafts.length, scheduled.length])
+
+  const tabbed = TABBED.includes(folder)
+  const tabCounts = useMemo(() => {
+    const inFolder = threads.filter((t) =>
+      !t.in_trash && t.in_inbox && (folder !== 'unread' || t.is_unread)
+    )
+    return {
+      people: inFolder.filter((t) => !t.is_update).length,
+      updates: inFolder.filter((t) => t.is_update).length,
+      peopleUnread: inFolder.filter((t) => !t.is_update && t.is_unread).length,
+      updatesUnread: inFolder.filter((t) => t.is_update && t.is_unread).length,
+    }
+  }, [threads, folder])
 
   const visible = useMemo(() => {
     // Drafts/Scheduled are their own lists (not email_logs threads).
@@ -271,13 +329,14 @@ export default function InboxClient({
         if (folder === 'archived' && t.in_inbox) return false
         if (folder === 'unread' && !(t.is_unread && t.in_inbox)) return false
         if (folder === 'starred' && !t.is_starred) return false
-        if (folder === 'unmatched' && t.account_id) return false
+        if (folder === 'unmatched' && (t.account_id || t.is_update)) return false
+        if (TABBED.includes(folder) && Boolean(t.is_update) !== (tab === 'updates')) return false
         if (folder === 'sent' && !t.has_outbound) return false
       }
       if (q && !(`${t.subject} ${t.from_name} ${t.snippet}`.toLowerCase().includes(q))) return false
       return true
     })
-  }, [threads, folder, search])
+  }, [threads, folder, tab, search])
   useEffect(() => { visibleRef.current = visible }, [visible])
   // Reset Gmail-search results whenever the query text changes.
   useEffect(() => { setRemoteResults([]) }, [search])
@@ -287,7 +346,7 @@ export default function InboxClient({
   const rowVirtualizer = useVirtualizer({
     count: visible.length,
     getScrollElement: () => listRef.current,
-    estimateSize: () => 96,
+    estimateSize: () => 64,
     overscan: 10,
     getItemKey: (index) => visible[index]?.gmail_thread_id ?? index,
   })
@@ -597,16 +656,27 @@ export default function InboxClient({
     })
   }
 
-  async function syncNow(sinceDays = 7) {
+  async function syncNow(backfill = false) {
     setBusy(true)
     setError('')
+    setSyncNote('')
     try {
-      await apiFetch('/api/gmail/sync', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sinceDays }),
+      const result = await apiFetch<{ inserted?: number; remaining?: number; reconnectRequired?: boolean }>('/api/gmail/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(backfill ? { backfill: true, sinceDays: 90 } : {}),
       })
+      if (result?.reconnectRequired) {
+        setSync((s) => ({ ...s, needsReconnect: true }))
+        return
+      }
+      setSync({ syncedAt: result?.remaining ? sync.syncedAt : new Date().toISOString(), error: null, needsReconnect: false })
+      if (result?.remaining) setSyncNote(`${result.remaining} older messages still to fetch. Run the backfill again or leave it to the next sync.`)
+      else if (backfill) setSyncNote(`Backfill done: ${result?.inserted ?? 0} messages added.`)
       await refreshThreads()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sync failed')
+      const message = err instanceof Error ? err.message : 'Sync failed'
+      setSync((s) => ({ ...s, error: message }))
     } finally {
       setBusy(false)
     }
@@ -724,8 +794,8 @@ export default function InboxClient({
     const target = active ?? cursorThread
 
     switch (e.key) {
-      case 'j': e.preventDefault(); setCursorIndex((i) => Math.min(list.length - 1, i + 1)); break
-      case 'k': e.preventDefault(); setCursorIndex((i) => Math.max(0, i - 1)); break
+      case 'j': e.preventDefault(); setKbdNav(true); setCursorIndex((i) => Math.min(list.length - 1, i + 1)); break
+      case 'k': e.preventDefault(); setKbdNav(true); setCursorIndex((i) => Math.max(0, i - 1)); break
       case 'o': case 'Enter': if (cursorThread) { e.preventDefault(); openThread(cursorThread) } break
       case 'e': if (target) { e.preventDefault(); actOnThread(target.gmail_thread_id, target.in_inbox ? 'archive' : 'unarchive') } break
       case 's': if (target) { e.preventDefault(); actOnThread(target.gmail_thread_id, target.is_starred ? 'unstar' : 'star') } break
@@ -769,21 +839,49 @@ export default function InboxClient({
           <Link className="btn btn-primary btn-sm" href="/api/auth/google">Connect Gmail</Link>
         ) : (
           <>
-            <span
-              title={liveStatus === 'live' ? 'Live — inbox updates automatically' : liveStatus === 'connecting' ? 'Connecting to live updates…' : 'Live updates offline — will refresh on focus'}
-              className="mr-1 inline-flex items-center gap-[5px] text-[11px] text-[var(--text-3)]"
-            >
-              <span className={`h-[7px] w-[7px] rounded-pill ${liveStatus === 'live' ? 'bg-[var(--green)]' : liveStatus === 'connecting' ? 'bg-[var(--amber)]' : 'bg-[var(--text-3)]'}`} />
-              {liveStatus === 'live' ? 'Live' : liveStatus === 'connecting' ? 'Connecting…' : 'Offline'}
-            </span>
-            <button className="btn btn-primary btn-sm" onClick={() => setComposeConfig({})}>✎ Compose</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => syncNow(7)} disabled={busy}>{busy ? 'Syncing…' : '↻ Sync now'}</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => syncNow(90)} disabled={busy}>Backfill 90d</button>
-            <button className="btn btn-ghost btn-sm" title="Keyboard shortcuts" onClick={() => setShowHelp(true)}>⌨ ?</button>
+            <SyncIndicator sync={sync} live={liveStatus} busy={busy} now={nowTick} />
+            <button className="btn btn-ghost btn-sm" onClick={() => syncNow(false)} disabled={busy}>{busy ? 'Syncing…' : 'Sync now'}</button>
+            <div className="relative">
+              <button
+                className="btn btn-ghost btn-sm"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                aria-label="More mail actions"
+                onClick={() => setMoreOpen((o) => !o)}
+              >
+                ⋯
+              </button>
+              {moreOpen ? (
+                <div role="menu" className="mail-menu" onMouseLeave={() => setMoreOpen(false)}>
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); void syncNow(true) }} disabled={busy}>
+                    Backfill last 90 days
+                  </button>
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); setShowHelp(true) }}>
+                    Keyboard shortcuts
+                  </button>
+                  <Link role="menuitem" href="/calendar/integrations" onClick={() => setMoreOpen(false)}>
+                    Google connection
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+            <button className="btn btn-primary btn-sm" onClick={() => setComposeConfig({})}>Compose</button>
           </>
         )
       }
     />
+    {connected && sync.needsReconnect ? (
+      <div className="mail-alert mail-alert-red">
+        <span><strong>Google is disconnected.</strong> New mail has stopped syncing. Reconnect and the next sync catches up on everything you missed.</span>
+        <Link className="btn btn-primary btn-sm" href="/api/auth/google">Reconnect Google</Link>
+      </div>
+    ) : connected && sync.error ? (
+      <div className="mail-alert mail-alert-amber">
+        <span><strong>Last sync had a problem:</strong> {sync.error}</span>
+        <button className="btn btn-ghost btn-sm" onClick={() => syncNow(false)} disabled={busy}>Try again</button>
+      </div>
+    ) : null}
+    {syncNote ? <div className="mail-alert mail-alert-grey"><span>{syncNote}</span><button className="btn btn-ghost btn-sm" onClick={() => setSyncNote('')}>Dismiss</button></div> : null}
     <div className="panel overflow-hidden">
       {error ? <p className="px-4 py-1.5 text-xs text-[var(--red-strong)]">{error}</p> : null}
 
@@ -847,40 +945,62 @@ export default function InboxClient({
 
       <div className="inbox">
         {/* folders */}
-        <div className="folders">
-          <div className="folder-label">Mailbox</div>
-          {FOLDERS.map((f) => (
-            <button key={f.key} className={`folder ${folder === f.key ? 'active' : ''}`} onClick={() => setFolder(f.key)}>
-              <span>{f.icon}</span> {f.label}
-              <span className="folder-count">{counts[f.key]}</span>
-            </button>
+        <nav className="folders" aria-label="Mail folders">
+          {FOLDER_GROUPS.map((g) => (
+            <div key={g.label} className="folder-group">
+              <div className="folder-label">{g.label}</div>
+              {g.folders.map((f) => {
+                const n = counts[f.key]
+                const showCount = f.key === 'unread' || f.key === 'unmatched' || f.key === 'drafts' || f.key === 'scheduled'
+                return (
+                  <button
+                    key={f.key}
+                    className={`folder ${folder === f.key ? 'active' : ''}`}
+                    aria-current={folder === f.key ? 'page' : undefined}
+                    onClick={() => { setFolder(f.key); setSelected(new Set()) }}
+                  >
+                    {f.label}
+                    {showCount && n > 0 ? <span className={`folder-count ${f.key === 'unmatched' ? 'warn' : ''}`}>{n}</span> : null}
+                  </button>
+                )
+              })}
+            </div>
           ))}
-        </div>
+        </nav>
 
         {/* thread list */}
         <div className="threads">
           <div className="threads-search">
             <div className="search-wrap">
               <span className="search-icon">⌕</span>
-              <input ref={searchRef} className="search-input" placeholder="Search inbox… (Enter for all mail)" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchAllMail() } }} />
+              <input ref={searchRef} className="search-input" placeholder="Search mail (Enter searches all of Gmail)" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchAllMail() } }} />
             </div>
+          </div>
+          <div className="threads-toolbar">
+            <input
+              type="checkbox"
+              aria-label="Select all visible threads"
+              checked={visible.length > 0 && visible.every((t) => selected.has(t.gmail_thread_id))}
+              onChange={(e) => setSelected(e.target.checked ? new Set(visible.map((t) => t.gmail_thread_id)) : new Set())}
+            />
             {selected.size > 0 ? (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="meta-chip">{selected.size} selected</span>
+              <>
+                <span className="threads-toolbar-count">{selected.size} selected</span>
                 {BULK_ACTIONS.map((b) => (
-                  <button key={b.action} className="btn btn-ghost btn-sm" disabled={busy} onClick={() => bulkAction(b.action)}>{b.label}</button>
+                  <button key={b.action} className="btn btn-ghost btn-xs" disabled={busy} onClick={() => bulkAction(b.action)}>{b.label}</button>
                 ))}
-                <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())}>Clear</button>
+              </>
+            ) : tabbed ? (
+              <div className="mail-tabs" role="tablist" aria-label="Inbox view">
+                <button role="tab" aria-selected={tab === 'people'} className={`mail-tab ${tab === 'people' ? 'active' : ''}`} onClick={() => setTab('people')}>
+                  People {tabCounts.peopleUnread > 0 ? <span className="mail-tab-count">{tabCounts.peopleUnread}</span> : null}
+                </button>
+                <button role="tab" aria-selected={tab === 'updates'} className={`mail-tab ${tab === 'updates' ? 'active' : ''}`} onClick={() => setTab('updates')}>
+                  Updates {tabCounts.updatesUnread > 0 ? <span className="mail-tab-count">{tabCounts.updatesUnread}</span> : null}
+                </button>
               </div>
             ) : (
-              <label className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--text-3)]">
-                <input
-                  type="checkbox"
-                  checked={visible.length > 0 && visible.every((t) => selected.has(t.gmail_thread_id))}
-                  onChange={(e) => setSelected(e.target.checked ? new Set(visible.map((t) => t.gmail_thread_id)) : new Set())}
-                />
-                Select all visible
-              </label>
+              <span className="threads-toolbar-count">{visible.length} conversation{visible.length === 1 ? '' : 's'}</span>
             )}
           </div>
           <div className="threads-list" ref={listRef}>
@@ -937,42 +1057,38 @@ export default function InboxClient({
                         key={vi.key}
                         data-index={vi.index}
                         ref={rowVirtualizer.measureElement}
-                        className={`thread absolute left-0 top-0 w-full ${t.gmail_thread_id === activeId ? 'active' : ''} ${t.is_unread ? 'unread' : ''} ${vi.index === cursorIndex ? 'outline-2 -outline-offset-2 outline-[var(--accent-strong)]' : ''}`}
+                        className={`thread absolute left-0 top-0 w-full ${t.gmail_thread_id === activeId ? 'active' : ''} ${t.is_unread ? 'unread' : ''} ${kbdNav && vi.index === cursorIndex ? 'outline-2 -outline-offset-2 outline-[var(--accent-strong)]' : ''}`}
                         onClick={() => openThread(t)}
                         style={{ transform: `translateY(${vi.start}px)` }}
                       >
-                        <div className="thread-row">
-                          <input
-                            type="checkbox"
-                            checked={selected.has(t.gmail_thread_id)}
-                            onChange={() => toggleSelect(t.gmail_thread_id)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="mr-1.5"
-                            aria-label="Select thread"
-                          />
-                          <div className="thread-from">{t.is_starred ? '★ ' : ''}{t.from_name}</div>
-                          <div className="thread-time">{t.has_attachments ? '📎 ' : ''}{timeLabel(t.last_at)}</div>
-                        </div>
-                        {/* The row keeps its click target, but the subject is a real
-                            button so the thread can be opened from the keyboard —
-                            the cursorIndex outline below is only a painted ring. */}
-                        <button
-                          type="button"
-                          className="thread-subj block w-full cursor-pointer text-left"
-                          aria-current={t.gmail_thread_id === activeId ? 'true' : undefined}
-                          onClick={(e) => { e.stopPropagation(); openThread(t) }}
-                        >
-                          {t.subject}
-                        </button>
-                        <div className="thread-snippet">{t.snippet}</div>
-                        <div className="thread-tags">
-                          {t.account_id ? (
-                            <span className="acct-pill matched">◈ {t.account_name ?? 'Linked'}</span>
-                          ) : (
-                            <span className="acct-pill unmatched">⚠ Unmatched</span>
-                          )}
-                          {t.has_outbound ? <span className="acct-pill outbound">↗ Sent</span> : null}
-                          {t.message_count > 1 ? <span className="thread-time">{t.message_count}</span> : null}
+                        <input
+                          type="checkbox"
+                          checked={selected.has(t.gmail_thread_id)}
+                          onChange={() => toggleSelect(t.gmail_thread_id)}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`thread-check ${selected.size > 0 ? 'on' : ''}`}
+                          aria-label="Select thread"
+                        />
+                        <div className="thread-main">
+                          <div className="thread-row">
+                            <div className="thread-from">{t.from_name}{t.message_count > 1 ? <span className="thread-n">{t.message_count}</span> : null}</div>
+                            {t.is_starred ? <span className="thread-star" aria-label="Starred">★</span> : null}
+                            {t.has_attachments ? <span className="thread-clip" aria-label="Has attachments">📎</span> : null}
+                            <div className="thread-time">{timeLabel(t.last_at)}</div>
+                          </div>
+                          <div className="thread-row">
+                            {/* The subject is a real button so a thread opens from the keyboard. */}
+                            <button
+                              type="button"
+                              className="thread-subj"
+                              aria-current={t.gmail_thread_id === activeId ? 'true' : undefined}
+                              onClick={(e) => { e.stopPropagation(); openThread(t) }}
+                            >
+                              {t.subject}
+                              <span className="thread-snippet"> · {t.snippet}</span>
+                            </button>
+                            {t.account_id ? <span className="acct-pill matched">{t.account_name ?? 'Linked'}</span> : null}
+                          </div>
                         </div>
                       </div>
                     )
@@ -1018,66 +1134,89 @@ export default function InboxClient({
           ) : (
             <>
               <div className="reader-header">
-                <div className="reader-subject">{active.subject}</div>
-                <div className="reader-meta-row">
-                  {active.account_id ? (
-                    <Link className="acct-chip" href={`/crm/accounts/${active.account_id}`}>◈ {active.account_name ?? 'Account'}</Link>
-                  ) : (
-                    <div className="min-w-[280px]">
-                      <EntityCombobox
-                        label=""
-                        entity="account"
-                        value=""
-                        placeholder="⚠ Unmatched — link to account…"
-                        onChange={(opt) => { if (opt.id) threadAction('link', { account_id: opt.id, account_name: opt.label }) }}
-                      />
-                    </div>
-                  )}
-                  {active.account_id ? (
-                    active.contact_id ? (
-                      <span className="acct-chip">
-                        <Link href={`/crm/contacts/${active.contact_id}`} className="text-inherit no-underline">◇ {active.contact_name ?? 'Contact'}</Link>
-                        <button
-                          className="td-num cursor-pointer border-none bg-transparent p-0"
-                          title="Clear contact"
-                          onClick={() => threadAction('link', { account_id: active.account_id, account_name: active.account_name, contact_id: null })}
-                        >✕</button>
-                      </span>
+                <div className="reader-top">
+                  <div className="reader-actions">
+                    {active.in_trash ? (
+                      <button className="btn btn-ghost btn-sm" onClick={() => threadAction('untrash')}>Restore</button>
                     ) : (
-                      <div className="min-w-[220px]">
+                      <button className="btn btn-ghost btn-sm" title="Archive (e)" onClick={() => threadAction(active.in_inbox ? 'archive' : 'unarchive')}>
+                        {active.in_inbox ? 'Archive' : 'Move to inbox'}
+                      </button>
+                    )}
+                    <button className="btn btn-ghost btn-sm" title="Mark unread (Shift+U)" onClick={() => threadAction(active.is_unread ? 'read' : 'unread')}>{active.is_unread ? 'Mark read' : 'Mark unread'}</button>
+                    <button className={`btn btn-ghost btn-sm ${active.is_starred ? 'text-[var(--amber-strong)]!' : ''}`} title="Star (s)" aria-pressed={active.is_starred} onClick={() => threadAction(active.is_starred ? 'unstar' : 'star')}>★</button>
+                    <button className="btn btn-ghost btn-sm" title="Forward (f)" onClick={startForward} disabled={busy || messages.length === 0}>Forward</button>
+                    <button className="btn btn-ghost btn-sm text-[var(--red-strong)]!" title="Trash (#)" onClick={() => threadAction('trash')} disabled={active.in_trash}>Trash</button>
+                  </div>
+                </div>
+                <div className="reader-subject">{active.subject}</div>
+
+                {/* CRM link: who this conversation belongs to. */}
+                <div className="crm-bar">
+                  <div className="crm-field">
+                    <span className="crm-label">Account</span>
+                    {active.account_id ? (
+                      <Link className="crm-value" href={`/crm/accounts/${active.account_id}`}>{active.account_name ?? 'Account'}</Link>
+                    ) : (
+                      <div className="crm-picker">
                         <EntityCombobox
                           label=""
-                          entity="contact"
+                          entity="account"
                           value=""
-                          placeholder="Link a contact…"
-                          filters={{ account_id: active.account_id }}
-                          onChange={(opt) => { if (opt.id) threadAction('link', { account_id: active.account_id, account_name: active.account_name, contact_id: opt.id, contact_name: opt.label }) }}
+                          placeholder="Link to an account…"
+                          onChange={(opt) => { if (opt.id) threadAction('link', { account_id: opt.id, account_name: opt.label }) }}
                         />
                       </div>
-                    )
+                    )}
+                  </div>
+                  {active.account_id ? (
+                    <div className="crm-field">
+                      <span className="crm-label">Contact</span>
+                      {active.contact_id ? (
+                        <>
+                          <Link className="crm-value" href={`/crm/contacts/${active.contact_id}`}>{active.contact_name ?? 'Contact'}</Link>
+                          <button
+                            className="crm-clear"
+                            title="Clear contact"
+                            aria-label="Clear contact"
+                            onClick={() => threadAction('link', { account_id: active.account_id, account_name: active.account_name, contact_id: null })}
+                          >✕</button>
+                        </>
+                      ) : (
+                        <div className="crm-picker">
+                          <EntityCombobox
+                            label=""
+                            entity="contact"
+                            value=""
+                            placeholder="Link a contact…"
+                            filters={{ account_id: active.account_id }}
+                            onChange={(opt) => { if (opt.id) threadAction('link', { account_id: active.account_id, account_name: active.account_name, contact_id: opt.id, contact_name: opt.label }) }}
+                          />
+                        </div>
+                      )}
+                    </div>
                   ) : null}
-                  <span className="meta-chip">{active.match_method ?? 'unmatched'}</span>
-                  <span className="meta-chip">{active.message_count} message{active.message_count > 1 ? 's' : ''}</span>
-                </div>
-                <div className="reader-actions">
-                  {active.in_trash ? (
-                    <button className="btn btn-ghost btn-sm" onClick={() => threadAction('untrash')}>↩ Restore</button>
-                  ) : (
-                    <button className="btn btn-ghost btn-sm" onClick={() => threadAction(active.in_inbox ? 'archive' : 'unarchive')}>
-                      {active.in_inbox ? '🗄 Archive' : '↩ Move to inbox'}
-                    </button>
-                  )}
-                  <button className="btn btn-ghost btn-sm" onClick={() => threadAction('trash')} disabled={active.in_trash}>🗑 Trash</button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => threadAction(active.is_unread ? 'read' : 'unread')}>{active.is_unread ? 'Mark read' : 'Mark unread'}</button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => threadAction(active.is_starred ? 'unstar' : 'star')}>★ {active.is_starred ? 'Unstar' : 'Star'}</button>
-                  <button className="btn btn-ghost btn-sm" onClick={startForward} disabled={busy || messages.length === 0}>➦ Forward</button>
-                  {active.account_id ? <button className="btn btn-ghost btn-sm" onClick={() => threadAction('unlink')}>⚲ Unlink</button> : null}
+                  {active.account_id ? (
+                    <button className="crm-unlink" onClick={() => threadAction('unlink')}>Unlink</button>
+                  ) : null}
                 </div>
               </div>
 
               <div className="reader-body">
                 {loadingMessages && messages.length === 0 ? <MessagesSkeleton /> : null}
-                {messages.map((m) => (
+                {messages.map((m, idx) => {
+                  // Earlier messages fold to one line, like Gmail; the latest stays open.
+                  const folded = idx < messages.length - 1 && !expandedMsgs.has(m.id)
+                  if (folded) {
+                    return (
+                      <button type="button" className="message message-folded" key={m.id} onClick={() => setExpandedMsgs((s) => new Set(s).add(m.id))}>
+                        <span className="msg-from">{m.from_name || m.from_address}</span>
+                        <span className="msg-fold-snippet">{m.snippet}</span>
+                        <span className="msg-time">{m.received_at || m.sent_at ? timeLabel((m.received_at || m.sent_at)!) : ''}</span>
+                      </button>
+                    )
+                  }
+                  return (
                   <div className="message" key={m.id}>
                     <div className="message-head">
                       <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-[13px] font-bold ${m.direction === 'outbound' ? 'bg-[var(--emerald-dim)] text-[var(--emerald-strong)]' : 'bg-[var(--accent-dim)] text-[var(--accent-strong)]'}`}>{initials(m.from_name || m.from_address)}</div>
@@ -1109,13 +1248,14 @@ export default function InboxClient({
                       </div>
                     ) : null}
                   </div>
-                ))}
+                  )
+                })}
               </div>
 
               <div className="reader-reply">
                 <textarea ref={replyRef} className="reply-input" placeholder={replyAllMode ? 'Reply all…' : 'Reply…'} value={reply} onChange={(e) => setReply(e.target.value)} />
                 <div className="reply-actions">
-                  <span className="meta-chip">Sends from {selfEmail || 'your Workspace mailbox'}</span>
+                  <span className="reply-from">From {selfEmail || 'your Workspace mailbox'}</span>
                   <button className="btn btn-ghost btn-sm ml-auto" onClick={popOutReply} title="Rich-text compose" disabled={!active}>⤢ Pop out</button>
                   <button className="btn btn-ghost btn-sm" onClick={() => sendReply(true)} disabled={busy || !reply.trim()}>↗ Reply all</button>
                   <button className="btn btn-primary btn-sm" onClick={() => sendReply(false)} disabled={busy || !reply.trim()}>↗ Send reply</button>
@@ -1170,5 +1310,26 @@ function MessagesSkeleton() {
         </div>
       ))}
     </div>
+  )
+}
+
+function SyncIndicator({ sync, live, busy, now }: { sync: SyncStatus; live: LiveStatus; busy: boolean; now: number }) {
+  const ago = agoLabel(sync.syncedAt, now)
+  const state = busy ? 'busy' : sync.needsReconnect ? 'red' : sync.error ? 'amber' : 'ok'
+  const text = busy
+    ? 'Syncing…'
+    : sync.needsReconnect
+      ? 'Google disconnected'
+      : sync.error
+        ? 'Sync problem'
+        : ago
+          ? `Synced ${ago}`
+          : 'Syncs every 5 min'
+  const title = `${text}. ${live === 'live' ? 'New mail appears here as it lands.' : 'Live updates are offline; the list refreshes when you come back to the tab.'}`
+  return (
+    <span className={`sync-indicator sync-${state}`} title={title}>
+      <span className="sync-dot" aria-hidden />
+      {text}
+    </span>
   )
 }

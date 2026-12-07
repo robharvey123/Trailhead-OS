@@ -584,6 +584,9 @@ export interface EmailThread {
   has_attachments: boolean
   has_outbound: boolean
   in_trash: boolean
+  /** Newsletter, receipt or notification (Gmail's Updates/Promotions/Social/Forums
+   *  tabs) with no CRM link and no reply from us. Listed under Updates, not People. */
+  is_update?: boolean
 }
 
 export interface GcalSync {

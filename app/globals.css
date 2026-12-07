@@ -899,50 +899,100 @@ body {
 .thmock .status-badge.no-dot::before { display: none; }
 
 /* ---- inbox 3-pane ---- */
-.thmock .inbox { display: grid; grid-template-columns: 210px 340px 1fr; height: calc(100vh - 168px); min-height: 520px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-card); }
-.thmock .folders { border-right: 1px solid var(--border); background: var(--surface); padding: 12px 8px; overflow-y: auto; }
-.thmock .folder-label { font-family: var(--sans); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); padding: 6px 10px 4px; }
-.thmock .folder { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-control); font-size: 12px; cursor: pointer; color: var(--text-2); background: none; border: none; width: 100%; text-align: left; }
+.thmock .inbox { display: grid; grid-template-columns: 184px minmax(340px, 420px) 1fr; height: calc(100vh - 168px); min-height: 520px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-card); }
+/* Folder rail matches the Settings left nav: plain labels, accent bar on the active item. */
+.thmock .folders { border-right: 1px solid var(--border); background: var(--surface); padding: 10px 8px; overflow-y: auto; }
+.thmock .folder-group + .folder-group { margin-top: 10px; }
+.thmock .folder-label { font-family: var(--sans); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); padding: 6px 10px 4px; }
+.thmock .folder { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-control); font-size: 13px; cursor: pointer; color: var(--text-2); background: none; border: none; width: 100%; text-align: left; }
 .thmock .folder:hover { background: var(--surface-2); color: var(--text); }
-.thmock .folder.active { background: var(--accent-dim); color: var(--accent-strong); font-weight: 700; } /* was --accent, 2.42:1 — fails AA */
-.thmock .folder-count { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.thmock .folder.active { background: var(--accent-dim); color: var(--accent-strong); font-weight: 600; } /* --accent alone is 2.42:1 — fails AA */
+.thmock .folder.active::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); }
+.thmock .folder-count { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--text-3); }
 .thmock .folder.active .folder-count { color: var(--accent-strong); }
+.thmock .folder-count.warn { color: var(--amber-strong); }
 
 .thmock .threads { border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; overflow: hidden; }
-.thmock .threads-search { padding: 12px; border-bottom: 1px solid var(--border); }
+.thmock .threads-search { padding: 10px 12px 8px; }
+.thmock .threads-search .search-wrap { display: block; width: 100%; max-width: none; }
+.thmock .threads-search .search-input { width: 100%; }
+.thmock .threads-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; min-height: 38px; border-bottom: 1px solid var(--border); }
+.thmock .threads-toolbar-count { font-size: 12px; color: var(--text-3); }
+.thmock .btn-xs { padding: 2px 8px; font-size: 12px; }
+.thmock .mail-tabs { display: flex; gap: 2px; align-self: stretch; }
+.thmock .mail-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--text-3); background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer; }
+.thmock .mail-tab:hover { color: var(--text); }
+.thmock .mail-tab.active { color: var(--accent-strong); border-bottom-color: var(--accent); }
+.thmock .mail-tab-count { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent-dim); color: var(--accent-strong); }
 .thmock .threads-list { flex: 1; overflow-y: auto; }
-.thmock .thread { padding: 11px 14px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.12s; }
+
+/* Two-line rows: sender + time, then subject · snippet. */
+.thmock .thread { display: flex; align-items: flex-start; gap: 10px; padding: 9px 14px 9px 14px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; cursor: pointer; transition: background 0.12s; }
 .thmock .thread:hover { background: var(--surface-2); }
-.thmock .thread.active { background: var(--accent-dim); border-left: 2px solid var(--accent); padding-left: 12px; }
+.thmock .thread.active { background: var(--accent-dim); border-left-color: var(--accent); }
+.thmock .thread-check { margin-top: 3px; flex-shrink: 0; opacity: 0; }
+.thmock .thread:hover .thread-check, .thmock .thread-check:checked, .thmock .thread-check.on, .thmock .thread-check:focus-visible { opacity: 1; }
+.thmock .thread-main { flex: 1; min-width: 0; }
+.thmock .thread-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.thmock .thread-row + .thread-row { margin-top: 2px; }
+.thmock .thread-from { font-size: 13px; font-weight: 500; color: var(--text-2); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thmock .thread-n { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-3); }
+.thmock .thread-star { font-size: 12px; color: var(--amber-strong); }
+.thmock .thread-clip { font-size: 11px; color: var(--text-3); }
+.thmock .thread-time { font-size: 12px; color: var(--text-3); flex-shrink: 0; }
+.thmock .thread-subj { flex: 1; min-width: 0; font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; }
+.thmock .thread-snippet { font-size: 12px; color: var(--text-3); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thmock .thread-tags { display: flex; gap: 4px; margin-top: 6px; align-items: center; }
+/* Unread: a dot and bold sender/subject. No row tint, so the selected row stays obvious. */
 .thmock .thread.unread .thread-from, .thmock .thread.unread .thread-subj { color: var(--text); font-weight: 700; }
-/* Unread emails: accent tint + left bar + a dot before the sender, so they stand out beyond just bold text. */
-.thmock .thread.unread { background: var(--surface); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-.thmock .thread.unread:not(.active) { border-left: 3px solid var(--accent); padding-left: 11px; }
-.thmock .thread.unread .thread-subj { font-weight: 700; }
 .thmock .thread.unread .thread-from::before {
   content: ''; display: inline-block; width: 7px; height: 7px; border-radius: var(--radius-pill);
-  background: var(--accent); margin-right: 7px; vertical-align: middle; flex-shrink: 0;
+  background: var(--accent); margin-right: 7px; vertical-align: middle;
 }
-.thmock .thread.unread:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
-.thmock .thread-row { display: flex; align-items: baseline; gap: 6px; }
-.thmock .thread-from { font-size: 12px; font-weight: 600; color: var(--text-2); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thmock .thread-time { font-size: 12px; color: var(--text-3); flex-shrink: 0; }
-.thmock .thread-subj { font-size: 14px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thmock .thread-snippet { font-size: 11px; color: var(--text-3); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thmock .thread-tags { display: flex; gap: 4px; margin-top: 6px; align-items: center; }
-.thmock .acct-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: var(--radius-control); font-size: 11px; font-weight: 600; background: var(--surface-3); color: var(--text-2); }
+.thmock .acct-pill { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 7px; border-radius: var(--radius-control); font-size: 11px; font-weight: 600; line-height: 18px; background: var(--surface-3); color: var(--text-2); }
 .thmock .acct-pill.matched { background: var(--accent-dim); color: var(--accent-strong); }
 .thmock .acct-pill.unmatched { background: var(--amber-dim); color: var(--amber-strong); }
 .thmock .acct-pill.outbound { background: var(--emerald-dim); color: var(--emerald-strong); }
 
+/* Sync status in the page header, and the alert strip under it. */
+.thmock .sync-indicator { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.thmock .sync-dot { width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--green); }
+.thmock .sync-busy .sync-dot { background: var(--accent); }
+.thmock .sync-amber { color: var(--amber-strong); }
+.thmock .sync-amber .sync-dot { background: var(--amber); }
+.thmock .sync-red { color: var(--red-strong); font-weight: 600; }
+.thmock .sync-red .sync-dot { background: var(--red); }
+.thmock .mail-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: var(--radius-card); border: 1px solid var(--border); font-size: 13px; }
+.thmock .mail-alert-red { background: var(--red-dim); border-color: var(--red); color: var(--red-strong); }
+.thmock .mail-alert-amber { background: var(--amber-dim); color: var(--amber-strong); }
+.thmock .mail-alert-grey { background: var(--surface-2); color: var(--text-2); }
+.thmock .mail-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; min-width: 200px; padding: 4px; border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--bg); box-shadow: var(--shadow-lg); }
+.thmock .mail-menu > * { display: block; width: 100%; padding: 7px 10px; border-radius: var(--radius-control); font-size: 13px; text-align: left; color: var(--text-2); background: none; border: none; cursor: pointer; text-decoration: none; }
+.thmock .mail-menu > *:hover { background: var(--surface-2); color: var(--text); }
+
 .thmock .reader { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
-.thmock .reader-header { padding: 18px 24px 14px; border-bottom: 1px solid var(--border); }
-.thmock .reader-subject { font-family: var(--serif); font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.thmock .reader-header { padding: 16px 24px 0; border-bottom: 1px solid var(--border); }
+.thmock .reader-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.thmock .reader-subject { font-family: var(--serif); font-size: 21px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; color: var(--text); }
+.thmock .crm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 12px -24px 0; padding: 9px 24px; border-top: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.thmock .crm-field { display: inline-flex; align-items: center; gap: 8px; }
+.thmock .crm-label { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+.thmock .crm-value { font-weight: 600; color: var(--accent-strong); text-decoration: none; }
+.thmock .crm-value:hover { text-decoration: underline; }
+.thmock .crm-picker { min-width: 240px; }
+.thmock .crm-clear { border: none; background: none; padding: 0 2px; color: var(--text-3); cursor: pointer; font-size: 11px; }
+.thmock .crm-clear:hover { color: var(--text); }
+.thmock .crm-unlink { margin-left: auto; border: none; background: none; padding: 0; font-size: 12px; color: var(--text-3); cursor: pointer; }
+.thmock .crm-unlink:hover { color: var(--red-strong); text-decoration: underline; }
 .thmock .reader-meta-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .thmock .acct-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--accent-dim); border: 1px solid var(--accent); color: var(--accent-strong); font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
 .thmock .acct-chip:hover { background: var(--accent-strong); color: var(--bg); } /* was --accent, 2.77:1 — fails AA */
 .thmock .meta-chip { padding: 3px 8px; border-radius: var(--radius-control); font-size: 12px; background: var(--surface-2); color: var(--text-3); }
-.thmock .reader-actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.thmock .reader-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.thmock .message-folded { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 12px 0; text-align: left; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; font-family: inherit; }
+.thmock .message-folded:hover .msg-from { color: var(--accent-strong); }
+.thmock .msg-fold-snippet { flex: 1; min-width: 0; font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thmock .reply-from { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thmock .reader-body { flex: 1; overflow-y: auto; padding: 0 24px; }
 .thmock .message { padding: 18px 0; border-bottom: 1px solid var(--border); }
 .thmock .message-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
@@ -1075,6 +1125,9 @@ body {
     overflow-y: hidden;
   }
   .thmock .folder-label { display: none; }
+  .thmock .folder-group { display: contents; }
+  .thmock .reader-top { flex-direction: column; gap: 8px; }
+  .thmock .reader-actions { justify-content: flex-start; }
   .thmock .folder { width: auto; flex: 0 0 auto; white-space: nowrap; }
   .thmock .folder-count { margin-left: 6px; }
   .thmock .threads {

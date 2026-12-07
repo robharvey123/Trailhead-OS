@@ -26,6 +26,16 @@ export default async function InboxPage() {
     getCompanySettings(supabase).catch(() => null),
   ])
 
+  // Newest token is the mailbox the sync reads (see lib/google/gmail-sync.ts).
+  const mailbox = [...tokens].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] as
+    | (typeof tokens[number] & { gmail_synced_at?: string | null; gmail_sync_error?: string | null })
+    | undefined
+  const syncStatus = {
+    syncedAt: mailbox?.gmail_synced_at ?? null,
+    error: mailbox?.gmail_sync_error ?? null,
+    needsReconnect: Boolean(mailbox?.needs_reconnect),
+  }
+
   return (
     <div className={`thmock ${mockupFontVars}`}>
       <InboxClient
@@ -36,6 +46,7 @@ export default async function InboxPage() {
         selfEmail={user.email ?? ''}
         selfEmails={Array.from(new Set([user.email, ...tokens.map((t) => t.email)].filter((e): e is string => Boolean(e))))}
         signature={settings?.email_signature ?? ''}
+        syncStatus={syncStatus}
       />
     </div>
   )

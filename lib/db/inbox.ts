@@ -20,6 +20,8 @@ const SELECT =
 
 type Row = EmailLog & { account?: { id: string; name: string } | null; contact?: { id: string; name: string } | null }
 
+const BULK_CATEGORIES = ['CATEGORY_UPDATES', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_FORUMS']
+
 function tsOf(r: Row): string {
   return r.received_at || r.sent_at || r.created_at
 }
@@ -75,6 +77,7 @@ export async function listThreads(
   for (const [key, msgs] of byThread) {
     msgs.sort((a, b) => tsOf(b).localeCompare(tsOf(a)))
     const latest = msgs[0]
+    const lastInbound = msgs.find((m) => m.direction === 'inbound')
     const account = msgs.find((m) => m.account)?.account ?? null
     const contact = msgs.find((m) => m.contact)?.contact ?? null
     // A thread is "in inbox" if any of its messages still carries the INBOX label.
@@ -89,8 +92,11 @@ export async function listThreads(
       contact_name: contact?.name ?? null,
       subject: latest.subject || '(no subject)',
       snippet: latest.snippet || '',
-      from_name: latest.from_name || latest.from_address,
-      from_address: latest.from_address,
+      // Name the other party: the latest sender who isn't us, else who we wrote to.
+      from_name: lastInbound
+        ? lastInbound.from_name || lastInbound.from_address
+        : `To: ${latest.to_addresses?.[0] ?? latest.from_address}`,
+      from_address: lastInbound?.from_address ?? latest.from_address,
       last_at: tsOf(latest),
       message_count: msgs.length,
       is_unread: msgs.some((m) => m.is_unread),
@@ -100,6 +106,11 @@ export async function listThreads(
       has_attachments: hasAttachments,
       has_outbound: msgs.some((m) => m.direction === 'outbound'),
       in_trash: inTrash,
+      is_update:
+        !account &&
+        !latest.account_id &&
+        !msgs.some((m) => m.direction === 'outbound') &&
+        msgs.some((m) => (m.labels ?? []).some((l) => BULK_CATEGORIES.includes(l))),
     })
   }
 
