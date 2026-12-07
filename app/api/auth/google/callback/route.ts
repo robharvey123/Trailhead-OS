@@ -17,7 +17,7 @@ async function handleCallback(request: NextRequest): Promise<NextResponse> {
   const code = request.nextUrl.searchParams.get('code')
 
   if (!code) {
-    return NextResponse.redirect(new URL('/settings?google=error', request.url))
+    return NextResponse.redirect(new URL('/calendar/integrations?google=error', request.url))
   }
 
   try {

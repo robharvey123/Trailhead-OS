@@ -153,7 +153,7 @@ export default function SupplierPaymentsClient({
     return (
       <div className="os-card p-6 text-sm text-[color:var(--text-2)]">
         Revolut is not connected yet. Add the API key in Vercel, then sync from{' '}
-        <Link href="/settings" className="text-[color:var(--accent-strong)]">
+        <Link href="/settings/banking" className="text-[color:var(--accent-strong)]">
           Settings
         </Link>
         .

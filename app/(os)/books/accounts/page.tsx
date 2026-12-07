@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import BooksTabs from '@/components/os/BooksTabs'
-import { AddAccountForm, ArchiveButton, YearEndForm } from '@/components/os/LedgerAccountsClient'
+import { AddAccountForm, ArchiveButton } from '@/components/os/LedgerAccountsClient'
 import LedgerNotReady from '@/components/os/LedgerNotReady'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
@@ -50,13 +50,14 @@ export default async function AccountsPage() {
     <div className="space-y-6">
       {header}
 
-      <div className="os-card p-5">
-        <h2 className="text-base font-semibold text-[color:var(--text)]">Financial year</h2>
-        <p className="mb-3 text-sm text-[color:var(--text-3)]">
-          This year runs {dateFmt.format(new Date(`${fy.start}T00:00:00Z`))} to {dateFmt.format(new Date(`${fy.end}T00:00:00Z`))}. Use the accounting reference date
-          Companies House holds for the company.
+      <div className="os-card flex flex-wrap items-center justify-between gap-3 p-5">
+        <p className="text-sm text-[color:var(--text-2)]">
+          <span className="font-semibold text-[color:var(--text)]">Financial year:</span> {dateFmt.format(new Date(`${fy.start}T00:00:00Z`))} to{' '}
+          {dateFmt.format(new Date(`${fy.end}T00:00:00Z`))}.
         </p>
-        <YearEndForm month={ctx.yearEnd.month} day={ctx.yearEnd.day} booksStart={ctx.booksStart} />
+        <Link href="/settings/books" className="btn btn-ghost btn-sm">
+          Change in Settings
+        </Link>
       </div>
 
       {TYPES.map((type) => {

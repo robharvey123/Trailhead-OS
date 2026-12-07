@@ -52,32 +52,22 @@ export default function CoworkActivityPanel({ activity }: { activity: CoworkActi
   }
 
   return (
-    <section className="os-card p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="os-eyebrow">Cowork</p>
-          <h2 className="mt-2 os-section-title">Cowork activity</h2>
-          <p className="mt-2 max-w-2xl text-sm text-[color:var(--text-2)]">
-            Every write Claude made through the Cowork API and MCP tools. Reversible changes (invoice status, logged time, milestone gates) can be undone here.
-          </p>
-        </div>
-      </div>
-
+    <div>
       {activity.length === 0 ? (
-        <div className="mt-6 rounded-card border border-dashed border-[color:var(--border)] px-4 py-10 text-center text-sm text-[color:var(--text-3)]">
+        <div className="rounded-card border border-dashed border-[color:var(--border)] px-4 py-10 text-center text-sm text-[color:var(--text-3)]">
           No Cowork activity yet.
         </div>
       ) : (
-        <div className="mt-6 space-y-6">
+        <div className="space-y-6">
           {groups.map((group) => (
             <div key={group.label}>
               <p className="os-label">{group.label}</p>
-              <ul className="mt-3 space-y-2">
+              <ul className="mt-2 divide-y divide-[color:var(--border)] rounded-control border border-[color:var(--border)]">
                 {group.rows.map((row) => {
                   const href = entityHref(row)
                   const time = new Date(row.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
                   return (
-                    <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3">
+                    <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                       <div className="min-w-0">
                         <p className="text-sm text-[color:var(--text)]">
                           {href ? <Link href={href} className="hover:underline">{row.summary}</Link> : row.summary}
@@ -105,6 +95,6 @@ export default function CoworkActivityPanel({ activity }: { activity: CoworkActi
           ))}
         </div>
       )}
-    </section>
+    </div>
   )
 }

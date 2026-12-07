@@ -31,7 +31,7 @@ export default function FreeAgentSettings({
     const msg = PARAM_MESSAGES[result]
     if (msg) toast[msg.type](msg.text)
     // Clean the param so the toast doesn't re-fire on refresh.
-    router.replace('/settings')
+    router.replace('/settings/integrations')
   }, [searchParams, router])
 
   const [busy, setBusy] = useState(false)
@@ -46,56 +46,29 @@ export default function FreeAgentSettings({
     })
   }
 
-  const pill = connected
-    ? { text: 'Connected', cls: 'bg-[var(--emerald-dim)] text-[var(--emerald-strong)]' }
-    : configured
-      ? { text: 'Not connected', cls: 'bg-[var(--amber-dim)] text-[var(--amber-strong)]' }
-      : { text: 'Not configured', cls: 'bg-[var(--surface-2)] text-[var(--text-2)]' }
-
-  return (
-    <section className="os-card p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="os-eyebrow">Accounting</p>
-          <h2 className="mt-2 os-section-title">FreeAgent</h2>
-        </div>
-        <span className={`rounded-pill px-3 py-1 text-xs font-semibold ${pill.cls}`}>{pill.text}</span>
-      </div>
-
-      <p className="mt-3 text-sm text-[color:var(--text-2)]">
-        Push Trailhead OS invoices into FreeAgent as drafts. One company connection, refreshed automatically.
+  if (!configured) {
+    return (
+      <p className="rounded-control border border-[color:var(--border)] bg-[var(--surface-2)] p-3 text-sm text-[color:var(--text-2)]">
+        Set <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> in Vercel, then redeploy.
       </p>
+    )
+  }
 
-      {!configured ? (
-        <p className="mt-4 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-3 text-sm text-[color:var(--text-2)]">
-          Set <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> in Vercel, then redeploy. The connect button appears once they’re live.
-        </p>
-      ) : connected ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          {connectedAt ? <span className="text-xs text-[color:var(--text-3)]">Connected {new Date(connectedAt).toLocaleString('en-GB')}</span> : null}
-          <a
-            href="/api/freeagent/connect"
-            className="btn btn-ghost"
-          >
-            Reconnect
-          </a>
-          <button
-            type="button"
-            onClick={disconnect}
-            disabled={pending || busy}
-            className="btn btn-danger"
-          >
-            {busy ? 'Disconnecting…' : 'Disconnect'}
-          </button>
-        </div>
-      ) : (
-        <a
-          href="/api/freeagent/connect"
-          className="btn btn-primary mt-4"
-        >
-          Connect FreeAgent
-        </a>
-      )}
-    </section>
+  return connected ? (
+    <div className="flex flex-wrap items-center gap-3">
+      {connectedAt ? (
+        <span className="mr-auto text-xs text-[color:var(--text-3)]">Connected {new Date(connectedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+      ) : null}
+      <a href="/api/freeagent/connect" className="btn btn-ghost btn-sm">
+        Reconnect
+      </a>
+      <button type="button" onClick={disconnect} disabled={pending || busy} className="btn btn-danger btn-sm">
+        {busy ? 'Disconnecting…' : 'Disconnect'}
+      </button>
+    </div>
+  ) : (
+    <a href="/api/freeagent/connect" className="btn btn-primary btn-sm">
+      Connect FreeAgent
+    </a>
   )
 }

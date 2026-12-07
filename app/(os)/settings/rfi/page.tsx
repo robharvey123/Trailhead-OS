@@ -1,5 +1,5 @@
-import PageHeader from '@/components/ui/PageHeader'
 import RfiLibraryClient from '@/components/rfi/admin/RfiLibraryClient'
+import SectionHeading from '@/components/os/settings/SectionHeading'
 import { assertRfiAdminPage } from '@/lib/rfi/http'
 import { loadLibrary } from '@/lib/rfi/server'
 
@@ -10,13 +10,8 @@ export default async function RfiLibraryPage() {
   await assertRfiAdminPage()
   const library = await loadLibrary({ includeInactive: true })
   return (
-    <div className="space-y-6">
-      <PageHeader
-        back={{ href: '/settings', label: 'Settings' }}
-        eyebrow="Settings"
-        title="RFI library"
-        description="The questions and templates behind every information request. Requests already sent keep their own copy."
-      />
+    <div>
+      <SectionHeading slug="rfi" />
       <RfiLibraryClient initial={library} />
     </div>
   )

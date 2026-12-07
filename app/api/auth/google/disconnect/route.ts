@@ -10,5 +10,5 @@ export async function POST(request: Request) {
 
   await auth.supabase.from('google_tokens').delete().neq('id', '')
 
-  return NextResponse.redirect(new URL('/settings?google=disconnected', request.url), 303)
+  return NextResponse.redirect(new URL('/calendar/integrations?google=disconnected', request.url), 303)
 }

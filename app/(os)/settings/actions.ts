@@ -15,7 +15,7 @@ export async function revertCoworkActivityAction(formData: FormData): Promise<vo
   const id = String(formData.get('id') ?? '')
   if (!id) return
   await revertCoworkActivity(id)
-  revalidatePath('/settings')
+  revalidatePath('/settings', 'layout')
 }
 
 /** Disconnect the FreeAgent accounting connection (admin only). */
@@ -28,108 +28,110 @@ export async function disconnectFreeAgentAction(): Promise<{ error?: string }> {
   }
   try {
     await disconnectFreeAgent()
-    revalidatePath('/settings')
+    revalidatePath('/settings', 'layout')
     return {}
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Failed to disconnect' }
   }
 }
 
-export type CompanySettingsState = {
-  error?: string
-  success?: boolean
-}
-
-export async function updateOsCompanySettings(
-  _prevState: CompanySettingsState,
-  formData: FormData
-): Promise<CompanySettingsState> {
-  const supabase = await createClient()
-
-  const { error } = await supabase.from('os_company_settings').upsert({
-    key: 'default',
-    company_name: String(formData.get('company_name') ?? '').trim() || 'Trailhead Holdings Ltd',
-    address_line1: String(formData.get('address_line1') ?? '').trim() || null,
-    address_line2: String(formData.get('address_line2') ?? '').trim() || null,
-    city: String(formData.get('city') ?? '').trim() || null,
-    postcode: String(formData.get('postcode') ?? '').trim() || null,
-    country: String(formData.get('country') ?? '').trim() || null,
-    company_email: String(formData.get('company_email') ?? '').trim() || null,
-    company_number: String(formData.get('company_number') ?? '').trim() || null,
-    email_signature: String(formData.get('email_signature') ?? '').trim() || null,
-    updated_at: new Date().toISOString(),
-  })
-
-  if (error) {
-    return { error: error.message }
-  }
-
-  revalidatePath('/settings')
-  return { success: true }
-}
-
-export type PaymentSettingsState = {
-  error?: string
-  success?: boolean
-}
+export type SettingsGroup = 'company' | 'signature' | 'invoice_terms' | 'bank' | 'vat' | 'year_end' | 'payroll'
+export type SaveSettingsResult = { error?: string }
 
 const SORT_CODE_RE = /^\d{2}-?\d{2}-?\d{2}$/
 const ACCOUNT_NUMBER_RE = /^\d{8}$/
 
+const text = (formData: FormData, key: string) => String(formData.get(key) ?? '').trim() || null
+
 /**
- * Upserts the bank/payment details onto the single settings row. Only the
- * payment columns are written, so the company/email-footer fields on the same
- * row are left untouched. Blanks are stored as null so the invoice PDF can omit
- * the payment block cleanly when nothing is set.
+ * Build the columns one settings card writes. Each card owns a fixed set of
+ * columns on the single os_company_settings row, so saving one card never
+ * touches another card's fields.
  */
-export async function updateOsPaymentSettings(
-  _prevState: PaymentSettingsState,
-  formData: FormData
-): Promise<PaymentSettingsState> {
+function columnsFor(group: SettingsGroup, formData: FormData): Record<string, unknown> | string {
+  switch (group) {
+    case 'company':
+      return {
+        company_name: text(formData, 'company_name') ?? 'Trailhead Holdings Ltd',
+        address_line1: text(formData, 'address_line1'),
+        address_line2: text(formData, 'address_line2'),
+        city: text(formData, 'city'),
+        postcode: text(formData, 'postcode'),
+        country: text(formData, 'country'),
+        company_email: text(formData, 'company_email'),
+        company_number: text(formData, 'company_number'),
+      }
+    case 'signature':
+      return { email_signature: text(formData, 'email_signature') }
+    case 'invoice_terms': {
+      const raw = String(formData.get('default_payment_terms_days') ?? '').trim()
+      const days = raw === '' ? 14 : Number(raw)
+      if (!Number.isInteger(days) || days < 0 || days > 365) return 'Payment terms must be a whole number of days between 0 and 365.'
+      return { default_payment_terms_days: days, payment_terms: text(formData, 'payment_terms') }
+    }
+    case 'bank': {
+      const sortCode = text(formData, 'bank_sort_code')
+      const accountNumber = text(formData, 'bank_account_number')
+      if (sortCode && !SORT_CODE_RE.test(sortCode)) return 'Sort code must be 6 digits, e.g. 12-34-56.'
+      if (accountNumber && !ACCOUNT_NUMBER_RE.test(accountNumber)) return 'Account number must be 8 digits.'
+      return {
+        bank_name: text(formData, 'bank_name'),
+        bank_account_name: text(formData, 'bank_account_name'),
+        bank_sort_code: sortCode,
+        bank_account_number: accountNumber,
+        bank_iban: text(formData, 'bank_iban'),
+        bank_bic: text(formData, 'bank_bic'),
+      }
+    }
+    case 'vat': {
+      const registered = formData.get('vat_registered') === 'on'
+      const number = text(formData, 'vat_number')
+      if (registered && !number) return 'Add the VAT number, or untick VAT registered.'
+      return { vat_registered: registered, vat_number: number }
+    }
+    case 'year_end': {
+      const month = Number(formData.get('year_end_month'))
+      const day = Number(formData.get('year_end_day'))
+      if (!Number.isInteger(month) || month < 1 || month > 12) return 'Pick a month.'
+      const maxDay = new Date(Date.UTC(2024, month, 0)).getUTCDate()
+      if (!Number.isInteger(day) || day < 1 || day > maxDay) return 'Pick a valid day for that month.'
+      const start = text(formData, 'books_start_date')
+      if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) return 'Books start must be a date.'
+      return { year_end_month: month, year_end_day: day, books_start_date: start }
+    }
+    case 'payroll': {
+      const paye = text(formData, 'paye_reference')?.toUpperCase() ?? null
+      const office = text(formData, 'accounts_office_reference')?.toUpperCase() ?? null
+      if (paye && !/^\d{3}\/[A-Z0-9]{1,10}$/.test(paye)) return 'Employer PAYE reference looks like 123/AB45678.'
+      if (office && !/^\d{3}P[A-Z]\d{7}[0-9X]?$/.test(office)) return 'Accounts Office reference looks like 123PA00012345.'
+      return {
+        paye_reference: paye,
+        accounts_office_reference: office,
+        employment_allowance: formData.get('employment_allowance') === 'on',
+      }
+    }
+  }
+}
+
+/** Save one settings card. Admin only. */
+export async function saveSettings(group: SettingsGroup, formData: FormData): Promise<SaveSettingsResult> {
   const supabase = await createClient()
-
-  const sortCode = String(formData.get('bank_sort_code') ?? '').trim()
-  const accountNumber = String(formData.get('bank_account_number') ?? '').trim()
-
-  if (sortCode && !SORT_CODE_RE.test(sortCode)) {
-    return { error: 'Sort code must be 6 digits, e.g. 12-34-56.' }
+  try {
+    await requireAdmin(supabase)
+  } catch {
+    return { error: 'Only an admin can change these settings.' }
   }
-  if (accountNumber && !ACCOUNT_NUMBER_RE.test(accountNumber)) {
-    return { error: 'Account number must be 8 digits.' }
-  }
-
-  const termsRaw = String(formData.get('default_payment_terms_days') ?? '').trim()
-  const termsDays = termsRaw === '' ? 14 : Number(termsRaw)
-  if (!Number.isInteger(termsDays) || termsDays < 0 || termsDays > 365) {
-    return { error: 'Default payment terms must be a whole number of days between 0 and 365.' }
-  }
+  const columns = columnsFor(group, formData)
+  if (typeof columns === 'string') return { error: columns }
 
   const { error } = await supabase
     .from('os_company_settings')
-    .upsert(
-      {
-        key: 'default',
-        bank_name: String(formData.get('bank_name') ?? '').trim() || null,
-        bank_account_name: String(formData.get('bank_account_name') ?? '').trim() || null,
-        bank_sort_code: sortCode || null,
-        bank_account_number: accountNumber || null,
-        bank_iban: String(formData.get('bank_iban') ?? '').trim() || null,
-        bank_bic: String(formData.get('bank_bic') ?? '').trim() || null,
-        payment_terms: String(formData.get('payment_terms') ?? '').trim() || null,
-        vat_registered: formData.get('vat_registered') === 'on',
-        vat_number: String(formData.get('vat_number') ?? '').trim() || null,
-        default_payment_terms_days: termsDays,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'key' }
-    )
+    .upsert({ key: 'default', ...columns, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+  if (error) return { error: error.message }
 
-  if (error) {
-    return { error: error.message }
-  }
-
-  revalidatePath('/settings')
-  return { success: true }
+  revalidatePath('/settings', 'layout')
+  revalidatePath('/books', 'layout')
+  return {}
 }
 
 export type ProfileState = { error?: string; success?: boolean }
@@ -161,7 +163,12 @@ export async function updateDisplayName(_prevState: ProfileState, formData: Form
   const { error: authErr } = await admin.auth.admin.updateUserById(user.id, { user_metadata: { full_name: fullName } })
   if (authErr) return { error: authErr.message }
 
-  revalidatePath('/settings')
+  revalidatePath('/settings', 'layout')
   revalidatePath('/my-work')
   return { success: true }
+}
+/** The profile card's save: same as updateDisplayName, in the shape SettingsForm calls. */
+export async function saveProfile(formData: FormData): Promise<{ error?: string }> {
+  const result = await updateDisplayName({}, formData)
+  return result.error ? { error: result.error } : {}
 }

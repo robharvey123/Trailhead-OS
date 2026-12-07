@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import BooksTabs from '@/components/os/BooksTabs'
-import { DeletePayRunButton, EmployeeForm, FpsFiledButton, PayrollSettingsForm, RunPayrollForm } from '@/components/os/PayrollClient'
+import { DeletePayRunButton, EmployeeForm, FpsFiledButton, RunPayrollForm } from '@/components/os/PayrollClient'
 import PageHeader from '@/components/ui/PageHeader'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { londonToday } from '@/lib/books/data'
@@ -78,12 +78,20 @@ export default async function PayrollPage({ searchParams }: { searchParams?: Pro
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="os-card space-y-3 p-6">
-          <h2 className="text-base font-semibold text-[color:var(--text)]">PAYE scheme</h2>
-          <PayrollSettingsForm
-            payeReference={settings.payeReference}
-            accountsOfficeReference={settings.accountsOfficeReference}
-            employmentAllowance={settings.employmentAllowance}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[color:var(--text)]">PAYE scheme</h2>
+            <Link href="/settings/payroll" className="btn btn-ghost btn-sm">
+              Change in Settings
+            </Link>
+          </div>
+          <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="text-[color:var(--text-3)]">Employer PAYE reference</dt>
+            <dd className="text-[color:var(--text)]">{settings.payeReference ?? 'Not set'}</dd>
+            <dt className="text-[color:var(--text-3)]">Accounts Office reference</dt>
+            <dd className="text-[color:var(--text)]">{settings.accountsOfficeReference ?? 'Not set'}</dd>
+            <dt className="text-[color:var(--text-3)]">Employment Allowance</dt>
+            <dd className="text-[color:var(--text)]">{settings.employmentAllowance ? 'Claimed' : 'Not claimed'}</dd>
+          </dl>
           {settings.employmentAllowance && rates ? (
             <p className="text-sm text-[color:var(--text-2)]">
               Employment Allowance {taxYearLabel(taxYear)}: {formatMoney(eaUsed)} of {formatMoney(rates.employmentAllowance)} used. Claim it once a year on an EPS in Basic PAYE
