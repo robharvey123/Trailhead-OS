@@ -549,10 +549,10 @@ export default function InvoiceForm({
         title={initialInvoice ? `Edit ${initialInvoice.invoice_number}` : 'New invoice'}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0 space-y-5">
           <Section step={1} title="Who is it for" hint="Pick the account. Billing details and terms fill in from it.">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <AccountCombobox
                   label="Account"
@@ -602,7 +602,7 @@ export default function InvoiceForm({
               </div>
 
               {billOpen ? (
-                <div className="mt-4 grid gap-4 border-t border-[color:var(--border)] pt-4 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[color:var(--border)] pt-4 md:grid-cols-2">
                   <label className="space-y-2 md:col-span-2">
                     <span className="field-label block">Name on invoice</span>
                     <input value={billToName} onChange={(event) => setBillToName(event.target.value)} placeholder="Company or recipient" className="os-input w-full" />
@@ -756,7 +756,7 @@ export default function InvoiceForm({
           </Section>
 
           <Section step={3} title="Terms" hint="When it is due, and how it is paid.">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="space-y-2">
                 <span className="field-label block">Issue date</span>
                 <input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="os-input w-full" />
@@ -834,7 +834,7 @@ export default function InvoiceForm({
                     {fxSource ? `Fetched from ${fxSource}${fxDate ? ` on ${fxDate}` : ''}.` : 'Fetched automatically when you pick the currency.'} Prices are entered in GBP.
                   </p>
                   {fxFetchError ? <p className="mt-2 text-xs text-[color:var(--red-strong)]">{fxFetchError}</p> : null}
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
                     <label className="space-y-1">
                       <span className="field-label block">1 GBP = ? {currency}</span>
                       <input type="number" min="0" step="0.0001" inputMode="decimal" value={fxQuote} onChange={(event) => setFxQuote(event.target.value)} placeholder="e.g. 1.3481" className="os-input w-full" />

@@ -38,7 +38,7 @@ export default async function GrowthPage({
         </div>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {sites.map((site) => (
           <Link
             key={site.id}
@@ -83,7 +83,7 @@ export default async function GrowthPage({
         <summary className="cursor-pointer text-sm font-semibold text-[color:var(--text)]">
           Add a site
         </summary>
-        <form action={createSeoSiteAction} className="mt-5 grid gap-4 md:grid-cols-2">
+        <form action={createSeoSiteAction} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
           <label className="block text-sm">
             <span className="field-label">Name</span>
             <input name="name" required placeholder="Engineer OS" className={`mt-1.5 ${INPUT_CLASS}`} />

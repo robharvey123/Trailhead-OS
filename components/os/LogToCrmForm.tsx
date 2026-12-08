@@ -119,12 +119,12 @@ export default function LogToCrmForm({
       </div>
       {error ? <p className="text-xs text-[color:var(--red-strong)]">{error}</p> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SinglePicker label="Account" placeholder="Search accounts…" options={accounts} value={accountId} onChange={setAccountId} />
         <SinglePicker label="Contact" placeholder="Search contacts…" options={contacts} value={contactId} onChange={setContactId} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
           <span className={labelCls}>Engagement</span>
           <select value={engagementId} onChange={(e) => setEngagementId(e.target.value)} className={`${field} mt-1`}>

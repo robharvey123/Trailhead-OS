@@ -6,7 +6,7 @@ import { useState } from 'react'
 export default function SignatureField({ initial }: { initial: string }) {
   const [sig, setSig] = useState(initial)
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <label className="block text-sm">
         <span className="field-label block">HTML</span>
         <textarea

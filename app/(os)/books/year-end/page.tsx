@@ -250,7 +250,7 @@ export default async function YearEndPage({ searchParams }: { searchParams?: Pro
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="os-card p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[color:var(--text)]">Corporation tax estimate</h2>

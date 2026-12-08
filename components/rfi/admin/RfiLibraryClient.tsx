@@ -190,7 +190,7 @@ function PresetEditor({
   const [name, setName] = useState(preset.name)
   const [description, setDescription] = useState(preset.description ?? '')
   return (
-    <div className="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
       <label className="flex flex-col">
         <span className="field-label">Name</span>
         <input className="os-input px-3 py-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== preset.name && onSave({ name: name.trim() })} />
@@ -261,7 +261,7 @@ function LibraryRow({
         </label>
       </div>
       {editing ? (
-        <div className="mt-3 grid gap-2 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
           <label className="flex flex-col md:col-span-2">
             <span className="field-label">Question</span>
             <input className="os-input px-3 py-2 text-sm" value={label} onChange={(e) => setLabel(e.target.value)} />
@@ -315,7 +315,7 @@ function AddItem({ onAdd }: { onAdd: (draft: { label: string; type: RfiItemType;
     )
 
   return (
-    <div className="grid gap-2 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
       <label className="flex flex-col">
         <span className="field-label">Question</span>
         <input className="os-input px-3 py-2 text-sm" value={label} onChange={(e) => setLabel(e.target.value)} />

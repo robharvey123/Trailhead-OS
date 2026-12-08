@@ -97,7 +97,7 @@ export default async function TeamSettingsPage() {
         </div>
       </section>
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <SettingsCard title="Roles" description="A role is a starting point. You can switch any area on or off per person.">
           <ul className="space-y-3 text-sm">
             <li className="flex gap-3">

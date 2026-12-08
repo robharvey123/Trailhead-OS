@@ -111,7 +111,7 @@ export default async function BalanceSheetPage({ searchParams }: { searchParams?
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="os-card p-6">
           <h2 className="text-base font-semibold text-[color:var(--text)]">Balance sheet at {longDate(asAt)}</h2>
           <Section section={bs.fixedAssets} />

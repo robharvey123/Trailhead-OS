@@ -25,7 +25,7 @@ export default function EngagementDetailLoading() {
           ))}
         </div>
 
-        <div className="grid gap-4 p-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 p-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, index) => (
               <div key={index} className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">

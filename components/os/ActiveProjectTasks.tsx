@@ -80,9 +80,9 @@ export default async function ActiveProjectTasks() {
   const today = todayKey()
 
   return (
-    <section className="os-card p-5">
+    <section className="os-card p-4 sm:p-5">
       <div className="flex items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="os-eyebrow text-[color:var(--accent-strong)]">Active projects</p>
           <h2 className="os-section-title">Open tasks</h2>
         </div>
@@ -109,9 +109,11 @@ export default async function ActiveProjectTasks() {
                   return (
                     <li
                       key={task.id}
-                      className="flex items-start justify-between gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-2"
                     >
-                      <span className="min-w-0 flex-1 truncate text-sm text-[color:var(--text)]">
+                      {/* basis-48: on a narrow column the badges drop under the
+                          title instead of squeezing it to a few characters. */}
+                      <span className="min-w-0 flex-1 basis-48 truncate text-sm text-[color:var(--text)]">
                         {task.title}
                       </span>
                       <span className="flex shrink-0 items-center gap-2 text-xs">

@@ -52,9 +52,11 @@ export default async function DashboardPage() {
 
   return (
     // DailyBriefClient owns the page header (its description is live state) and
-    // renders these blocks directly under it.
-    <DailyBriefClient today={todayLabel} initialData={dailyBrief}>
-      {coworkChangesToday > 0 ? (
+    // the two-column layout; these server-rendered blocks slot into it.
+    <DailyBriefClient
+      today={todayLabel}
+      initialData={dailyBrief}
+      top={coworkChangesToday > 0 ? (
         <Link
           href="/settings/activity"
           className="flex items-center justify-between gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[color:var(--text-2)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text)]"
@@ -63,9 +65,13 @@ export default async function DashboardPage() {
           <span className="text-xs text-[color:var(--text-3)]">Review →</span>
         </Link>
       ) : null}
-      {cash ? <CashPosition data={cash} /> : null}
-      {portfolio ? <PortfolioOverview data={portfolio} /> : null}
-      <ActiveProjectTasks />
-    </DailyBriefClient>
+      lead={cash ? <CashPosition data={cash} /> : null}
+      aside={
+        <>
+          {portfolio ? <PortfolioOverview data={portfolio} /> : null}
+          <ActiveProjectTasks />
+        </>
+      }
+    />
   )
 }

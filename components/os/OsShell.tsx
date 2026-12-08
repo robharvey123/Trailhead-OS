@@ -45,17 +45,23 @@ export default function OsShell({
   const openSearch = useCallback(() => setSearchOpen(true), [])
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('sidebar-collapsed')
-
-    if (saved !== 'true') {
-      return
+    // A saved choice always wins. Without one, the sidebar follows the screen:
+    // between the md and lg breakpoints (an unfolded foldable, a tablet in
+    // portrait) the full 18rem sidebar would leave the page under 500px, so it
+    // starts as the icon rail. Folding or rotating the device re-evaluates it.
+    const narrow = window.matchMedia('(max-width: 1023px)')
+    const apply = () => {
+      const saved = window.localStorage.getItem('sidebar-collapsed')
+      setCollapsed(saved === null ? narrow.matches : saved === 'true')
     }
 
-    const frame = window.requestAnimationFrame(() => {
-      setCollapsed(true)
-    })
+    const frame = window.requestAnimationFrame(apply)
+    narrow.addEventListener('change', apply)
 
-    return () => window.cancelAnimationFrame(frame)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      narrow.removeEventListener('change', apply)
+    }
   }, [])
 
   function toggle() {
@@ -95,9 +101,9 @@ export default function OsShell({
         tabIndex={-1}
         className="os-shell-main min-h-screen"
       >
-        <div className="min-h-screen w-full bg-[var(--surface)] pt-14 md:pt-0">
+        <div className="min-h-screen w-full min-w-0 bg-[var(--surface)]">
           <Topbar onOpenSearch={openSearch} />
-          <div className="w-full px-4 pb-8 pt-6 md:px-6 lg:px-8">{children}</div>
+          <div className="w-full min-w-0 px-3 pb-8 pt-4 sm:px-4 sm:pt-6 md:px-6 lg:px-8">{children}</div>
         </div>
       </main>
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />

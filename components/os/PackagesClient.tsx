@@ -66,7 +66,7 @@ export default function PackagesClient({ packages }: { packages: ServicePackage[
 
   const form = (
     <div className="space-y-2 rounded-card border border-[color:var(--accent)]/40 bg-[var(--surface-2)] p-3">
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_120px]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_120px]">
         <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Package name" aria-label="Package name" className="os-input" />
         <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value as ServicePackageCategory })} aria-label="Category" className="os-select">
           {CATEGORIES.map(([value, label]) => (

@@ -51,7 +51,7 @@ export function BillForm({ costAccounts, today, vatRegistered }: { costAccounts:
 
   return (
     <form
-      className="os-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="os-card grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4"
       onSubmit={async (e) => {
         e.preventDefault()
         setBusy(true)

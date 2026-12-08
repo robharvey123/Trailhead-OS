@@ -12,7 +12,7 @@ export default function SettingsLoading() {
         <section key={index} className="os-card space-y-4 p-6">
           <SkeletonBar className="h-5 w-40 rounded-control" />
           <SkeletonBar className="h-3 w-3/4" />
-          <div className="grid gap-4 pt-2 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
             <SkeletonBar className="h-10 w-full rounded-control" />
             <SkeletonBar className="h-10 w-full rounded-control" />
           </div>

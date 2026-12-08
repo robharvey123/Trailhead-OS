@@ -267,7 +267,7 @@ export default function WhatsAppImportModal({ defaultAccountId, defaultEngagemen
               <input type="file" accept=".txt,.zip,.json,text/plain,application/zip,application/json" className={fieldClass} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
               <p className="mt-1 text-xs text-[color:var(--text-3)]">iPhone: chat → name → Export Chat → Without Media. Android: ⋮ → More → Export chat → Without media. Max 4 MB.</p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
                 <label className={labelClass}>Date order fallback</label>
                 <select className={fieldClass} value={dateOrder} onChange={(e) => setDateOrder(e.target.value as 'DMY' | 'MDY')}>
@@ -298,7 +298,7 @@ export default function WhatsAppImportModal({ defaultAccountId, defaultEngagemen
 
         {step === 2 && preview ? (
           <div className="mt-4 space-y-5">
-            <div className="grid gap-3 rounded-card border border-[var(--border)] bg-[var(--surface-2)] p-4 text-sm sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 rounded-card border border-[var(--border)] bg-[var(--surface-2)] p-4 text-sm sm:grid-cols-4">
               <div>
                 <p className="text-xs text-[color:var(--text-3)]">Detected</p>
                 <p className="font-medium text-[color:var(--text)]">{preview.title ?? 'Untitled chat'}</p>
@@ -336,7 +336,7 @@ export default function WhatsAppImportModal({ defaultAccountId, defaultEngagemen
             </div>
 
             {!conversationId ? (
-              <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
                 <div>
                   <label className={labelClass}>Title</label>
                   <input className={fieldClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. QOLA UK development, or the contact's name" />
@@ -354,7 +354,7 @@ export default function WhatsAppImportModal({ defaultAccountId, defaultEngagemen
                   const pv = preview.participants[i]
                   const needsResolution = selectedCandidate ? unresolved.some((u) => u.display_name === m.display_name) : false
                   return (
-                    <div key={m.display_name} className={`grid gap-2 rounded-card border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] ${needsResolution ? 'border-[color:var(--amber)]' : 'border-[var(--border)]'}`}>
+                    <div key={m.display_name} className={`grid grid-cols-1 gap-2 rounded-card border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] ${needsResolution ? 'border-[color:var(--amber)]' : 'border-[var(--border)]'}`}>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-[color:var(--text)]">{m.display_name}</p>
                         <p className="text-xs text-[color:var(--text-3)]">
@@ -398,7 +398,7 @@ export default function WhatsAppImportModal({ defaultAccountId, defaultEngagemen
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <EntityCombobox label="Account" entity="account" value={accountId} selectedLabel={accountLabel} clearable allowCreate={false} onChange={(o) => { setAccountId(o.id); setAccountLabel(o.label) }} />
               <EntityCombobox label="Engagement" entity="engagement" value={engagementId} selectedLabel={engagementLabel} clearable onChange={(o) => { setEngagementId(o.id); setEngagementLabel(o.label) }} />
             </div>

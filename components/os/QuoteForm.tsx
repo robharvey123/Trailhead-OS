@@ -486,10 +486,10 @@ export default function QuoteForm({
         title={initialQuote ? `Edit ${initialQuote.quote_number}` : 'New quote'}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0 space-y-5">
           <Section step={1} title="Who is it for" hint="The client, and what the quote is called on their page.">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="space-y-2 md:col-span-2">
                 <span className="field-label block">Title</span>
                 <input
@@ -802,7 +802,7 @@ export default function QuoteForm({
                         Remove
                       </button>
                     </div>
-                    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px]">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_180px]">
                       <input
                         value={phase.phase}
                         onChange={(event) => updatePhase(index, { phase: event.target.value })}
@@ -871,7 +871,7 @@ export default function QuoteForm({
           </Section>
 
           <Section step={3} title="Terms" hint="How long it stands, how it is paid, and anything else the client should know.">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="space-y-2">
                 <span className="field-label block">Issue date</span>
                 <input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="os-input w-full" />

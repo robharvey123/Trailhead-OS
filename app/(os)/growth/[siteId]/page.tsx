@@ -137,7 +137,7 @@ export default async function GrowthSitePage({
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
           <div key={stat.label} className="os-card p-5">
             <p className="os-label">{stat.label}</p>
@@ -160,7 +160,7 @@ export default async function GrowthSitePage({
         <div className="os-card p-6">
           <h2 className="text-sm font-semibold text-[color:var(--text)]">Growth Score breakdown</h2>
           <p className="mt-1 text-xs text-[color:var(--text-2)]">{latestScore.breakdown.summary}</p>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {latestScore.breakdown.components.map((c) => (
               <li key={c.key} className="text-xs">
                 <div className="flex items-center justify-between gap-2">

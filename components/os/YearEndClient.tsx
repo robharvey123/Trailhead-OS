@@ -54,7 +54,7 @@ export function AssetForm({ today }: { today: string }) {
   }
   return (
     <form
-      className="grid gap-3 border-t border-[color:var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid grid-cols-1 gap-3 border-t border-[color:var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-4"
       onSubmit={async (e) => {
         e.preventDefault()
         const ok = await run(
@@ -199,7 +199,7 @@ export function AdjustmentForm({ accounts, defaultDate }: { accounts: Account[];
   }
   return (
     <form
-      className="grid gap-3 border-t border-[color:var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid grid-cols-1 gap-3 border-t border-[color:var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-4"
       onSubmit={async (e) => {
         e.preventDefault()
         const ok = await run('/api/books/adjustments', 'POST', { kind, date, account_code: chosen, amount: Number(amount), description, reverse }, 'Adjustment added.')

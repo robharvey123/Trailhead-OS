@@ -92,7 +92,7 @@ export default async function BillsPage({ searchParams }: { searchParams?: Promi
     <div className="space-y-6">
       {header}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           ['Owed to suppliers', owed, 'text-[color:var(--text)]'],
           ['Overdue', overdue, overdue > 0 ? 'text-[var(--red-strong)]' : 'text-[color:var(--text)]'],

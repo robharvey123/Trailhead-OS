@@ -76,7 +76,7 @@ export default async function PayrollPage({ searchParams }: { searchParams?: Pro
     <div className="space-y-6">
       {header}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="os-card space-y-3 p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[color:var(--text)]">PAYE scheme</h2>
@@ -84,7 +84,7 @@ export default async function PayrollPage({ searchParams }: { searchParams?: Pro
               Change in Settings
             </Link>
           </div>
-          <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
             <dt className="text-[color:var(--text-3)]">Employer PAYE reference</dt>
             <dd className="text-[color:var(--text)]">{settings.payeReference ?? 'Not set'}</dd>
             <dt className="text-[color:var(--text-3)]">Accounts Office reference</dt>

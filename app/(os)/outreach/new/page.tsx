@@ -42,7 +42,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams?:
               {audiences.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.member_count})</option>)}
             </select>
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block space-y-1 text-sm">
               <span className="field-label block">From name</span>
               <input name="from_name" className={input} defaultValue="Rob Harvey" />
@@ -73,7 +73,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams?:
             </div>
             <p className="text-xs text-[var(--text-2)]">The scheduler skips any day not ticked. Default Tue to Thu.</p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="block space-y-1 text-sm">
               <span className="field-label block">Window start</span>
               <input name="send_window_start" type="time" className={input} defaultValue="07:30" />

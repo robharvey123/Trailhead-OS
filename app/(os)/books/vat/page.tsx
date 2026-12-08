@@ -94,7 +94,7 @@ export default async function VatReturnPage({ searchParams }: { searchParams?: P
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="os-card p-6">
           <h2 className="mb-2 text-base font-semibold text-[color:var(--text)]">Return boxes</h2>
           <Box n={1} label="VAT due on sales" value={formatMoney(ret.box1)} />

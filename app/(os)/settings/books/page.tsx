@@ -43,7 +43,7 @@ export default async function BooksSettingsPage() {
         description={`This year runs ${fmt(fy.start)} to ${fmt(fy.end)}. Use the accounting reference date Companies House holds for the company.`}
       >
         <SettingsForm save={saveSettings.bind(null, 'year_end')}>
-          <div className="grid gap-4 sm:grid-cols-[6rem_12rem_minmax(0,1fr)] sm:items-start">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[6rem_12rem_minmax(0,1fr)] sm:items-start">
             <Field label="Day">
               <input name="year_end_day" type="number" min={1} max={31} defaultValue={yearEnd.day} className="os-input w-full" />
             </Field>
@@ -89,7 +89,7 @@ export default async function BooksSettingsPage() {
         }
       >
         <SettingsForm save={saveSettings.bind(null, 'vat')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="flex items-center gap-3 self-end rounded-control border border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text)] md:col-span-2 md:w-fit">
               <input type="checkbox" name="vat_registered" defaultChecked={company.vat_registered} className="h-4 w-4 accent-[var(--accent)]" />
               The company is VAT registered

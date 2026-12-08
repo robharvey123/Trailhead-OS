@@ -452,7 +452,7 @@ export default function EnquiryDetailClient({
         ) : null}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_380px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.7fr)_380px]">
         <div className="space-y-6">
           <section className="os-card p-6">
             <div className="flex items-center justify-between gap-4">
@@ -465,7 +465,7 @@ export default function EnquiryDetailClient({
             </div>
 
             {editing ? (
-              <div className="mt-6 grid gap-4 md:grid-cols-3">
+              <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
                 <label className="space-y-2">
                   <span className="field-label block">Status</span>
                   <select
@@ -505,7 +505,7 @@ export default function EnquiryDetailClient({
                 />
               </div>
             ) : (
-              <div className="mt-6 grid gap-4 md:grid-cols-3">
+              <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="os-card-muted p-4">
                   <p className="os-eyebrow">Status</p>
                   <div className="mt-3">
@@ -555,7 +555,7 @@ export default function EnquiryDetailClient({
 
             {error ? <p className="mt-4 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
 
-            <div className="mt-6 grid gap-6 md:grid-cols-2">
+            <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
               {FIELD_CONFIG.map((field) => (
                 <div key={field.key} className="os-card-muted p-4">
                   <p className="os-eyebrow">

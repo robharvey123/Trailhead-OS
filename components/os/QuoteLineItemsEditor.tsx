@@ -215,7 +215,7 @@ export default function QuoteLineItemsEditor({
             const priced = lineTotal > 0
             return (
               <div key={row.id} className="rounded-card border border-[color:var(--border)] p-4">
-                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_120px_90px_120px_auto]">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_120px_90px_120px_auto]">
                   <label className="space-y-1">
                     <span className="os-label">Title</span>
                     <input

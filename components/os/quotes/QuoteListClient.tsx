@@ -209,7 +209,7 @@ export default function QuoteListClient({
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           label="Awaiting reply"
           sub={kpis.openCount === 0 ? 'No quotes out with clients' : `${plural(kpis.openCount, 'quote')} · ${kpis.openViewed} viewed`}

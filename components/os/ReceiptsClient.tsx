@@ -136,7 +136,7 @@ export default function ReceiptsClient({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="os-card p-5 lg:col-span-2">
           <p className="text-sm font-medium text-[color:var(--text)]">Add receipts</p>
           <p className="mt-1 text-sm text-[color:var(--text-3)]">Each one is read and matched as it uploads.</p>

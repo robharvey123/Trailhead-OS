@@ -119,22 +119,18 @@ function ActionRequiredRow({ task, todayKey }: { task: DailyBriefTask; todayKey:
   return (
     <Link
       href={getTaskHref(task.id)}
-      className={`block os-card p-4 transition hover:border-[color:var(--accent)] hover:bg-[var(--surface-2)] border-l-4 ${accent.border}`}
+      className={`block os-card px-3 py-3 transition hover:border-[color:var(--accent)] hover:bg-[var(--surface-2)] border-l-4 sm:px-4 ${accent.border}`}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <p className={`os-label ${accent.text}`}>
-            {overdue ? 'Overdue' : 'Needs attention'}
-          </p>
-          <p className="font-medium text-[color:var(--text)]">{task.title}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-            <span className={overdue ? 'font-medium text-[color:var(--red-strong)]' : 'text-[color:var(--text-2)]'}>
-              {overdue ? `Overdue · ${formatShortDate(task.due_date ?? todayKey)}` : 'Due today'}
-            </span>
-          </div>
-        </div>
+      {/* One meta line (state and date) over the title. The state used to be
+          said twice, as an eyebrow and again under the title, which cost every
+          row an extra line on a phone. */}
+      <div className="flex items-center justify-between gap-3">
+        <p className={`os-label ${overdue ? 'text-[color:var(--red-strong)]' : accent.text}`}>
+          {overdue ? `Overdue · ${formatShortDate(task.due_date ?? todayKey)}` : 'Due today'}
+        </p>
         <PriorityPill priority={task.priority} />
       </div>
+      <p className="mt-1 text-[15px] font-medium leading-snug text-[color:var(--text)] [overflow-wrap:anywhere]">{task.title}</p>
     </Link>
   )
 }
@@ -143,7 +139,7 @@ function QuoteAttentionCard({ quote }: { quote: DailyBriefQuote }) {
   return (
     <Link
       href={`/quotes/${quote.id}`}
-      className="block os-card p-5 transition hover:-translate-y-0.5 hover:border-[color:var(--accent)] hover:bg-[var(--surface-2)]"
+      className="block min-w-0 os-card p-4 transition hover:-translate-y-0.5 hover:border-[color:var(--accent)] hover:bg-[var(--surface-2)]"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
@@ -163,18 +159,20 @@ function QuoteAttentionCard({ quote }: { quote: DailyBriefQuote }) {
 
 function TimelineTask({ task }: { task: DailyBriefTask }) {
   return (
-    <div className="flex items-center gap-2 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[color:var(--text-2)]">
-      <span className="truncate text-[color:var(--text-2)]">{task.title}</span>
+    // min-w-0 + flex-1 let the title truncate. Without them a long title's
+    // nowrap width became the day grid's minimum, which widened the whole page.
+    <div className="flex min-w-0 items-center gap-2 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[color:var(--text-2)]">
+      <span className="min-w-0 flex-1 truncate text-[color:var(--text-2)]">{task.title}</span>
     </div>
   )
 }
 
 function TimelineEvent({ event }: { event: DailyBriefCalendarEvent }) {
   return (
-    <div className="flex items-center gap-2 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[color:var(--text-2)]">
-      <span className="inline-flex h-2 w-2 rounded-pill bg-[color:var(--accent)]" />
-      <span className="truncate">{event.title}</span>
-      <span className="text-[color:var(--text-3)]">{event.all_day ? 'All day' : formatEventTime(event.start_at)}</span>
+    <div className="flex min-w-0 items-center gap-2 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[color:var(--text-2)]">
+      <span className="inline-flex h-2 w-2 shrink-0 rounded-pill bg-[color:var(--accent)]" />
+      <span className="min-w-0 flex-1 truncate">{event.title}</span>
+      <span className="shrink-0 text-[color:var(--text-3)]">{event.all_day ? 'All day' : formatEventTime(event.start_at)}</span>
     </div>
   )
 }
@@ -182,11 +180,22 @@ function TimelineEvent({ event }: { event: DailyBriefCalendarEvent }) {
 interface DailyBriefClientProps {
   today: string
   initialData: DailyBriefData
-  /** Server-rendered dashboard blocks, shown between the page header and the brief. */
-  children?: ReactNode
+  /** Full-width blocks between the page header and the columns (the Claude activity strip). */
+  top?: ReactNode
+  /** Server-rendered blocks at the head of the main column (cash). */
+  lead?: ReactNode
+  /** Server-rendered blocks for the second column (portfolio, open project tasks). */
+  aside?: ReactNode
 }
 
-export default function DailyBriefClient({ today, initialData, children }: DailyBriefClientProps) {
+// The page is one column until its own width reaches 600px, then two. This is a
+// container query, not a viewport one, so it tracks the space the page actually
+// has: an unfolded foldable gets two columns, a laptop with the full sidebar
+// open still gets two, and a narrow window stays at one.
+const SECTION = 'os-card p-4 sm:p-5'
+const COUNT_PILL = 'shrink-0 rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]'
+
+export default function DailyBriefClient({ today, initialData, top, lead, aside }: DailyBriefClientProps) {
   const [data, setData] = useState(initialData)
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -224,7 +233,7 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
   const statItems = useMemo(
     () => [
       {
-        label: 'Urgent now',
+        label: 'Urgent',
         value: data.actionRequired.length,
         tone:
           data.actionRequired.length > 0
@@ -232,7 +241,7 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
             : 'border-[color:var(--border)] bg-[var(--surface-2)] text-[color:var(--text-2)]',
       },
       {
-        label: 'Due today',
+        label: 'Today',
         value: data.actionRequired.length + data.todayTasks.length,
         tone: 'border-[color:var(--accent-dim)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]',
       },
@@ -302,7 +311,7 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
   }
 
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-4 sm:space-y-6">
       <PageHeader
         eyebrow="Daily brief"
         title={formatLongDate(todayDate)}
@@ -324,37 +333,40 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
         }
       />
 
-      {children}
+      {top}
 
-      <div className="overflow-hidden os-card p-6">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {statItems.map((item) => (
-            <div key={item.label} className={`rounded-card border px-4 py-4 ${item.tone}`}>
-              <p className="os-label text-inherit!">{item.label}</p>
-              <p className="stat-value mt-2 text-inherit!">{item.value}</p>
-            </div>
-          ))}
-        </div>
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 @min-[600px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="@container min-w-0 space-y-4 sm:space-y-6">
+      {lead}
+
+      {/* Three small tiles in one row at every width. They used to stack into
+          three full-width cards on a phone, a screen of numbers before any task. */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        {statItems.map((item) => (
+          <div key={item.label} className={`min-w-0 rounded-card border px-3 py-3 sm:px-4 ${item.tone}`}>
+            <p className="os-label truncate text-inherit!">{item.label}</p>
+            <p className="stat-value mt-1 text-inherit!">{item.value}</p>
+          </div>
+        ))}
       </div>
 
-      <section className="os-card p-5">
+      <section className={SECTION}>
         <div className="flex items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="os-eyebrow text-[color:var(--accent-strong)]">Priority queue</p>
             <h2 className="os-section-title">Action required</h2>
           </div>
-          <span className="rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]">
+          <span className={COUNT_PILL}>
             {data.actionRequired.length}
           </span>
         </div>
         <p className="text-sm text-[color:var(--text-2)]">Urgent and high-priority tasks due today or already overdue.</p>
 
-        <div className="mt-5 space-y-3">
+        <div className="mt-4 space-y-2 sm:space-y-3">
           {data.actionRequired.length === 0 ? (
-            <div className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-6">
-              <p className="text-sm font-medium text-[color:var(--text-2)]">Nothing urgent today.</p>
-              <p className="mt-1 text-sm text-[color:var(--text-3)]">The immediate queue is clear.</p>
-            </div>
+            <p className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[color:var(--text-2)]">
+              Nothing urgent today. The immediate queue is clear.
+            </p>
           ) : (
             data.actionRequired.map((task) => <ActionRequiredRow key={task.id} task={task} todayKey={today} />)
           )}
@@ -362,19 +374,19 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
       </section>
 
       {data.quotesAttention.length > 0 ? (
-        <section className="os-card p-5">
+        <section className={SECTION}>
           <div className="flex items-end justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <p className="os-eyebrow text-[color:var(--accent-strong)]">Commercial</p>
               <h2 className="os-section-title">Quotes needing attention</h2>
             </div>
-            <span className="rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]">
+            <span className={COUNT_PILL}>
               {data.quotesAttention.length}
             </span>
           </div>
           <p className="text-sm text-[color:var(--text-2)]">Drafts and reviews that still need movement.</p>
 
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3">
             {data.quotesAttention.map((quote) => (
               <QuoteAttentionCard key={quote.id} quote={quote} />
             ))}
@@ -382,29 +394,28 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
         </section>
       ) : null}
 
-      <section className="os-card p-5">
+      <section className={SECTION}>
         <div className="flex items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="os-eyebrow text-[color:var(--accent-strong)]">Execution</p>
             <h2 className="os-section-title">Today&apos;s remaining tasks</h2>
           </div>
-          <span className="rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]">
+          <span className={COUNT_PILL}>
             {data.todayTasks.length}
           </span>
         </div>
         <p className="text-sm text-[color:var(--text-2)]">Everything due today outside the urgent queue.</p>
 
-        <div className="mt-5 space-y-3">
+        <div className="mt-4 space-y-2 sm:space-y-3">
           {data.todayTasks.length === 0 ? (
-            <div className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-6">
-              <p className="text-sm font-medium text-[color:var(--text-2)]">No remaining tasks due today.</p>
-              <p className="mt-1 text-sm text-[color:var(--text-3)]">Only the urgent queue is left, or today is already clear.</p>
-            </div>
+            <p className="rounded-card border border-dashed border-[color:var(--border)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[color:var(--text-2)]">
+              No remaining tasks due today.
+            </p>
           ) : (
             data.todayTasks.map((task) => (
               <div
                 key={task.id}
-                className="flex items-start gap-4 os-card p-4"
+                className="flex items-start gap-3 os-card p-3 sm:gap-4 sm:p-4"
               >
                 <button
                   type="button"
@@ -419,7 +430,7 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <Link href={getTaskHref(task.id)} className="font-medium text-[color:var(--text)] transition hover:text-[color:var(--accent-strong)]">
                         {task.title}
@@ -437,32 +448,32 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
         </div>
       </section>
 
-      <section className="os-card p-5">
+      <section className={SECTION}>
         <div className="flex items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="os-eyebrow text-[color:var(--accent-strong)]">Calendar</p>
             <h2 className="os-section-title">This week</h2>
           </div>
-          <span className="rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]">
+          <span className={COUNT_PILL}>
             {data.weekAhead.length} days
           </span>
         </div>
         <p className="text-sm text-[color:var(--text-2)]">Due dates and calendar events from today through the next seven days.</p>
 
-        <div className="mt-5 space-y-3">
+        <div className="mt-4 space-y-2 sm:space-y-3">
           {data.weekAhead.map((day: DailyBriefDay) => {
             const isToday = day.date === today
 
             return (
               <div
                 key={day.date}
-                className={`grid gap-3 rounded-card border px-4 py-4 md:grid-cols-[104px_minmax(0,1fr)] md:gap-6 ${
+                className={`grid grid-cols-1 gap-2 rounded-card border px-3 py-3 sm:px-4 @lg:grid-cols-[104px_minmax(0,1fr)] @lg:gap-6 ${
                   isToday
                     ? 'border-[color:var(--accent-dim)] bg-[var(--accent-dim)]'
                     : 'border-[color:var(--border)] bg-[var(--surface-2)]'
                 }`}
               >
-                <div className="space-y-1">
+                <div className="flex items-baseline gap-2 @lg:block @lg:space-y-1">
                   <span
                     className={`inline-flex rounded-pill px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
                       isToday
@@ -475,9 +486,9 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
                   <p className="text-xs text-[color:var(--text-2)]">{formatCompactDate(day.date)}</p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   {day.tasks.length === 0 && day.events.length === 0 ? (
-                    <p className="rounded-card border border-dashed border-[color:var(--border)] px-3 py-3 text-sm text-[color:var(--text-2)]">
+                    <p className="rounded-card border border-dashed border-[color:var(--border)] px-3 py-2 text-sm text-[color:var(--text-2)]">
                       Nothing scheduled
                     </p>
                   ) : (
@@ -496,6 +507,10 @@ export default function DailyBriefClient({ today, initialData, children }: Daily
           })}
         </div>
       </section>
+      </div>
+
+      {aside ? <div className="@container min-w-0 space-y-4 sm:space-y-6">{aside}</div> : null}
+      </div>
 
       {/* Live regions stay mounted and out of flow so later changes are announced. */}
       <p role="status" aria-live="polite" className="sr-only">

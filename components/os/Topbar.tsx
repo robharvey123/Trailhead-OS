@@ -38,7 +38,7 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   }))
 
   return (
-    <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-[color:var(--border)] bg-[var(--bg)]/95 px-4 backdrop-blur md:px-6 lg:px-8">
+    <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-3 border-b border-[color:var(--border)] bg-[var(--bg)]/95 pl-[5.25rem] pr-3 backdrop-blur sm:pr-4 md:gap-4 md:px-6 lg:px-8">
       <nav aria-label="Breadcrumb" className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm">
           <li className="shrink-0">

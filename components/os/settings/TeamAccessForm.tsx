@@ -107,7 +107,7 @@ export default function TeamAccessForm(props: Props) {
     <div className="space-y-5">
       {props.mode === 'invite' ? (
         <SettingsCard title="Who" description="They get an email with a one-time sign-in link, then choose a password.">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="block">
               <span className="field-label">Full name</span>
               <input value={name} onChange={(e) => setName(e.target.value)} className="os-input mt-1.5 w-full" placeholder="Francesca Harvey" required />
@@ -121,7 +121,7 @@ export default function TeamAccessForm(props: Props) {
       ) : null}
 
       <SettingsCard title="Role" description="A starting point. Switch any area on or off below.">
-        <div role="radiogroup" aria-label="Role" className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="Role" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {(Object.keys(ROLE_PRESETS) as SeatRole[]).map((r) => {
             const preset = ROLE_PRESETS[r]
             const on = role === r
@@ -144,7 +144,7 @@ export default function TeamAccessForm(props: Props) {
         </div>
       </SettingsCard>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <SettingsCard
           title={props.mode === 'edit' ? `What ${props.firstName} can use` : 'What they can use'}
           description="Set by the role. Change any line and it shows as custom."

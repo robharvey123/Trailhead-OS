@@ -152,7 +152,7 @@ export default function ActivityTimeline({
           onSubmit={handleSubmit}
           className="mt-4 space-y-4 rounded-card os-card-muted p-4"
         >
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="block">
               <span className="field-label block">Type</span>
               <select
@@ -197,7 +197,7 @@ export default function ActivityTimeline({
             />
           </label>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="block">
               <span className="field-label block">Next action</span>
               <input

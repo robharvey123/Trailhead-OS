@@ -170,6 +170,17 @@ body {
   }
 }
 
+/* Horizontal overflow guard. One element wider than the screen (a long
+   unbreakable title in a grid track, say) widens the whole document, and a
+   phone browser then zooms the page out to fit it, leaving the app in the left
+   third of the screen. `clip` (not `hidden`) contains any such overflow without
+   creating a scroll container, so the sticky topbar keeps working. Wide tables
+   still scroll inside their own .overflow-x-auto wrappers. */
+.os-shell-main {
+  min-width: 0;
+  overflow-x: clip;
+}
+
 @keyframes os-step-enter {
   from {
     opacity: 0;

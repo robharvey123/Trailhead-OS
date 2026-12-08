@@ -67,7 +67,7 @@ export default async function RetainersPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="os-card p-5">
           <p className="text-xs font-medium text-[color:var(--text-3)]">Monthly recurring, ex VAT</p>
           <p className="mt-1 text-3xl font-semibold tabular-nums text-[color:var(--text)]">{formatMoney(mrr)}</p>

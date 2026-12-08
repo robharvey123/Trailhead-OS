@@ -69,7 +69,7 @@ export default function MeetingFilingCard({
         )}
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <label className="block">
           <span className="field-label">Engagement</span>
           <select value={engagement} onChange={(e) => setEngagement(e.target.value)} className={`${select} mt-1`}>
