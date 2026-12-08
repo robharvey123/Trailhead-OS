@@ -70,6 +70,9 @@ export default async function BankFeedPage({ searchParams }: { searchParams?: Pr
         actions={
           <>
             <BankImportButton />
+            <Link href="/expenses/receipts" className="btn btn-ghost">
+              Receipts
+            </Link>
             <Link href="/expenses/bank/reconcile" className="btn btn-ghost">
               Reconciliation
             </Link>
