@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { vatCodeFromRate, vatFromGross, type VatCode } from '@/lib/books/books'
-import { groupKey } from '@/lib/bank/groups'
+import { groupKey, type GroupableTx } from '@/lib/bank/groups'
 import { DEFAULT_EXPENSE_ACCOUNT, resolveExpenseAccount } from '@/lib/books/expense-accounts'
 
 export interface BulkInput {
@@ -215,6 +215,28 @@ export async function saveBankRule(
  * Code unreviewed lines that match a saved rule. Called after every sync and
  * import. Never throws: a rule problem must not fail the feed.
  */
+/**
+ * Which new bank lines each saved rule claims. A rule matches on direction and
+ * the line's group key (merchant/reference with numbers stripped). An expense
+ * rule never claims money in, and an explain rule with no ledger account is
+ * skipped rather than coding lines to nowhere. Pure.
+ */
+export function matchBankRules(
+  rules: Pick<BankRule, 'id' | 'match_key' | 'direction' | 'action' | 'ledger_account_code'>[],
+  rows: GroupableTx[]
+): Map<string, string[]> {
+  const byRule = new Map<string, string[]>()
+  const index = new Map(rules.map((r) => [`${r.direction}|${r.match_key}`, r]))
+  for (const row of rows) {
+    const rule = index.get(`${row.direction}|${groupKey(row)}`)
+    if (!rule) continue
+    if (rule.action === 'expense' && row.direction !== 'out') continue
+    if (rule.action === 'explain' && !rule.ledger_account_code) continue
+    byRule.set(rule.id, [...(byRule.get(rule.id) ?? []), row.id])
+  }
+  return byRule
+}
+
 export async function applyBankRules(supabase: SupabaseClient): Promise<number> {
   try {
     const rules = await listBankRules(supabase)
@@ -227,15 +249,7 @@ export async function applyBankRules(supabase: SupabaseClient): Promise<number> 
       .eq('state', 'completed')
       .limit(2000)
     if (error) return 0
-    const byRule = new Map<string, string[]>()
-    const index = new Map(rules.map((r) => [`${r.direction}|${r.match_key}`, r]))
-    for (const row of (data ?? []) as Row[]) {
-      const rule = index.get(`${row.direction}|${groupKey(row)}`)
-      if (!rule) continue
-      if (rule.action === 'expense' && row.direction !== 'out') continue
-      if (rule.action === 'explain' && !rule.ledger_account_code) continue
-      byRule.set(rule.id, [...(byRule.get(rule.id) ?? []), row.id])
-    }
+    const byRule = matchBankRules(rules, (data ?? []) as Row[])
     let done = 0
     for (const rule of rules) {
       const ids = byRule.get(rule.id)

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { londonDate } from '@/lib/invoices/schedule'
 import { runRetainers } from '@/lib/retainers/billing'
 import { matchPayoutsToBank } from '@/lib/retainers/sync'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -11,7 +12,7 @@ export const maxDuration = 120
  * invoices, retry failed collections, and match GoCardless payouts to the
  * bank feed.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -23,3 +24,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Retainer run failed' }, { status: 500 })
   }
 }
+
+export const GET = withCronMonitor('retainers', handler)

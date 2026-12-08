@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseService } from '@/lib/supabase/service'
 import type { Invoice } from '@/lib/types'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -8,7 +9,7 @@ export const maxDuration = 60
  * Daily cron: generate new draft invoices for any recurring invoice
  * whose next_invoice_date is today or in the past.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -124,3 +125,5 @@ export async function GET(request: Request) {
 
   return NextResponse.json({ ok: true, created, errors: errors.length ? errors : undefined })
 }
+
+export const GET = withCronMonitor('recurring-invoices', handler)

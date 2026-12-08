@@ -3,6 +3,7 @@ import { sendReminderEmail } from '@/lib/rfi/automation'
 import { currentLinkUrl, logRfiEvent, publicRequestShape } from '@/lib/rfi/server'
 import { supabaseService } from '@/lib/supabase/service'
 import type { RfiRequestRow } from '@/lib/rfi/types'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -15,7 +16,7 @@ const MAX_REMINDERS = 3
  * has had fewer than 3 reminders. Needs a link the OS can rebuild (see
  * token_ciphertext); without one the request is skipped and reported.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -58,3 +59,5 @@ export async function GET(request: Request) {
   }
   return NextResponse.json({ ok: true, sent: sent.length, skipped })
 }
+
+export const GET = withCronMonitor('rfi-reminders', handler)

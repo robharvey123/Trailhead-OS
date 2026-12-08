@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
 import { generateEngineTasks } from '@/lib/growth/task-generation'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
 // Nightly engine → task generation (follow-ups, quick wins, backlink mining,
 // fact-checks, monthly report reviews). All rules idempotent.
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -21,3 +22,5 @@ export async function GET(request: Request) {
     )
   }
 }
+
+export const GET = withCronMonitor('growth-tasks', handler)

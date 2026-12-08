@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { collectReadyResults } from '@/lib/growth/keywords'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -8,7 +9,7 @@ export const maxDuration = 60
 // queued. The result is logged and a partial failure returns 500 on purpose:
 // this route previously returned 200 with its errors buried in the body, which
 // is how a collect bug went unnoticed for a day.
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -32,3 +33,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
+
+export const GET = withCronMonitor('growth-collect', handler)

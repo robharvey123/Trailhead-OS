@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { screenDueContacts, type ScreenSummary } from '@/lib/ctps/screen'
 import { DEFAULT_RESEND_FROM, resend } from '@/lib/email/resend'
 import { supabaseService } from '@/lib/supabase/service'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 300
 
@@ -12,7 +13,7 @@ export const maxDuration = 300
  * Monday prospects are callable the same day. If Data Soap stops the run
  * (credits exhausted, token rejected) Rob gets an email.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -63,3 +64,5 @@ async function notifyStopped(summary: ScreenSummary) {
     console.error('[ctps-screen] notification failed', error)
   }
 }
+
+export const GET = withCronMonitor('ctps-screen', handler)
