@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pullReceiptEmails } from '@/lib/receipts/email'
 import { processStuck, rematchWaiting } from '@/lib/receipts/service'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -12,7 +13,7 @@ export const maxDuration = 60
  * left half read, then try again to match receipts still waiting for their
  * bank line (card payments often post a day or two after the receipt).
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -27,3 +28,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Receipts run failed' }, { status: 500 })
   }
 }
+
+export const GET = withCronMonitor('receipts', handler)

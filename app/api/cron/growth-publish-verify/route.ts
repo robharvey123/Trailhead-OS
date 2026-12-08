@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { verifyPublishingArticles } from '@/lib/growth/publish'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 // Each article is a PR lookup plus a URL probe; 25 per tick fits comfortably.
 export const maxDuration = 60
@@ -10,7 +11,7 @@ export const maxDuration = 60
  * Also records a failed preview build on the article so a blocked publish is
  * visible without opening GitHub.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -32,3 +33,5 @@ export async function GET(request: Request) {
     )
   }
 }
+
+export const GET = withCronMonitor('growth-publish-verify', handler)

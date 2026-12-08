@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { runOutreachTick } from '@/lib/outreach/scheduler'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -9,7 +10,7 @@ export const maxDuration = 60
  * optimistic per-recipient claim inside runOutreachTick guarantees no double-send
  * even if two ticks overlap.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -22,3 +23,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Outreach tick failed' }, { status: 500 })
   }
 }
+
+export const GET = withCronMonitor('outreach-send', handler)

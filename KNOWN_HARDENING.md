@@ -29,7 +29,7 @@ Deferred to v2:
 
 ## Pre-existing repo tech debt (observed, not introduced here)
 
-- **No test suite.** `npm run lint` is the only automated quality gate. The MCP
+- **~~No test suite.~~** Fixed: vitest suite (`npm test`), see docs/RELIABILITY.md. The MCP
   layer was verified with manual smoke tests (see `docs/MCP_SERVER.md`), not
   unit tests.
 - **`npm run lint` is not clean on `main`.** As of this build it reports 4

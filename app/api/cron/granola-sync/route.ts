@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { syncGranolaMeetings } from '@/lib/granola-sync'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -8,7 +9,7 @@ export const maxDuration = 60
  * CRM contacts/accounts by attendee email. Same shared sync logic as the
  * "Sync now" button on the Meetings page.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -24,3 +25,5 @@ export async function GET(request: Request) {
     )
   }
 }
+
+export const GET = withCronMonitor('granola-sync', handler)
