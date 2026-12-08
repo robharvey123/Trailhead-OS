@@ -91,7 +91,7 @@ function labelFor(d: Date) {
 export default function ComposeModal({
   contacts, accounts, initialTo = [], initialCc = [], initialSubject = '', initialBody = '',
   initialAttachments = [], title = 'New email', signature = '', threadId, inReplyTo, accountId = null,
-  draftId, onSend, onSchedule, onClose, onSent,
+  draftId, onSend, onSchedule, onClose, onSent, offerAddToCrm = true,
 }: {
   contacts: ContactOpt[]
   accounts: Named[]
@@ -108,6 +108,8 @@ export default function ComposeModal({
   draftId?: string
   onSend?: (payload: ComposePayload) => void
   onSchedule?: (payload: ComposePayload, sendAtIso: string) => void
+  /** Ask to add unknown recipients to the CRM before sending. Off for seats. */
+  offerAddToCrm?: boolean
   onClose: () => void
   onSent: () => void
 }) {
@@ -270,7 +272,7 @@ export default function ComposeModal({
     setTo(eff.to); setCc(eff.cc); setBcc(eff.bcc); setQueries({ to: '', cc: '', bcc: '' })
     if (eff.to.length === 0) { setError('Add at least one recipient.'); return }
     const unknown = [...eff.to, ...eff.cc, ...eff.bcc].filter((r) => !r.inCrm)
-    if (unknown.length > 0) {
+    if (offerAddToCrm && unknown.length > 0) {
       setAddList(unknown.map((r) => ({ email: r.email, add: true, name: '', account: '' })))
       return
     }

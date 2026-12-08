@@ -30,10 +30,10 @@ export async function listTeam(products: TeamProduct[]): Promise<TeamMemberRow[]
     db.auth.admin.listUsers({ page: 1, perPage: 200 }),
     db.from('user_modules').select('user_id, module, level'),
     db.from('user_products').select('user_id, product_slug'),
-    db.from('google_tokens').select('email'),
+    db.from('google_tokens').select('user_id'),
   ])
   const byId = new Map((users.data?.users ?? []).map((u) => [u.id, u]))
-  const googleEmails = new Set((tokens ?? []).map((t) => String(t.email ?? '').toLowerCase()).filter(Boolean))
+  const googleOwners = new Set((tokens ?? []).map((t) => String(t.user_id ?? '')).filter(Boolean))
   const known = new Set(products.map((p) => p.slug))
 
   const rows: TeamMemberRow[] = []
@@ -55,7 +55,7 @@ export async function listTeam(products: TeamProduct[]): Promise<TeamMemberRow[]
       hasSignedIn: Boolean(u?.last_sign_in_at),
       lastSignInAt: u?.last_sign_in_at ?? null,
       invitedAt: u?.invited_at ?? u?.created_at ?? null,
-      googleConnected: email ? googleEmails.has(email.toLowerCase()) : false,
+      googleConnected: googleOwners.has(id),
     })
   }
   const order: Record<string, number> = { owner: 0, admin: 1, sales: 2, team: 3, employee: 4, contractor: 5 }

@@ -155,6 +155,8 @@ export function scopePrefixes(access: SeatAccess): string[] {
 /** The /sales pages and the module each needs. Dashboard and Settings are always there. */
 export const SALES_PAGE_MODULES: Record<string, ModuleKey | null> = {
   '/sales/dashboard': null,
+  '/sales/inbox': null,
+  '/sales/calendar': null,
   '/sales/queue': 'call_queue',
   '/sales/pipeline': 'pipeline',
   '/sales/contacts': 'contacts',

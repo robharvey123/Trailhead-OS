@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { sendEmail, getThreadReplyHeaders } from '@/lib/google/gmail'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 function sanitizeOptionalString(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const auth = await getAuthenticatedSupabase()
   if (!auth.ok) {
     return auth.response
@@ -98,3 +99,5 @@ export async function POST(request: Request) {
     )
   }
 }
+
+export const POST = withMailbox(handlePOST)

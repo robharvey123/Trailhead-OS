@@ -2,6 +2,7 @@ import { google, type gmail_v1 } from 'googleapis'
 import { createClient } from '@/lib/supabase/service'
 import type { GoogleTokens } from '@/lib/types'
 import { getAuthenticatedClientForToken, isInvalidGrant, markTokenNeedsReconnect } from './oauth'
+import { currentMailboxTokenId, getOwnerToken } from './mailbox'
 import { extractBodies, collectAttachments } from './gmail'
 import { buildAutolinkMaps, determineLink, parseAddress, parseAddressList } from './autolink'
 import { applyInboundApprovalReplies } from '@/lib/db/approvals'
@@ -159,7 +160,10 @@ export async function syncMailbox({
   notify = false,
   backfill = false,
   budgetMs = 45_000,
+  tokenId,
 }: {
+  /** Which connection to sync. Default: the one the request runs under, else the owner's. */
+  tokenId?: string
   /** Window to scan when there is no usable cursor or last-sync time. */
   sinceDays?: number
   max?: number
@@ -172,16 +176,22 @@ export async function syncMailbox({
   const deadline = startedAt + budgetMs
   const supabase = createClient()
 
-  // The mailbox is the newest Google token, the same one sending and the rest of
-  // the Gmail routes use. select('*') so this works before the state columns exist.
-  const { data: tokenRows, error: tokenErr } = await supabase
-    .from('google_tokens')
-    .select('*')
-    .order('created_at', { ascending: false })
+  // Every connection's address counts as "us" for contact auto-linking, so
+  // mail between Rob, Fran and Freddie never creates or links contacts.
+  const { data: tokenRows, error: tokenErr } = await supabase.from('google_tokens').select('*')
   if (tokenErr) throw new Error(tokenErr.message || 'Failed to load Google accounts')
   const tokens = (tokenRows ?? []) as Array<GoogleTokens & SyncState>
-  const token = tokens[0]
+  const wanted = tokenId ?? currentMailboxTokenId()
+  const ownerToken = await getOwnerToken()
+  const token = wanted ? tokens.find((t) => t.id === wanted) : tokens.find((t) => t.id === ownerToken?.id)
   if (!token) throw new Error('No Google account connected')
+  // Whose mailbox the rows belong to.
+  const mailboxUserId = token.user_id ?? null
+  const isOwnerMailbox = token.id === ownerToken?.id
+  // Reconcile only this mailbox's rows. (Rows with no owner are the owner's
+  // legacy mail, backfilled by 20261208140000; new ones are outbound sends.)
+  const scopeToMailbox = <Q extends { eq: (c: string, v: string) => Q; is: (c: string, v: null) => Q }>(q: Q): Q =>
+    mailboxUserId ? q.eq('mailbox_user_id', mailboxUserId) : q.is('mailbox_user_id', null)
 
   const selfEmails = tokens.map((t) => t.email).filter(Boolean) as string[]
   // One OAuth client for the whole run: one token lookup, one refresh at most.
@@ -280,6 +290,7 @@ export async function syncMailbox({
           {
             gmail_message_id: id,
             gmail_thread_id: msg.threadId ?? null,
+            mailbox_user_id: mailboxUserId,
             account_id: link.account_id,
             contact_id: link.contact_id,
             match_method: link.method,
@@ -377,12 +388,13 @@ export async function syncMailbox({
       ])
       const claimed: Array<{ gmail_message_id: string; is_unread: boolean; is_starred: boolean; labels: string[] | null }> = []
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase
-          .from('email_logs')
-          .select('gmail_message_id, is_unread, is_starred, labels')
-          .not('gmail_message_id', 'is', null)
-          .or('is_unread.eq.true,labels.cs.{INBOX}')
-          .range(from, from + 999)
+        const { data, error } = await scopeToMailbox(
+          supabase
+            .from('email_logs')
+            .select('gmail_message_id, is_unread, is_starred, labels')
+            .not('gmail_message_id', 'is', null)
+            .or('is_unread.eq.true,labels.cs.{INBOX}')
+        ).range(from, from + 999)
         if (error) throw new Error(error.message)
         claimed.push(...((data ?? []) as typeof claimed))
         if (!data || data.length < 1000) break
@@ -405,7 +417,8 @@ export async function syncMailbox({
       try { await applyInboundApprovalReplies(inboundReplies, supabase) } catch { /* non-fatal */ }
     }
     // Cron only: a backfill would otherwise fire hundreds of alerts.
-    if (notify && newInbound.length > 0) {
+    // New-mail alerts go to Rob's devices, so only for his mailbox.
+    if (notify && isOwnerMailbox && newInbound.length > 0) {
       try { await dispatchNewMailPush(newInbound) } catch { /* non-fatal */ }
     }
 
@@ -445,4 +458,35 @@ export async function syncMailbox({
     })
     throw err
   }
+}
+
+/**
+ * Cron: sync every connected mailbox, the owner's first. The time budget is
+ * shared, so with three mailboxes each gets a slice; whatever a run doesn't
+ * reach is picked up next time (each mailbox keeps its own cursor). One
+ * mailbox failing never stops the others.
+ */
+export async function syncAllMailboxes({ budgetMs = 45_000, sinceDays = 14 }: { budgetMs?: number; sinceDays?: number } = {}) {
+  const supabase = createClient()
+  const { data, error } = await supabase.from('google_tokens').select('id, email, needs_reconnect').order('created_at', { ascending: true })
+  if (error) throw new Error(error.message)
+  const owner = await getOwnerToken()
+  const rows = ((data ?? []) as Array<{ id: string; email: string | null; needs_reconnect: boolean | null }>).filter((t) => !t.needs_reconnect)
+  rows.sort((a, b) => (a.id === owner?.id ? -1 : b.id === owner?.id ? 1 : 0))
+  const deadline = Date.now() + budgetMs
+  const results: Array<{ email: string | null; result?: SyncResult; error?: string }> = []
+  for (let i = 0; i < rows.length; i++) {
+    const left = deadline - Date.now()
+    if (left < 3_000) {
+      results.push({ email: rows[i].email, error: 'Skipped: out of time this run' })
+      continue
+    }
+    const slice = Math.floor(left / (rows.length - i))
+    try {
+      results.push({ email: rows[i].email, result: await syncMailbox({ tokenId: rows[i].id, sinceDays, notify: true, budgetMs: slice }) })
+    } catch (err) {
+      results.push({ email: rows[i].email, error: errorMessage(err) })
+    }
+  }
+  return { mailboxes: results }
 }

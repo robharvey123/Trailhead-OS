@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { updateDraft, deleteDraft, sendDraft, getDraft } from '@/lib/google/gmail'
 import { parseOutbound } from '../route'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { ok, response } = await getAuthenticatedSupabase()
   if (!ok) return response
   try {
@@ -14,7 +15,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { ok, response } = await getAuthenticatedSupabase()
   if (!ok) return response
   try {
@@ -27,7 +28,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { ok, response } = await getAuthenticatedSupabase()
   if (!ok) return response
   try {
@@ -42,7 +43,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
 // Send an existing draft. Uses drafts.send so Gmail removes the draft itself.
 // The optional payload is only used to log the sent message into email_logs so
 // the thread updates immediately (same shape the send route logs).
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await getAuthenticatedSupabase()
   if (!auth.ok) return auth.response
   try {
@@ -73,3 +74,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to send draft' }, { status: 500 })
   }
 }
+
+export const GET = withMailbox(handleGET)
+export const PATCH = withMailbox(handlePATCH)
+export const DELETE = withMailbox(handleDELETE)
+export const POST = withMailbox(handlePOST)

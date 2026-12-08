@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { getAttachmentBytes } from '@/lib/google/gmail'
 import type { EmailAttachmentMeta } from '@/lib/types'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 // Gmail caps attachments at 25MB; guard a little above that.
 const MAX_BYTES = 26 * 1024 * 1024
 
-export async function GET(
+async function handleGET(
   _request: NextRequest,
   { params }: { params: Promise<{ messageId: string; attachmentId: string }> }
 ) {
@@ -44,3 +45,5 @@ export async function GET(
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
+
+export const GET = withMailbox(handleGET)

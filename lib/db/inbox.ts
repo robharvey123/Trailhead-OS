@@ -27,7 +27,16 @@ function tsOf(r: Row): string {
 }
 
 export async function listThreads(
-  opts: { folder?: InboxFolder; accountId?: string; contactId?: string; search?: string } = {},
+  opts: {
+    folder?: InboxFolder
+    accountId?: string
+    contactId?: string
+    search?: string
+    /** Only this person's mailbox (the Inbox page). CRM pages leave it unset. */
+    mailboxUserId?: string
+    /** With mailboxUserId: also rows with no mailbox owner (the owner's shared mail). */
+    includeShared?: boolean
+  } = {},
   client?: SupabaseClient
 ): Promise<EmailThread[]> {
   const supabase = await getSupabase(client)
@@ -45,6 +54,11 @@ export async function listThreads(
       case 'starred': query = query.eq('is_starred', true); break
       case 'unmatched': query = query.is('account_id', null); break
       default: break
+    }
+    if (opts.mailboxUserId) {
+      query = opts.includeShared
+        ? query.or(`mailbox_user_id.eq.${opts.mailboxUserId},mailbox_user_id.is.null`)
+        : query.eq('mailbox_user_id', opts.mailboxUserId)
     }
     if (opts.accountId) query = query.eq('account_id', opts.accountId)
     if (opts.contactId) query = query.eq('contact_id', opts.contactId)

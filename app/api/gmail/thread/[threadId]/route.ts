@@ -3,10 +3,11 @@ import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { getGmailClient, extractBodies, collectAttachments } from '@/lib/google/gmail'
 import { parseAddress, parseAddressList } from '@/lib/google/autolink'
 import type { EmailLog } from '@/lib/types'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 // GET /api/gmail/thread/[threadId] — fetch a thread's messages live from Gmail
 // (format:full), for opening a remote search result that isn't in email_logs.
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ threadId: string }> }) {
+async function handleGET(_request: NextRequest, { params }: { params: Promise<{ threadId: string }> }) {
   const { ok, response } = await getAuthenticatedSupabase()
   if (!ok) return response
   try {
@@ -47,3 +48,5 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to load thread' }, { status: 500 })
   }
 }
+
+export const GET = withMailbox(handleGET)

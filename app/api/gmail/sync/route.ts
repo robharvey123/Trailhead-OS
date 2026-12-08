@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { syncMailbox } from '@/lib/google/gmail-sync'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 export const maxDuration = 60
 
@@ -8,7 +9,7 @@ export const maxDuration = 60
 // POST {}                                  → incremental (same as the cron)
 // POST { backfill: true, sinceDays: 90 }   → re-read the last N days; run again while `remaining` > 0
 // Legacy { sinceDays: n } with n >= 30 is treated as a backfill.
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await getAuthenticatedSupabase()
   if (!auth.ok) return auth.response
 
@@ -25,3 +26,5 @@ export async function POST(request: NextRequest) {
     )
   }
 }
+
+export const POST = withMailbox(handlePOST)

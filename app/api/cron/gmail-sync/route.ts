@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import { syncMailbox } from '@/lib/google/gmail-sync'
+import { syncAllMailboxes } from '@/lib/google/gmail-sync'
 
 export const maxDuration = 60
 
-// Every 5 minutes. Incremental from the Gmail history cursor; when there is no
+// Every 5 minutes, every connected mailbox (Rob's first). Incremental from the Gmail history cursor; when there is no
 // cursor (first run, or it expired after a long outage) it scans from the last
 // good sync, or 14 days back, and carries on over as many runs as it needs.
 export async function GET(request: Request) {
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await syncMailbox({ sinceDays: 14, notify: true, budgetMs: 45_000 })
+    const result = await syncAllMailboxes({ sinceDays: 14, budgetMs: 45_000 })
     return NextResponse.json(result)
   } catch (error) {
     return NextResponse.json(
