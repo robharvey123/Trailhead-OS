@@ -63,7 +63,7 @@ export default async function PayRunPage({ params }: { params: Promise<{ id: str
         </span>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {run.payslips.map((s) => {
           const e = byId.get(s.employeeId)
           const y = s.details.ytd

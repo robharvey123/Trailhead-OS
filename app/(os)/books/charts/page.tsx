@@ -47,7 +47,7 @@ export default async function BooksChartsPage() {
   return (
     <div className="space-y-6">
       {header}
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         {[
           ['Income this year', income],
           ['Profit this year, before tax', profit],
@@ -60,7 +60,7 @@ export default async function BooksChartsPage() {
           </div>
         ))}
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <MonthlyProfitChart rows={data.monthly} />
         <CashChart rows={data.cash} />
         <SpendChart rows={data.spend} />

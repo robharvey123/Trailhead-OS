@@ -119,7 +119,7 @@ export default async function GrowthSiteSettingsPage({
               <option value="wordpress">WordPress — create drafts via REST</option>
             </select>
           </label>
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
             <label className="block text-sm">
               <span className="field-label">GitHub repo (owner/name)</span>
               <input
@@ -163,7 +163,7 @@ export default async function GrowthSiteSettingsPage({
               />
             </label>
           </div>
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
             <label className="block text-sm">
               <span className="field-label">WordPress base URL</span>
               <input
@@ -238,7 +238,7 @@ export default async function GrowthSiteSettingsPage({
             {site.monthly_api_budget ? ` of $${site.monthly_api_budget}` : ' (no cap set)'} — estimated from per-call list prices. Non-essential enrichment pauses at the cap; paid-platform calls are free and do not count.
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block text-sm">
             <span className="field-label">Monthly DataForSEO budget (USD)</span>
             <input name="monthly_api_budget" type="number" step="0.01" min="0" defaultValue={site.monthly_api_budget ?? ''} placeholder="e.g. 20" className={`mt-1.5 ${INPUT_CLASS}`} />

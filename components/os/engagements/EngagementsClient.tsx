@@ -163,7 +163,7 @@ export default function EngagementsClient({
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Active engagements" sub={kpis.paused || kpis.drafts ? `${kpis.drafts} draft · ${kpis.paused} paused` : 'Nothing paused'}>
           <span className={big}>{kpis.active}</span>
         </Kpi>

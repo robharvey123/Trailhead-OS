@@ -457,7 +457,7 @@ export default function EnquiryDetailActions({
                           </button>
                         </div>
 
-                        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
                           <label className="space-y-2">
                             <span className="field-label block">Stage name</span>
                             <input
@@ -546,7 +546,7 @@ export default function EnquiryDetailActions({
                   </p>
                 </div>
 
-                <div className="mt-4 grid gap-4 md:grid-cols-3">
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
                   <label className="space-y-2">
                     <span className="field-label block">Pricing posture</span>
                     <select
@@ -603,7 +603,7 @@ export default function EnquiryDetailActions({
                   </label>
                 </div>
 
-                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                   <label className="space-y-2">
                     <span className="field-label block">Must include</span>
                     <textarea

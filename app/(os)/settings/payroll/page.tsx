@@ -27,7 +27,7 @@ export default async function PayrollSettingsPage() {
         }
       >
         <SettingsForm save={saveSettings.bind(null, 'payroll')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Employer PAYE reference" hint="Looks like 123/AB45678.">
               <input name="paye_reference" defaultValue={settings.payeReference ?? ''} placeholder="123/AB45678" className="os-input w-full uppercase" />
             </Field>

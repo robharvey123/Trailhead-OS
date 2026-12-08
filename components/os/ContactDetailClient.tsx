@@ -271,7 +271,7 @@ export default function ContactDetailClient({
 
         {error ? <p className="mt-4 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
           {editing ? (
             <>
               <label className="block">

@@ -80,7 +80,7 @@ export default function PricingTierSelector({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {loading
           ? Array.from({ length: 3 }).map((_, index) => (
               <div

@@ -104,7 +104,7 @@ export default function RfiTrackerClient({ detail, presets, builderItems }: { de
   return (
     <div className="space-y-5">
       {/* Link controls and status actions */}
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
         <div className="os-card flex flex-col gap-3 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -796,7 +796,7 @@ function DetailsForm({ detail }: { detail: RfiDetail }) {
   return (
     <details className="os-card mt-4 p-5">
       <summary className="cursor-pointer font-semibold text-[color:var(--text)]">Details, message and reminders</summary>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
         {text('title', 'Title')}
         <label className="flex flex-col">
           <span className="field-label">Due date</span>

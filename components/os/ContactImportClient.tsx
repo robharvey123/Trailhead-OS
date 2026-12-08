@@ -376,7 +376,7 @@ export default function ContactImportClient({
               {csvHeaders.map((header) => (
                 <div
                   key={header}
-                  className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr]"
+                  className="grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_auto_1fr]"
                 >
                   <span className="truncate text-sm text-[color:var(--text)]">{header}</span>
                   <span className="hidden text-[color:var(--text-2)] md:block">→</span>
@@ -493,7 +493,7 @@ export default function ContactImportClient({
               <p className="mb-4 text-xs text-[color:var(--text-2)]">
                 Applied to all imported contacts (unless the CSV has a workstream column mapped).
               </p>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {workstreams.length > 0 && (
                   <label className="block">
                     <span className="field-label block">Workstream</span>

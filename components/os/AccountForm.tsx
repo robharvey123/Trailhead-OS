@@ -116,7 +116,7 @@ export default function AccountForm({
         <PageHeader eyebrow="Clients" title={initialAccount ? 'Edit account' : 'New account'} />
       ) : null}
       <div className="os-card space-y-6 p-6">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <label className="block md:col-span-2">
             <span className="field-label block">Name</span>
             <input
@@ -283,7 +283,7 @@ export default function AccountForm({
           <div className="md:col-span-2 rounded-card border border-[var(--border)] p-4">
             <p className="text-sm font-semibold text-[var(--text)]">Billing</p>
             <p className="mt-1 text-xs text-[var(--text-2)]">Flows onto invoices raised against this account.</p>
-            <div className="mt-3 grid gap-4 md:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="block">
                 <span className="field-label block">VAT number</span>
                 <input

@@ -1200,7 +1200,7 @@ export default function CalendarClient({
                 <span className="text-sm text-[color:var(--text-2)]">All day</span>
               </label>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="field-label block">
                     Start date
@@ -1271,7 +1271,7 @@ export default function CalendarClient({
                 ) : null}
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="field-label block">
                     Location

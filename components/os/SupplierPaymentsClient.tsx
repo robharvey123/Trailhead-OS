@@ -171,7 +171,7 @@ export default function SupplierPaymentsClient({
           <p className="rounded-card border border-[color:var(--border)] px-4 py-3 text-sm text-[var(--red-strong)]">{payeeError}</p>
         ) : null}
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <label className="block space-y-1.5 md:col-span-2">
             <span className="os-label">Pay</span>
             <div className="flex flex-wrap gap-2">
@@ -195,7 +195,7 @@ export default function SupplierPaymentsClient({
               <p className="text-sm text-[color:var(--text-2)]">
                 Saved in Revolut as a counterparty. The bank details are sent to Revolut and not kept in Trailhead OS.
               </p>
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <label className="block space-y-1.5">
                   <span className="os-label">Type</span>
                   <select value={kind} onChange={(e) => setKind(e.target.value as 'company' | 'individual')} className="os-select w-full px-3 py-2 text-sm">

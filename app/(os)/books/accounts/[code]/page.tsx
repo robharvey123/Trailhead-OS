@@ -72,7 +72,7 @@ export default async function AccountPage({
         </button>
       </form>
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         {[
           ['Opening', sign(st.opening)],
           ['Debits', formatMoney(st.debits)],

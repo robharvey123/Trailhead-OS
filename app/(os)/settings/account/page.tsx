@@ -40,7 +40,7 @@ export default async function AccountSettingsPage() {
 
       <SettingsCard title="Profile" description="Your name as it shows on tasks, notes and emails you send.">
         <SettingsForm save={saveProfile}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Full name">
               <input name="full_name" defaultValue={personName ?? profile.display_name ?? ''} className="os-input w-full" required />
             </Field>

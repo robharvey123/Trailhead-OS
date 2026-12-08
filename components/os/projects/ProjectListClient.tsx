@@ -119,7 +119,7 @@ export default function ProjectListClient({ rows, initialTab, initialQuery }: { 
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Active projects" sub={`${kpis.planning} planning · ${kpis.onHold} on hold`}>
           <span className={big}>{kpis.active}</span>
         </Kpi>

@@ -9,7 +9,7 @@ export default function ProjectDetailsPanel({ project: p }: { project: ProjectDe
     <div className="space-y-5">
       <SettingsCard title="Project" description="The name and summary show on the projects list and the engagement page.">
         <SettingsForm save={saveProjectSection.bind(null, p.id, 'basics')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Name">
               <input name="name" defaultValue={p.title || p.name} className="os-input w-full" required />
             </Field>
@@ -28,7 +28,7 @@ export default function ProjectDetailsPanel({ project: p }: { project: ProjectDe
 
       <SettingsCard title="Dates" description="The plan chart on the overview runs between these dates and the phases inside them.">
         <SettingsForm save={saveProjectSection.bind(null, p.id, 'dates')}>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Field label="Start">
               <input name="start_date" type="date" defaultValue={p.start_date ?? ''} className="os-input w-full" />
             </Field>
@@ -44,7 +44,7 @@ export default function ProjectDetailsPanel({ project: p }: { project: ProjectDe
 
       <SettingsCard title="Billing" description="Used when time on this project isn't covered by an engagement's retainer.">
         <SettingsForm save={saveProjectSection.bind(null, p.id, 'billing')}>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Field label="Hourly rate (£)">
               <input name="hourly_rate" type="number" step="0.01" min="0" defaultValue={p.hourly_rate != null ? String(p.hourly_rate) : ''} className="os-input w-full" />
             </Field>

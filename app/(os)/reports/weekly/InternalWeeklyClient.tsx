@@ -75,7 +75,7 @@ export default function InternalWeeklyClient({
         }
       />
 
-      <div className="os-card grid gap-4 p-5 sm:grid-cols-3">
+      <div className="os-card grid grid-cols-1 gap-4 p-5 sm:grid-cols-3">
         <Stat label="Total hours" value={hrs(data.totalHours)} />
         <Stat label="Billable value" value={money(data.totalValue, 'GBP')} />
         <Stat label="Engagements" value={String(data.engagements.length)} />

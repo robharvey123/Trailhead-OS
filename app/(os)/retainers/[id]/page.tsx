@@ -76,7 +76,7 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
         description={[account, `${formatMoney(totals.total)} a month`, `billed on the ${ordinal(retainer.billing_day)}`].filter(Boolean).join(' · ')}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           <section className="os-card p-0">
             <div className="border-b border-[color:var(--border)] px-5 py-3">

@@ -42,7 +42,7 @@ export default async function ReportsPage() {
       {groups.map((g) => (
         <section key={g} className="space-y-3">
           <h2 className="os-label">{g}</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {REPORTS.filter((r) => r.group === g).map((r) => (
               <Link
                 key={r.key}

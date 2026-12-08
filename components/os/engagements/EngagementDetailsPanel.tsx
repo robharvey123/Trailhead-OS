@@ -35,7 +35,7 @@ export default function EngagementDetailsPanel({
     <div className="space-y-5">
       <SettingsCard title="Engagement" description="What it is and who it's for. The code shows on time entries and reports.">
         <SettingsForm save={saveEngagementSection.bind(null, e.id, 'basics')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Name" wide>
               <input name="name" defaultValue={e.name} className="os-input w-full" required />
             </Field>
@@ -77,7 +77,7 @@ export default function EngagementDetailsPanel({
 
       <SettingsCard title="Commercials" description="Retainer, allowance and rates. Hours roll over into a new billing month on the start day.">
         <SettingsForm save={saveEngagementSection.bind(null, e.id, 'commercials')}>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Field label="Currency">
               <select name="currency" defaultValue={e.currency || 'GBP'} className="os-select w-full">
                 {['GBP', 'EUR', 'USD', 'CHF', 'SEK'].map((c) => (
@@ -108,7 +108,7 @@ export default function EngagementDetailsPanel({
 
       <SettingsCard title="Term and renewal" description="The notice date is worked out from the end date and notice period, and flagged 45 days ahead.">
         <SettingsForm save={saveEngagementSection.bind(null, e.id, 'term')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Start date">
               <input name="start_date" type="date" defaultValue={e.start_date} className="os-input w-full" required />
             </Field>
@@ -130,7 +130,7 @@ export default function EngagementDetailsPanel({
 
       <SettingsCard title="Approval thresholds" description="What needs the client's sign-off before it's spent or billed.">
         <SettingsForm save={saveEngagementSection.bind(null, e.id, 'approvals')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Hours over allowance before approval">
               <input name="hours_overage_hours" type="number" step="0.5" min="0" defaultValue={num(at.hours_overage_hours ?? 8)} className="os-input w-full" />
             </Field>

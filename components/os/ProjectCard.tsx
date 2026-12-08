@@ -56,7 +56,7 @@ export default function ProjectCard({
         ) : null}
       </div>
 
-      <div className="mt-5 grid gap-3 text-sm text-[color:var(--text-2)] sm:grid-cols-4">
+      <div className="mt-5 grid grid-cols-1 gap-3 text-sm text-[color:var(--text-2)] sm:grid-cols-4">
         <div>
           <p className="os-label">Tasks</p>
           <p className="mt-1 font-semibold text-[color:var(--text)]">{project.completed_task_count}/{project.task_count}</p>

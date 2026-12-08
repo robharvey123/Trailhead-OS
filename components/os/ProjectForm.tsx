@@ -155,7 +155,7 @@ export default function ProjectForm({
     <div className="os-narrow">
       <PageHeader eyebrow="Delivery" title={initialProject ? 'Edit project' : 'New project'} />
       <div className="os-card space-y-6 p-6">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <label className="space-y-2 md:col-span-2">
             <span className="field-label">Name</span>
             <input

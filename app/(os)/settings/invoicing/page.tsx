@@ -43,7 +43,7 @@ export default async function InvoicingSettingsPage() {
 
       <SettingsCard title="Payment terms" description="The default for new invoices. An account with its own terms overrides it.">
         <SettingsForm save={saveSettings.bind(null, 'invoice_terms')}>
-          <div className="grid gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
             <Field label="Due after">
               <span className="relative block">
                 <input

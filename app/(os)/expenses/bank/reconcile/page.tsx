@@ -85,7 +85,7 @@ export default async function ReconcilePage({ searchParams }: { searchParams?: P
             ) : null}
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {summary.map((c) => {
               const money = (n: number) => formatCurrencyWithCode(n, c.currency)
               return (

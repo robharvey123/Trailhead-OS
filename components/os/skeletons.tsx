@@ -151,7 +151,7 @@ export function CardTablePageSkeleton({
     <div className="space-y-6" aria-hidden>
       <PageHeaderSkeleton />
       {statCards > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {Array.from({ length: statCards }).map((_, index) => (
             <div key={index} className="os-card space-y-3 p-5">
               <SkeletonBar className="h-3 w-28" />

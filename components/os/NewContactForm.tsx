@@ -79,7 +79,7 @@ export default function NewContactForm({
     <>
       <PageHeader eyebrow="CRM" title="New contact" />
       <div className="os-card space-y-6 p-6">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <label className="space-y-2">
             <span className="field-label">Name</span>
             <input

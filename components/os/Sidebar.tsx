@@ -373,8 +373,10 @@ export default function Sidebar({
 
   return (
     <>
-      {/* The wrapper carries md:hidden: `.btn` sets its own display. */}
-      <div className="fixed left-4 top-3 z-40 md:hidden">
+      {/* The wrapper carries md:hidden: `.btn` sets its own display. It sits
+          inside the topbar's row (Topbar leaves room for it below md), so a
+          phone does not lose a whole extra header band to one button. */}
+      <div className="fixed left-3 top-1 z-40 md:hidden">
         <button
           type="button"
           onClick={() => setMobileOpen(true)}

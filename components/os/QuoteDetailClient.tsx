@@ -568,7 +568,7 @@ export default function QuoteDetailClient({
 
       <ProgressStrip steps={steps} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           <section className="os-card p-6 sm:p-10">
             <QuoteDocument
@@ -641,7 +641,7 @@ export default function QuoteDetailClient({
                   className="os-textarea mt-2 w-full px-4 py-3 text-sm disabled:opacity-50"
                 />
               </label>
-              <div className="grid gap-5 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <label className="block">
                   <span className="field-label">Scope bullets</span>
                   <textarea
@@ -744,7 +744,7 @@ export default function QuoteDetailClient({
                       ))}
                     </ul>
                   ) : null}
-                  <dl className="grid gap-3 md:grid-cols-3">
+                  <dl className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
                       <dt className="os-label">Before buffer</dt>
                       <dd className="mt-2 text-base font-medium text-[color:var(--text)]">{quoteState.complexity_breakdown.total_hours_before_buffer} hrs</dd>

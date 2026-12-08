@@ -105,14 +105,14 @@ export default function RetainerForm({
         title={initial ? 'Edit retainer' : 'New retainer'}
         description="A monthly invoice, raised and sent automatically, collected by Direct Debit or paid by bank transfer."
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
           <section className="os-card space-y-4 p-5">
             <label className="block space-y-1">
               <span className="field-label block">Title</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="SEO and hosting for Acme" className="os-input w-full" />
             </label>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="block space-y-1">
                 <span className="field-label block">Client</span>
                 <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="os-select w-full">
@@ -248,7 +248,7 @@ export default function RetainerForm({
                   : 'The invoice goes out on the billing day with your bank details and automatic reminders.'}
               </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
               <label className="block space-y-1">
                 <span className="field-label block">Billing day</span>
                 <input type="number" min={1} max={28} value={billingDay} onChange={(e) => setBillingDay(Number(e.target.value))} className="os-input w-full" />

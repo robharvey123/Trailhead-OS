@@ -39,7 +39,7 @@ export default async function BankingSettingsPage() {
         description="The main account printed on GBP invoices and shown on the online invoice. Leave the account number blank to hide the payment block."
       >
         <SettingsForm save={saveSettings.bind(null, 'bank')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Account name">
               <input name="bank_account_name" defaultValue={company.bank_account_name ?? ''} placeholder="Trailhead Holdings Ltd" className="os-input w-full" />
             </Field>

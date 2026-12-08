@@ -22,7 +22,7 @@ export default async function CompanySettingsPage() {
         description="Printed on invoices, quotes and the PDF footer, and added to the foot of outbound emails."
       >
         <SettingsForm save={saveSettings.bind(null, 'company')}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Company name" wide>
               <input name="company_name" defaultValue={company.company_name} className="os-input w-full" required />
             </Field>

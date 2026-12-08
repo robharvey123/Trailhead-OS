@@ -124,7 +124,7 @@ export default async function BooksPage({ searchParams }: { searchParams?: Promi
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="os-card p-6">
           <h2 className="mb-3 text-base font-semibold text-[color:var(--text)]">Profit and loss, {period.label.toLowerCase()}</h2>
           {!ledgerCtx.ready ? (

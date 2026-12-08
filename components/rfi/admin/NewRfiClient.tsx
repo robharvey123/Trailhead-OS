@@ -203,7 +203,7 @@ export default function NewRfiClient({
       </ol>
 
       {step === 0 ? (
-        <div className="os-card grid gap-4 p-5 md:grid-cols-2">
+        <div className="os-card grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
           <div className="flex flex-col gap-2">
             <EntityCombobox
               label="Account (optional)"
@@ -296,13 +296,13 @@ export default function NewRfiClient({
       ) : null}
 
       {step === 2 ? (
-        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
           <div className="os-card flex flex-col gap-3 p-5">
             <label className="flex flex-col">
               <span className="field-label">Message the client sees first</span>
               <textarea className="os-textarea min-h-[200px] px-3 py-2 text-sm" value={effectiveIntro} onChange={(e) => setIntro(e.target.value)} />
             </label>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <label className="flex flex-col">
                 <span className="field-label">From name</span>
                 <input className="os-input px-3 py-2 text-sm" value={fromName} onChange={(e) => setFromName(e.target.value)} />

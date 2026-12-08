@@ -4,7 +4,7 @@ import { SkeletonBar } from '@/components/os/skeletons'
 export default function QuoteDetailLoading() {
   return (
     <div className="space-y-6" aria-hidden>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_360px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.35fr)_360px]">
         <div className="space-y-6">
           <div className="os-card p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
