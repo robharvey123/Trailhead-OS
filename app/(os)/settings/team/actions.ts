@@ -49,11 +49,45 @@ async function writeAccess(userId: string, modules: ModuleMap, products: string[
   return null
 }
 
+/**
+ * Make sure a seat has a people row (so tasks can be assigned to them) and
+ * that profiles.person_id points at it. Reuses a people row with the same email.
+ */
+async function ensureSeatPerson(userId: string, name: string | null, email: string | null): Promise<string | null> {
+  const db = createAdminClient()
+  const { data: profile } = await db.from('profiles').select('person_id').eq('id', userId).maybeSingle()
+  if (profile?.person_id) return null
+  let personId: string | null = null
+  const { data: byUser } = await db.from('people').select('id').eq('auth_user_id', userId).maybeSingle()
+  if (byUser) personId = String(byUser.id)
+  if (!personId && email) {
+    const { data: byEmail } = await db.from('people').select('id, auth_user_id').ilike('email', email).maybeSingle()
+    if (byEmail && !byEmail.auth_user_id) {
+      const { error } = await db.from('people').update({ auth_user_id: userId, is_active: true }).eq('id', byEmail.id)
+      if (error) return error.message
+      personId = String(byEmail.id)
+    }
+  }
+  if (!personId) {
+    const { data, error } = await db
+      .from('people')
+      .insert({ full_name: name || email || 'Team member', email, auth_user_id: userId, is_active: true })
+      .select('id')
+      .single()
+    if (error) return error.message
+    personId = String(data.id)
+  }
+  const { error } = await db.from('profiles').update({ person_id: personId }).eq('id', userId)
+  return error ? error.message : null
+}
+
 function cleanModules(input: Partial<ModuleMap>, role: SeatRole): ModuleMap {
   const out = presetModuleMap(role)
   for (const m of MODULES) {
     const v = input[m.key]
-    if (v === 'off' || v === 'view' || v === 'edit') out[m.key] = v
+    if (v === 'off' || v === 'view') out[m.key] = v
+    // Read-only areas have no Edit: clamp to View.
+    if (v === 'edit') out[m.key] = m.levels.includes('edit') ? 'edit' : 'view'
   }
   return out
 }
@@ -82,6 +116,10 @@ export async function saveTeamAccess(input: {
   }
   const err = await writeAccess(input.userId, cleanModules(input.modules, input.role), input.products)
   if (err) return { ok: false, error: err }
+  const { data: authUser } = await db.auth.admin.getUserById(input.userId)
+  const { data: named } = await db.from('profiles').select('display_name').eq('id', input.userId).maybeSingle()
+  const personErr = await ensureSeatPerson(input.userId, (named?.display_name as string | null) ?? null, authUser?.user?.email ?? null)
+  if (personErr) return { ok: false, error: `Access saved, but their task profile did not: ${personErr}` }
   revalidatePath('/settings/team', 'layout')
   return { ok: true }
 }
@@ -107,6 +145,8 @@ export async function inviteTeamMember(input: {
   if (!res.ok) return res
   const err = await writeAccess(res.userId, cleanModules(input.modules ?? {}, input.role), input.products)
   if (err) return { ok: false, error: `Login created, but access did not save: ${err}` }
+  const personErr = await ensureSeatPerson(res.userId, name, email)
+  if (personErr) return { ok: false, error: `Login created, but their task profile did not save: ${personErr}` }
   try {
     await createInviteRow({ email, role: input.role, person_id: null, invited_by: ctx.admin.id }, ctx.supabase)
   } catch {

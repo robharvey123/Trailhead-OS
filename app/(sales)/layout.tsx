@@ -5,6 +5,7 @@ import SalesShell from '@/components/sales/SalesShell'
 import { getCurrentProfile, roleCanUseSales, roleIsSales } from '@/lib/auth/roles'
 import { createClient } from '@/lib/supabase/server'
 import { mockupFontVars } from '@/lib/fonts'
+import { USER_ROLE_LABELS } from '@/lib/types'
 import { canUse, getAccessFor, SALES_PAGE_MODULES } from '@/lib/auth/access'
 
 export const dynamic = 'force-dynamic'
@@ -31,7 +32,7 @@ export default async function SalesLayout({ children }: { children: ReactNode })
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
-      <SalesShell displayName={profile.display_name} isOwnerView={!roleIsSales(profile.role)} allowedHrefs={allowedHrefs}>
+      <SalesShell displayName={profile.display_name} isOwnerView={!roleIsSales(profile.role)} allowedHrefs={allowedHrefs} roleLabel={USER_ROLE_LABELS[profile.role]}>
         {children}
       </SalesShell>
     </div>
