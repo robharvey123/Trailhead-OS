@@ -85,3 +85,6 @@ export const IconSignOut = (p: IconProps) => (
 export const IconRfi = (p: IconProps) => (
   <Base {...p}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1" /><path d="m8.5 10 1.2 1.2L12 9" /><path d="M14 10.5h2" /><path d="m8.5 15.5 1.2 1.2L12 14.5" /><path d="M14 16h2" /></Base>
 )
+export const IconPhone = (p: IconProps) => (
+  <Base {...p}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></Base>
+)

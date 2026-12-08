@@ -171,7 +171,7 @@ export default function TeamAccessForm(props: Props) {
                   <p className="text-sm text-[color:var(--text-3)]">{m.description}</p>
                 </div>
                 <div className="seg-toggle" role="radiogroup" aria-label={m.label}>
-                  {LEVELS.map((l) => (
+                  {LEVELS.filter((l) => l.value === 'off' || m.levels.includes(l.value as 'view' | 'edit')).map((l) => (
                     <button
                       key={l.value}
                       type="button"

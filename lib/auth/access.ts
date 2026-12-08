@@ -19,16 +19,18 @@ export type ModuleDef = {
   description: string
   /** False when the module's pages for seats are not built yet: it can be set, and shows as coming soon. */
   available: boolean
+  /** Levels offered. Read-only areas have no Edit. */
+  levels: ModuleLevel[]
 }
 
 export const MODULES: ModuleDef[] = [
-  { key: 'call_queue', label: 'Call queue', description: 'Who to ring today, log the outcome in one tap.', available: true },
-  { key: 'pipeline', label: 'Pipeline', description: 'Leads by stage, drag to move.', available: true },
-  { key: 'contacts', label: 'Contacts', description: 'Contacts in their products only.', available: true },
-  { key: 'outreach', label: 'Outreach', description: 'Email campaigns: audiences, templates, sends and replies.', available: false },
-  { key: 'tasks', label: 'Tasks', description: 'Tasks given to them, plus ones they create.', available: false },
-  { key: 'projects', label: 'Projects', description: 'Projects in their products. Read the plan, tick off tasks.', available: false },
-  { key: 'enquiries', label: 'Enquiries', description: 'Website and Engineer OS sign-up enquiries.', available: false },
+  { key: 'call_queue', label: 'Call queue', description: 'Who to ring today, log the outcome in one tap.', available: true, levels: ['view', 'edit'] },
+  { key: 'pipeline', label: 'Pipeline', description: 'Leads by stage, drag to move.', available: true, levels: ['view', 'edit'] },
+  { key: 'contacts', label: 'Contacts', description: 'Contacts in their products only.', available: true, levels: ['view', 'edit'] },
+  { key: 'tasks', label: 'Tasks', description: 'Their own tasks. Edit lets them add tasks and tick them off.', available: true, levels: ['view', 'edit'] },
+  { key: 'projects', label: 'Projects', description: 'Projects in their products: the plan, milestones and tasks.', available: true, levels: ['view'] },
+  { key: 'outreach', label: 'Outreach', description: 'Campaigns for their products: progress, opens and replies.', available: true, levels: ['view'] },
+  { key: 'enquiries', label: 'Enquiries', description: 'Website and Engineer OS sign-up enquiries.', available: false, levels: ['view', 'edit'] },
 ]
 
 /** Always on for every seat, and always their own: shown on the access page as fixed lines. */
@@ -68,7 +70,7 @@ export const ROLE_PRESETS: Record<SeatRole, RolePreset> = {
     role: 'team',
     label: 'Team member',
     summary: 'Outreach, tasks and project work.',
-    modules: { contacts: 'edit', outreach: 'edit', tasks: 'edit', projects: 'view', pipeline: 'view' },
+    modules: { contacts: 'edit', outreach: 'view', tasks: 'edit', projects: 'view', pipeline: 'view' },
   },
 }
 
@@ -156,5 +158,8 @@ export const SALES_PAGE_MODULES: Record<string, ModuleKey | null> = {
   '/sales/queue': 'call_queue',
   '/sales/pipeline': 'pipeline',
   '/sales/contacts': 'contacts',
+  '/sales/tasks': 'tasks',
+  '/sales/outreach': 'outreach',
+  '/sales/projects': 'projects',
   '/sales/settings': null,
 }
