@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { getEmailsForContact, parseGmailMessage } from '@/lib/google/gmail'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const auth = await getAuthenticatedSupabase()
   if (!auth.ok) {
     return auth.response
@@ -29,3 +30,5 @@ export async function GET(request: NextRequest) {
     )
   }
 }
+
+export const GET = withMailbox(handleGET)

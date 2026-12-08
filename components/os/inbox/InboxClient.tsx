@@ -186,6 +186,7 @@ export default function InboxClient({
   selfEmails = [],
   signature = '',
   syncStatus = { syncedAt: null, error: null, needsReconnect: false },
+  seat = false,
 }: {
   initialThreads: EmailThread[]
   accounts: Named[]
@@ -195,7 +196,16 @@ export default function InboxClient({
   selfEmails?: string[]
   signature?: string
   syncStatus?: SyncStatus
+  /**
+   * The Sales Lead / Team member Inbox (/sales/inbox): their own mailbox, no
+   * account linking, scheduled send or add-to-CRM (all owner-only areas).
+   */
+  seat?: boolean
 }) {
+  const folderGroups = seat
+    ? FOLDER_GROUPS.filter((g) => g.label !== 'CRM').map((g) => ({ ...g, folders: g.folders.filter((f) => f.key !== 'scheduled') }))
+    : FOLDER_GROUPS
+  const settingsHref = seat ? '/sales/settings' : '/calendar/integrations'
   const [composeConfig, setComposeConfig] = useState<ComposeConfig | null>(null)
   const [undoPayload, setUndoPayload] = useState<ComposePayload | null>(null)
   const [drafts, setDrafts] = useState<DraftSummary[]>([])
@@ -352,7 +362,7 @@ export default function InboxClient({
   })
 
   const refreshThreads = useCallback(async () => {
-    const { threads: fresh } = await apiFetch<{ threads: EmailThread[] }>('/api/inbox?folder=all')
+    const { threads: fresh } = await apiFetch<{ threads: EmailThread[] }>('/api/inbox?folder=all&mine=1')
     // Re-apply in-flight optimistic overrides so a refresh never stomps them.
     setThreads(fresh.map((t) => {
       const o = pendingRef.current.get(t.gmail_thread_id)
@@ -370,7 +380,7 @@ export default function InboxClient({
       void (async () => {
         try {
           const { threads: found } = await apiFetch<{ threads: EmailThread[] }>(
-            `/api/inbox?folder=all&search=${encodeURIComponent(q)}`
+            `/api/inbox?folder=all&mine=1&search=${encodeURIComponent(q)}`
           )
           setThreads((prev) => {
             const have = new Set(prev.map((t) => t.gmail_thread_id))
@@ -859,7 +869,7 @@ export default function InboxClient({
                   <button role="menuitem" onClick={() => { setMoreOpen(false); setShowHelp(true) }}>
                     Keyboard shortcuts
                   </button>
-                  <Link role="menuitem" href="/calendar/integrations" onClick={() => setMoreOpen(false)}>
+                  <Link role="menuitem" href={settingsHref} onClick={() => setMoreOpen(false)}>
                     Google connection
                   </Link>
                 </div>
@@ -901,7 +911,8 @@ export default function InboxClient({
           accountId={composeConfig.accountId}
           draftId={composeConfig.draftId}
           onSend={handleUndoSend}
-          onSchedule={handleSchedule}
+          onSchedule={seat ? undefined : handleSchedule}
+          offerAddToCrm={!seat}
           onClose={() => { setComposeConfig(null); void refreshThreads() }}
           onSent={() => { setComposeConfig(null); void refreshThreads(); if (folder === 'scheduled') void loadScheduled() }}
         />
@@ -946,7 +957,7 @@ export default function InboxClient({
       <div className="inbox">
         {/* folders */}
         <nav className="folders" aria-label="Mail folders">
-          {FOLDER_GROUPS.map((g) => (
+          {folderGroups.map((g) => (
             <div key={g.label} className="folder-group">
               <div className="folder-label">{g.label}</div>
               {g.folders.map((f) => {
@@ -1151,7 +1162,17 @@ export default function InboxClient({
                 </div>
                 <div className="reader-subject">{active.subject}</div>
 
-                {/* CRM link: who this conversation belongs to. */}
+                {/* CRM link: who this conversation belongs to. Seats see the contact only. */}
+                {seat ? (
+                  active.contact_id ? (
+                    <div className="crm-bar">
+                      <div className="crm-field">
+                        <span className="crm-label">Contact</span>
+                        <Link className="crm-value" href={`/sales/contacts/${active.contact_id}`}>{active.contact_name ?? 'Contact'}</Link>
+                      </div>
+                    </div>
+                  ) : null
+                ) : (
                 <div className="crm-bar">
                   <div className="crm-field">
                     <span className="crm-label">Account</span>
@@ -1200,6 +1221,7 @@ export default function InboxClient({
                     <button className="crm-unlink" onClick={() => threadAction('unlink')}>Unlink</button>
                   ) : null}
                 </div>
+                )}
               </div>
 
               <div className="reader-body">

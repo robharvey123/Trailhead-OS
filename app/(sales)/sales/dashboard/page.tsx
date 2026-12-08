@@ -9,6 +9,7 @@ import {
 } from '@/lib/sales/queue'
 import { getCurrentProfile } from '@/lib/auth/roles'
 import { canUse, getAccessFor } from '@/lib/auth/access'
+import { getTokenForUser } from '@/lib/google/mailbox'
 import {
   listMyTasks,
   listSeatCampaigns,
@@ -193,6 +194,10 @@ export default async function TodayPage() {
       ? listSeatCampaigns(supabase).catch(() => [])
       : Promise.resolve([]),
   ])
+  // A seat without Google has no Inbox or Calendar yet: say so first thing.
+  const googleToken =
+    access?.isSeat && profile ? await getTokenForUser(profile.id) : null
+  const needsGoogle = Boolean(access?.isSeat) && !googleToken
   const nothing = !showSales && !showTasks && !showOutreach
 
   return (
@@ -213,6 +218,22 @@ export default async function TodayPage() {
           ) : undefined
         }
       />
+      {needsGoogle ? (
+        <section className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">
+              Connect your Google account
+            </h2>
+            <p className="mt-1 text-sm text-[color:var(--text-2)]">
+              Your Trailhead Gmail and Calendar show up here once you connect.
+              Your mail stays private to you.
+            </p>
+          </div>
+          <a className="btn btn-primary btn-sm" href="/api/auth/google">
+            Connect Google
+          </a>
+        </section>
+      ) : null}
       {showTasks || showOutreach ? (
         <div
           className={`grid grid-cols-1 gap-4 [&>*]:min-w-0 ${showTasks && showOutreach ? 'lg:grid-cols-2' : ''}`}

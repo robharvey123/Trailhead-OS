@@ -8,6 +8,7 @@ import {
   isInvalidGrant,
   markTokenNeedsReconnect,
 } from './oauth'
+import { getOwnerToken } from './mailbox'
 
 export async function getCalendarClient(tokenId?: string) {
   const auth = await getAuthenticatedClient(tokenId)
@@ -354,7 +355,9 @@ export async function pullEventsFromGoogleCalendar(
   calendarId: string,
   timeMin: string,
   timeMax: string,
-  userId?: string
+  userId?: string,
+  /** Owner's connection: also match sync rows with no token (OS events pushed out). */
+  includeUnowned = true
 ): Promise<{ synced: number; created: number; errors: string[] }> {
   const calendar = await getCalendarClientForToken(tokenRow)
 
@@ -375,10 +378,15 @@ export async function pullEventsFromGoogleCalendar(
 
   // Batch-load all existing gcal_sync rows for this calendar
   const gcalEventIds = events.map((e) => e.id).filter(Boolean) as string[]
-  const { data: existingSyncRows, error: syncLoadError } = await supabaseService
+  // Scoped to this connection: a meeting Rob and Fran are both invited to has
+  // the same Google event id in both calendars, and each needs its own row.
+  const syncQuery = supabaseService
     .from('gcal_sync')
     .select('id, calendar_event_id, gcal_event_id')
     .in('gcal_event_id', gcalEventIds)
+  const { data: existingSyncRows, error: syncLoadError } = await (includeUnowned
+    ? syncQuery.or(`google_token_id.eq.${tokenRow.id},google_token_id.is.null`)
+    : syncQuery.eq('google_token_id', tokenRow.id))
 
   if (syncLoadError) {
     errors.push(`gcal_sync load: ${syncLoadError.message}`)
@@ -444,6 +452,8 @@ export async function pullEventsFromGoogleCalendar(
           all_day: Boolean(gcalEvent.start?.date),
           source: 'google',
           external_uid: gcalEvent.id,
+          meet_link: extractMeetLink(gcalEvent),
+          html_link: gcalEvent.htmlLink ?? null,
           updated_at: new Date().toISOString(),
         })
         .eq('id', existing.calendar_event_id)
@@ -465,6 +475,8 @@ export async function pullEventsFromGoogleCalendar(
         source: 'google',
         external_uid: gcalEvent.id,
         read_only: !isPrimary,
+        meet_link: extractMeetLink(gcalEvent),
+        html_link: gcalEvent.htmlLink ?? null,
         ...(userId ? { user_id: userId } : {}),
         updated_at: new Date().toISOString(),
       })
@@ -506,6 +518,7 @@ export async function syncAllGoogleAccounts(
   totalPulled: number
 }> {
   const tokens = await getAllGoogleTokens()
+  const ownerToken = await getOwnerToken()
   // Sync from the 1st of the current month forwards
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
@@ -521,6 +534,12 @@ export async function syncAllGoogleAccounts(
   let totalPulled = 0
 
   for (const tokenRow of tokens) {
+    // Events land on the person whose calendar it is. Legacy rows with no
+    // owner fall back to the caller's id (the cron passes the owner's).
+    const eventOwner = tokenRow.user_id ?? userId
+    // Only the owner's connection pushes OS events out: pushEventToGoogle writes
+    // to the owner's calendar, and a seat's calendar must never receive Rob's.
+    const canPush = tokenRow.id === ownerToken?.id
     const selections = await getCalendarSelections(tokenRow.id)
     const enabledSelections = selections.filter((s) => s.enabled)
 
@@ -548,7 +567,8 @@ export async function syncAllGoogleAccounts(
             cal.id,
             timeMin,
             timeMax,
-            userId
+            eventOwner ?? undefined,
+            canPush
           )
           totalPulled += result.synced
           calendarResults.push({
@@ -560,7 +580,7 @@ export async function syncAllGoogleAccounts(
         }
 
         // Push events (only for calendars with push/both direction)
-        if (cal.direction === 'push' || cal.direction === 'both') {
+        if (canPush && (cal.direction === 'push' || cal.direction === 'both')) {
           const { data: localEvents } = await supabaseService
             .from('calendar_events')
             .select('*')

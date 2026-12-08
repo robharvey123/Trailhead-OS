@@ -3,21 +3,29 @@ import { clearOAuthState, verifyOAuthCallback } from '@/lib/auth/oauth-state'
 import { google } from 'googleapis'
 import { getOAuthClient, getTokensFromCode, refreshTokenStorage } from '@/lib/google/oauth'
 import { createClient } from '@/lib/supabase/service'
+import { createClient as createSessionClient } from '@/lib/supabase/server'
+import { getCurrentProfile, roleIsSeat } from '@/lib/auth/roles'
 
 export async function GET(request: NextRequest) {
   return clearOAuthState(await handleCallback(request), 'google')
 }
 
 async function handleCallback(request: NextRequest): Promise<NextResponse> {
-  // Owner/admin session + matching state, or nothing is stored. See lib/auth/oauth-state.
-  if (!(await verifyOAuthCallback(request, 'google'))) {
-    return NextResponse.redirect(new URL('/calendar/integrations?google=error', request.url))
+  const profile = await getCurrentProfile(await createSessionClient()).catch(() => null)
+  const isSeat = roleIsSeat(profile?.role)
+  // Seats land back on their own Settings page; owner/admin on Calendar integrations.
+  const back = (status: string) =>
+    NextResponse.redirect(new URL(isSeat ? `/sales/settings?google=${status}` : `/calendar/integrations?google=${status}`, request.url))
+
+  // Owner/admin (or a seat, for itself) + matching state, or nothing is stored. See lib/auth/oauth-state.
+  if (!profile || !(await verifyOAuthCallback(request, 'google'))) {
+    return back('error')
   }
 
   const code = request.nextUrl.searchParams.get('code')
 
   if (!code) {
-    return NextResponse.redirect(new URL('/calendar/integrations?google=error', request.url))
+    return back('error')
   }
 
   try {
@@ -35,12 +43,22 @@ async function handleCallback(request: NextRequest): Promise<NextResponse> {
 
     const supabase = createClient()
 
+    // A seat may only connect its own address (the one it signs in with), so
+    // nobody can attach someone else's mailbox to their login.
+    if (isSeat) {
+      const { data: authUser } = await supabase.auth.admin.getUserById(profile.id)
+      if ((authUser?.user?.email ?? '').toLowerCase() !== email.toLowerCase()) return back('wrong_account')
+    }
+
     // Check if this Google account is already connected
     const { data: existing } = await supabase
       .from('google_tokens')
-      .select('id')
+      .select('id, user_id')
       .eq('email', email)
       .maybeSingle()
+
+    // Already someone else's connection: leave it alone.
+    if (existing && existing.user_id && existing.user_id !== profile.id) return back('taken')
 
     if (existing) {
       // Update existing account tokens
@@ -52,6 +70,7 @@ async function handleCallback(request: NextRequest): Promise<NextResponse> {
           token_type: tokens.token_type ?? 'Bearer',
           expiry_date: tokens.expiry_date ?? null,
           scope: tokens.scope ?? null,
+          user_id: profile.id,
           // Fresh grant clears any prior invalid_grant reconnect flag.
           needs_reconnect: false,
           auth_error: null,
@@ -69,6 +88,7 @@ async function handleCallback(request: NextRequest): Promise<NextResponse> {
         scope: tokens.scope ?? null,
         email,
         label: email,
+        user_id: profile.id,
       })
 
       if (insertError) {
@@ -76,8 +96,8 @@ async function handleCallback(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    return NextResponse.redirect(new URL('/calendar/integrations?google=connected', request.url))
+    return back('connected')
   } catch {
-    return NextResponse.redirect(new URL('/calendar/integrations?google=error', request.url))
+    return back('error')
   }
 }

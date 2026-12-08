@@ -3,11 +3,12 @@ import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { searchMessageRefs, getGmailClient } from '@/lib/google/gmail'
 import { parseAddress } from '@/lib/google/autolink'
 import type { EmailThread } from '@/lib/types'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 // GET /api/gmail/search?q=  — full-mailbox Gmail search (supports from:, has:attachment,
 // before:, etc.). Returns transient thread summaries for results NOT already in
 // email_logs, each flagged remote:true. Local matches surface via the normal search.
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const { ok, response, supabase } = await getAuthenticatedSupabase()
   if (!ok) return response
 
@@ -70,3 +71,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Search failed' }, { status: 500 })
   }
 }
+
+export const GET = withMailbox(handleGET)

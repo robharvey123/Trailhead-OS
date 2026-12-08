@@ -8,6 +8,7 @@ import {
   untrashThread,
 } from '@/lib/db/inbox'
 import { NextRequest, NextResponse } from 'next/server'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 type BulkAction = 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'unarchive' | 'trash' | 'untrash'
 
@@ -29,7 +30,7 @@ async function applyOne(action: BulkAction, threadId: string, supabase: Awaited<
 }
 
 // POST { thread_ids: string[], action: BulkAction }
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const { ok, response: authResponse, supabase } = await getAuthenticatedSupabase()
     if (!ok) return authResponse
@@ -60,3 +61,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
+
+export const POST = withMailbox(handlePOST)

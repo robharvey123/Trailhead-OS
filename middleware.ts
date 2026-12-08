@@ -23,7 +23,9 @@ const publicRoutePrefixes = ['/report', '/proposal', '/pay', '/direct-debit', '/
 // only these prefixes (plus the public routes above). Everything else redirects
 // to its dashboard, or 403s for /api. RLS is the real control; this keeps the
 // seat off the 30-odd service-role API routes and every finance page.
-const SALES_ALLOWED_PREFIXES = ['/sales', '/api/sales', '/auth', '/logout']
+// /api/gmail and /api/inbox run in the seat's own mailbox (withMailbox) under RLS;
+// /api/auth/google lets a seat connect their own Google account.
+const SALES_ALLOWED_PREFIXES = ['/sales', '/api/sales', '/auth', '/logout', '/api/gmail', '/api/inbox', '/api/auth/google']
 const SALES_HOME = '/sales/dashboard'
 // /api/cron/* is invoked by Vercel Cron with no session cookie, so the middleware
 // must not redirect it to /login (that 307 silently blocked every cron since the

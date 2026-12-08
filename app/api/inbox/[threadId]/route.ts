@@ -11,8 +11,9 @@ import {
   untrashThread,
 } from '@/lib/db/inbox'
 import { NextRequest, NextResponse } from 'next/server'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ threadId: string }> }) {
+async function handleGET(request: NextRequest, { params }: { params: Promise<{ threadId: string }> }) {
   try {
     const { ok, response: authResponse, supabase } = await getAuthenticatedSupabase()
     if (!ok) return authResponse
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 // PATCH { action: 'read'|'unread'|'star'|'unstar'|'link'|'unlink'|'archive'|'unarchive'|'trash'|'untrash', account_id?, contact_id? }
 // For 'link': contact_id omitted leaves the contact as-is, null clears it, a string sets it.
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ threadId: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ threadId: string }> }) {
   try {
     const { ok, response: authResponse, supabase } = await getAuthenticatedSupabase()
     if (!ok) return authResponse
@@ -61,3 +62,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
+
+export const GET = withMailbox(handleGET)
+export const PATCH = withMailbox(handlePATCH)

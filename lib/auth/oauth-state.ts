@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import { getCurrentProfile, roleIsAdmin, roleIsSeat } from '@/lib/auth/roles'
 import { safeEqual } from '@/lib/auth/safe-equal'
 
 /**
@@ -10,7 +10,7 @@ import { safeEqual } from '@/lib/auth/safe-equal'
  * checks anyone who opened /api/auth/google could attach their own mailbox and
  * calendar to the OS, and the sync crons would then pull it in.
  *
- * Start: an owner/admin session is required, a random `state` is minted and kept
+ * Start: an owner/admin session is required (or a seat's, for its own Google), a random `state` is minted and kept
  * in a short-lived httpOnly cookie scoped to /api/auth.
  * Callback: the session is required again and the returned `state` must match the
  * cookie (constant-time). The cookie is cleared either way.
@@ -27,10 +27,16 @@ function cookieName(provider: OAuthProvider) {
 // callback whatever GOOGLE_REDIRECT_URI / MICROSOFT_REDIRECT_URI point at there.
 const COOKIE_PATH = '/api/auth'
 
-async function adminSignedIn(): Promise<boolean> {
+/**
+ * Who may connect an account. Owner/admin for every provider. Seats (Sales
+ * Lead, Team member) may connect their own Google account only: the callback
+ * ties it to them and checks it is their own address.
+ */
+async function mayConnect(provider: OAuthProvider): Promise<boolean> {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase).catch(() => null)
-  return roleIsAdmin(profile?.role)
+  if (roleIsAdmin(profile?.role)) return true
+  return provider === 'google' && roleIsSeat(profile?.role)
 }
 
 /** Redirect to the provider's consent screen, or to /login when not an owner/admin. */
@@ -39,7 +45,7 @@ export async function startOAuth(
   provider: OAuthProvider,
   buildAuthUrl: (state: string) => string
 ): Promise<NextResponse> {
-  if (!(await adminSignedIn())) {
+  if (!(await mayConnect(provider))) {
     const login = new URL('/login', request.url)
     login.searchParams.set('next', '/calendar/integrations')
     return NextResponse.redirect(login)
@@ -63,7 +69,7 @@ export async function verifyOAuthCallback(request: NextRequest, provider: OAuthP
   const returned = request.nextUrl.searchParams.get('state')
   const expected = request.cookies.get(cookieName(provider))?.value
   if (!safeEqual(returned, expected)) return false
-  return adminSignedIn()
+  return mayConnect(provider)
 }
 
 /** Clear the state cookie on whatever response the callback returns. */

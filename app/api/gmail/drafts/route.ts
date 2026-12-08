@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { createDraft, listDrafts, type OutboundMessage } from '@/lib/google/gmail'
+import { withMailbox } from '@/lib/google/mailbox-route'
 
 /** Parse the shared outbound payload from a request body. */
 export function parseOutbound(body: Record<string, unknown>): OutboundMessage & { threadId?: string } {
@@ -17,7 +18,7 @@ export function parseOutbound(body: Record<string, unknown>): OutboundMessage & 
   }
 }
 
-export async function GET() {
+async function handleGET() {
   const { ok, response } = await getAuthenticatedSupabase()
   if (!ok) return response
   try {
@@ -28,7 +29,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const { ok, response } = await getAuthenticatedSupabase()
   if (!ok) return response
   try {
@@ -39,3 +40,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to create draft' }, { status: 500 })
   }
 }
+
+export const GET = withMailbox(handleGET)
+export const POST = withMailbox(handlePOST)

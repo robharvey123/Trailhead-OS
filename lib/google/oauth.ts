@@ -89,23 +89,30 @@ export async function getTokensFromCode(code: string) {
   return tokens
 }
 
+/**
+ * OAuth client for a Google connection: the given token, else the mailbox the
+ * current request runs under (runWithMailbox), else the owner's connection.
+ * Never "the newest row": a seat connecting their account must not take over
+ * Rob's sends, drafts or calendar pushes.
+ */
 export async function getAuthenticatedClient(tokenId?: string) {
   const { createClient } = await import('@/lib/supabase/service')
   const supabase = createClient()
+  const { currentMailboxTokenId, getOwnerToken } = await import('./mailbox')
 
-  let query = supabase.from('google_tokens').select('*')
-
-  if (tokenId) {
-    query = query.eq('id', tokenId)
+  const id = tokenId ?? currentMailboxTokenId()
+  let found: GoogleTokens | null = null
+  if (id) {
+    const { data } = await supabase.from('google_tokens').select('*').eq('id', id).maybeSingle<GoogleTokens>()
+    found = data ?? null
   } else {
-    query = query.order('created_at', { ascending: false }).limit(1)
+    found = await getOwnerToken()
   }
 
-  const { data: tokenRow, error } = await query.single<GoogleTokens>()
-
-  if (error || !tokenRow) {
+  if (!found) {
     throw new Error('No Google account connected')
   }
+  const tokenRow: GoogleTokens = found
 
   const client = getOAuthClient()
   client.setCredentials({

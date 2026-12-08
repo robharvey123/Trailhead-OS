@@ -214,6 +214,11 @@ export interface GoogleTokens {
   needs_reconnect?: boolean
   auth_error?: string | null
   auth_error_at?: string | null
+  /** Whose connection this is (20261208140000_per_user_google.sql). Null on legacy rows. */
+  user_id?: string | null
+  gmail_history_id?: string | null
+  gmail_synced_at?: string | null
+  gmail_sync_error?: string | null
   created_at: string
   updated_at: string
 }

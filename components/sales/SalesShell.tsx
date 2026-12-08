@@ -14,6 +14,8 @@ import {
   IconSettings,
   IconSignOut,
   IconTasks,
+  IconInbox,
+  IconCalendar,
 } from '@/components/os/nav-icons'
 
 const ICON = 'h-[18px] w-[18px] shrink-0'
@@ -24,6 +26,8 @@ type Item = { href: string; label: string; short: string; icon: ReactNode }
 /** Every seat page in nav order. The layout passes the ones this person may use. */
 const ITEMS: Item[] = [
   { href: '/sales/dashboard', label: 'Today', short: 'Today', icon: <IconDashboard className={ICON} /> },
+  { href: '/sales/inbox', label: 'Inbox', short: 'Inbox', icon: <IconInbox className={ICON} /> },
+  { href: '/sales/calendar', label: 'Calendar', short: 'Calendar', icon: <IconCalendar className={ICON} /> },
   { href: '/sales/queue', label: 'Call queue', short: 'Queue', icon: <IconPhone className={ICON} /> },
   { href: '/sales/pipeline', label: 'Pipeline', short: 'Pipeline', icon: <IconProjects className={ICON} /> },
   { href: '/sales/contacts', label: 'Contacts', short: 'Contacts', icon: <IconContacts className={ICON} /> },
