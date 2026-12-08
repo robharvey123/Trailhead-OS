@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server'
 import { revolutConfigured } from '@/lib/revolut/client'
 import { syncRevolut } from '@/lib/revolut/sync'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 /** Hourly backstop for the Revolut webhook: balances, transactions, invoice matching. */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -19,3 +20,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Sync failed' }, { status: 500 })
   }
 }
+
+export const GET = withCronMonitor('revolut-sync', handler)

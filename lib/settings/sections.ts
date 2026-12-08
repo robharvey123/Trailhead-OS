@@ -73,6 +73,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: true,
   },
   {
+    slug: 'health',
+    label: 'System health',
+    description: 'Errors, cron jobs, backups and the daily health check.',
+    group: 'System',
+    adminOnly: true,
+  },
+  {
     slug: 'activity',
     label: 'Cowork activity',
     description: 'Changes Claude made through Cowork, with undo.',

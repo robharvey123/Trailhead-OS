@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseService } from '@/lib/supabase/service'
 import { sendEmail, type OutboundMessage } from '@/lib/google/gmail'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -21,7 +22,7 @@ type ScheduledPayload = {
  * claimed optimistically (pending → sending) so an overlapping tick can't
  * double-send. On success → sent (+ logged to email_logs); on failure → failed.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -90,3 +91,5 @@ export async function GET(request: Request) {
 
   return NextResponse.json({ ok: true, sent, errors: failures.length ? failures : undefined })
 }
+
+export const GET = withCronMonitor('scheduled-send', handler)

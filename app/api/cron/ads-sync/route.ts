@@ -3,12 +3,13 @@ import { syncAllGoogleAccounts } from '@/lib/growth/ads-google'
 import { syncAllMetaAccounts } from '@/lib/growth/ads-meta'
 import { applyCommercialWeighting, pushMinedTermsToKeywords } from '@/lib/growth/paid-loops'
 import { createClient } from '@/lib/supabase/service'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 300
 
 // Nightly 05:15, before enrichment: Google Ads (GAQL) and Meta insights, then
 // the paid → organic loops that write onto seo_keywords.
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -35,3 +36,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Ads sync failed' }, { status: 500 })
   }
 }
+
+export const GET = withCronMonitor('ads-sync', handler)

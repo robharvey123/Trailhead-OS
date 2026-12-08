@@ -6,9 +6,21 @@ on:
     branches:
       - main
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Placeholders so modules that build a Supabase client at import time can
+    # load during tests and `next build`. No step talks to a real database.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
+      NEXT_TELEMETRY_DISABLED: '1'
 
     steps:
       - name: Checkout
@@ -28,6 +40,11 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # Unit tests (invoicing, Books ledger, VAT, bank matching, team access,
+      # monitoring) plus the offline guard scripts.
+      - name: Test
+        run: npm run test:ci
 
       - name: Build
         run: npm run build

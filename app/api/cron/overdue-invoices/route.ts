@@ -4,6 +4,7 @@ import { resend, DEFAULT_RESEND_FROM } from '@/lib/email/resend'
 import { calculateTotals, roundMoney, type Invoice } from '@/lib/types'
 import { formatMoney } from '@/lib/money'
 import { runInvoiceReminders } from '@/lib/invoices/reminders'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
@@ -17,7 +18,7 @@ export const maxDuration = 60
  * gets the email for its stage (3 days before due, due date, 7, 14 and 30
  * days overdue). See lib/invoices/reminders.ts.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -112,3 +113,5 @@ export async function GET(request: Request) {
     errors: errors.length ? errors : undefined,
   })
 }
+
+export const GET = withCronMonitor('overdue-invoices', handler)

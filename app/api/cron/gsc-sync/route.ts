@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { syncAllGscSites } from '@/lib/growth/gsc'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
 // Daily Search Console pull for every Growth site with a gsc_property.
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -20,3 +21,5 @@ export async function GET(request: Request) {
     )
   }
 }
+
+export const GET = withCronMonitor('gsc-sync', handler)

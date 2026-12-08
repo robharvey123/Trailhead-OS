@@ -23,7 +23,8 @@
     "test:cowork-quotes": "tsx scripts/cowork-quotes-unit.ts",
     "test:growth-publish": "tsx scripts/growth-publish-guard.ts",
     "rfi:seed-sql": "tsx scripts/rfi-seed-sql.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:ci": "vitest run && npm run -s test:reports-leakage && npm run -s test:whatsapp-parser && npm run -s test:mcp-connector && npm run -s test:cowork-quotes"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",

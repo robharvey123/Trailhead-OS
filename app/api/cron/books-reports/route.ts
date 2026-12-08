@@ -5,6 +5,7 @@ import { deliverSavedReport } from '@/lib/books/reports/deliver'
 import { SAVED_COLUMNS, savedFromRow, type SavedReportRow } from '@/lib/books/reports/saved'
 import { nextSendOn } from '@/lib/books/reports/schedule'
 import { supabaseService } from '@/lib/supabase/service'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 120
 
@@ -13,7 +14,7 @@ export const maxDuration = 120
  * then move its next send date on. A failure is kept on the report and it
  * tries again the next day.
  */
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -46,3 +47,5 @@ export async function GET(request: Request) {
   }
   return NextResponse.json({ ok: true, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok) })
 }
+
+export const GET = withCronMonitor('books-reports', handler)

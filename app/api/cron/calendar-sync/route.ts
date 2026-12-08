@@ -4,10 +4,11 @@ import { syncAllMicrosoftAccounts } from '@/lib/microsoft/calendar'
 import { syncAllFeeds } from '@/lib/calendar/feeds'
 import { supabaseService } from '@/lib/supabase/service'
 import { getOwnerUserId } from '@/lib/auth/owner'
+import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
-export async function GET(request: Request) {
+async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -60,3 +61,5 @@ export async function GET(request: Request) {
     )
   }
 }
+
+export const GET = withCronMonitor('calendar-sync', handler)

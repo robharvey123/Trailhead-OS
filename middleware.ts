@@ -2,68 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { isLocalDevelopmentHost } from '@/lib/site'
 import { safeEqual } from '@/lib/auth/safe-equal'
+import { SALES_HOME, adminAreaAllowed, isApiKeyPath, isPublicPath, isSeatRoleName, seatRouteDecision } from '@/lib/auth/route-access'
 
-const publicRoutes = [
-  '/',
-  '/login',
-  '/auth/callback',
-  '/discovery',
-  '/privacy',
-  '/terms',
-  '/contact',
-  '/unsubscribe',
-  '/unsubscribed',
-  '/paid',
-]
-// Matched by whole segment (=== prefix or prefix + '/'), so '/proposal' opens
-// '/proposal/<token>' but never '/proposals' or anything under '/quotes'.
-const publicRoutePrefixes = ['/report', '/proposal', '/pay', '/direct-debit', '/auth/claim', '/auth/confirm', '/auth/accept', '/auth/forgot']
-
-// Seats (profiles.role = 'sales' Sales Lead, or 'team' Team member) are deny-by-default: it may reach
-// only these prefixes (plus the public routes above). Everything else redirects
-// to its dashboard, or 403s for /api. RLS is the real control; this keeps the
-// seat off the 30-odd service-role API routes and every finance page.
-// /api/gmail and /api/inbox run in the seat's own mailbox (withMailbox) under RLS;
-// /api/auth/google lets a seat connect their own Google account.
-const SALES_ALLOWED_PREFIXES = ['/sales', '/api/sales', '/auth', '/logout', '/api/gmail', '/api/inbox', '/api/auth/google']
-const SALES_HOME = '/sales/dashboard'
-// /api/cron/* is invoked by Vercel Cron with no session cookie, so the middleware
-// must not redirect it to /login (that 307 silently blocked every cron since the
-// middleware shipped). Each cron route enforces its own CRON_SECRET check.
-// /api/mcp is the MCP server, bearer-token authed in the route (same COWORK_API_KEY
-// as /api/cowork). It must be public to middleware or the 307-to-login breaks every
-// MCP call, exactly like the cron regression noted above.
-// /api/webhooks/engineer-os is HMAC-verified in the route (ENGINEER_OS_LEAD_WEBHOOK_SECRET).
-// /api/webhooks/revolut is HMAC-verified in the route (Revolut-Signature).
-// /api/webhooks/gocardless is HMAC-verified in the route (Webhook-Signature).
-// /api/direct-debit/* is the client Direct Debit setup page's API, gated by the retainer token.
-// /api/webhooks/resend is Svix-signature-verified in the route (RESEND_WEBHOOK_SECRET);
-// /api/outreach/unsubscribe is public by design (List-Unsubscribe one-click). Both
-// must be public to middleware or the 307-to-login makes Resend record every event
-// as failed, the same regression the cron/MCP comment above describes.
-// /api/proposal/* is the client proposal page's API (accept, decline, question,
-// pdf). Each handler re-checks the 256-bit token itself; nothing under
-// /api/quotes is public.
-// /api/pay/* is the client invoice page's API (card checkout, pdf). Each handler
-// looks the 256-bit token up before touching anything; /api/invoices is OS-only.
-// /api/rfi-link/* is the client information request page's API. Each handler
-// hashes the token and checks it before touching anything; /api/rfi is OS-only.
-const publicApiPrefixes = ['/api/proposal', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/direct-debit', '/api/outreach/unsubscribe']
-// The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
-// by whole segment). It used to apply to every /api route, and getApiKeyAuth()
-// hands back the service-role client, so one leaked key opened every route with
-// RLS bypassed. These are the routes Cowork, the MCP server and the repo's
-// acceptance scripts actually call with the key.
-const API_KEY_PREFIXES = [
-  '/api/cowork',
-  '/api/mcp',
-  '/api/invoices',
-  '/api/contacts',
-  '/api/os/tasks',
-  '/api/tasks/reorder',
-  '/api/enquiries',
-  '/api/calendar',
-]
 const PUBLIC_ASSET_PATTERN = /\.[^/]+$/
 
 // The client information request link: /rfi/<43-char base64url token>. The OS
@@ -239,9 +179,7 @@ export async function middleware(request: NextRequest) {
 
   // API key bypass for programmatic access (e.g. cowork agent)
   // Early return before Supabase session check, signal downstream via header
-  const isApiKeyRoute = API_KEY_PREFIXES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`)
-  )
+  const isApiKeyRoute = isApiKeyPath(pathname)
   if (isApiRequest && isApiKeyRoute) {
     const apiKey = request.headers.get('Authorization')?.replace('Bearer ', '')
     if (safeEqual(apiKey, process.env.COWORK_API_KEY)) {
@@ -272,14 +210,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const isPublic =
-    publicRoutes.includes(pathname) ||
-    publicRoutePrefixes.some(
-      (route) => pathname === route || pathname.startsWith(`${route}/`)
-    ) ||
-    publicApiPrefixes.some(
-      (route) => pathname === route || pathname.startsWith(`${route}/`)
-    )
+  const isPublic = isPublicPath(pathname)
 
   if (!user && !isPublic) {
     const redirectUrl = new URL('/login', request.url)
@@ -291,17 +222,10 @@ export async function middleware(request: NextRequest) {
     ? ((await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()).data?.role as string | undefined)
     : undefined
 
-  if (user && (role === 'sales' || role === 'team')) {
-    const inAllowedPrefix = SALES_ALLOWED_PREFIXES.some(
-      (route) => pathname === route || pathname.startsWith(`${route}/`)
-    )
-    // '/' and '/login' are public routes, but the seat's home is its dashboard.
-    if (pathname === '/' || pathname === '/login' || (!inAllowedPrefix && !isPublic)) {
-      if (isApiRequest) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      }
-      return NextResponse.redirect(new URL(SALES_HOME, request.url))
-    }
+  if (user && isSeatRoleName(role)) {
+    const decision = seatRouteDecision(pathname)
+    if (decision === 'forbidden') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (decision === 'redirect-home') return NextResponse.redirect(new URL(SALES_HOME, request.url))
     return response
   }
 
@@ -310,10 +234,8 @@ export async function middleware(request: NextRequest) {
   }
 
   // Admin-only area: only owner/admin profiles may enter /admin/*.
-  if (user && (pathname === '/admin' || pathname.startsWith('/admin/'))) {
-    if (role !== 'owner' && role !== 'admin') {
-      return NextResponse.redirect(new URL('/', request.url))
-    }
+  if (user && !adminAreaAllowed(pathname, role)) {
+    return NextResponse.redirect(new URL('/', request.url))
   }
 
   return response
