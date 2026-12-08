@@ -1,3 +1,4 @@
+import { requireModule } from '@/lib/auth/seat-guard'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { listSalesContacts } from '@/lib/sales/data'
@@ -7,6 +8,7 @@ import PageHeader from '@/components/ui/PageHeader'
 export const metadata = { title: 'Contacts | Sales' }
 
 export default async function SalesContactsPage() {
+  await requireModule('contacts')
   const supabase = await createClient()
   const contacts = await listSalesContacts(supabase)
 

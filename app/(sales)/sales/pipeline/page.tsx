@@ -1,3 +1,4 @@
+import { requireModule } from '@/lib/auth/seat-guard'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSalesScopePrefixes } from '@/lib/sales/data'
@@ -8,6 +9,7 @@ import PipelineClient from './PipelineClient'
 export const metadata = { title: 'Pipeline | Sales' }
 
 export default async function SalesPipelinePage() {
+  await requireModule('pipeline')
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login?next=/sales/pipeline')

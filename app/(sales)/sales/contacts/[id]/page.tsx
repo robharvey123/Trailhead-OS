@@ -1,3 +1,4 @@
+import { requireModule } from '@/lib/auth/seat-guard'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSalesContactRecord } from '@/lib/sales/data'
@@ -15,6 +16,7 @@ function fmt(v: string | null) {
 }
 
 export default async function SalesContactPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireModule(['contacts', 'call_queue', 'pipeline'])
   const { id } = await params
   const supabase = await createClient()
   const [record, { data: { user } }] = await Promise.all([getSalesContactRecord(supabase, id), supabase.auth.getUser()])

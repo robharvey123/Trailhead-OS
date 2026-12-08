@@ -27,8 +27,14 @@ export async function getRoleForUser(userId: string, client?: SupabaseClient): P
 }
 
 export const roleIsAdmin = (role: UserRole | null | undefined) => !!role && ADMIN_ROLES.includes(role)
-/** The Sales Lead seat: /sales only, scoped contacts only (enforced in RLS and middleware). */
-export const roleIsSales = (role: UserRole | null | undefined) => role === 'sales'
+/**
+ * A seat login: Sales Lead ('sales') or Team member ('team'). Seats see only
+ * the areas switched on for them (user_modules) and only their products
+ * (user_products), enforced in RLS (is_sales() covers both roles) and middleware.
+ */
+export const roleIsSeat = (role: UserRole | null | undefined) => role === 'sales' || role === 'team'
+/** Kept for the Sales Lead pages: true for any seat (Sales Lead or Team member). */
+export const roleIsSales = roleIsSeat
 /** Who may open /sales: the seat itself, plus owner/admin (to see what it sees). */
 export const roleCanUseSales = (role: UserRole | null | undefined) => roleIsSales(role) || roleIsAdmin(role)
 export const roleIsEmployee = (role: UserRole | null | undefined) => !!role && EMPLOYEE_ROLES.includes(role)

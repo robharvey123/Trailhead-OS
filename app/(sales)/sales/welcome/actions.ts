@@ -8,7 +8,7 @@ export type SetupResult = { ok: true } | { ok: false; error: string }
 
 const MIN_PASSWORD = 10
 
-/** First sign-in for the Sales Lead seat: confirm the display name and choose a password. */
+/** First sign-in for a seat (Sales Lead or Team member): confirm the display name and choose a password. */
 export async function completeSalesSetup(input: { displayName: string; password: string }): Promise<SetupResult> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -32,7 +32,7 @@ export async function completeSalesSetup(input: { displayName: string; password:
     await createAdminClient()
       .from('invites')
       .update({ claimed_at: new Date().toISOString(), claimed_by: user.id })
-      .eq('role', 'sales')
+      .in('role', ['sales', 'team'])
       .ilike('email', user.email)
       .is('claimed_at', null)
   }

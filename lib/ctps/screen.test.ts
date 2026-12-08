@@ -31,9 +31,15 @@ const c = (id: string, phone: string | null, extra: Partial<Contact> = {}): Cont
 function fakeDb(contacts: Contact[], opts: { auditFails?: boolean } = {}) {
   const audit: Array<Record<string, unknown>> = []
   const client = {
+    // The service role has no user, so the scope is every product.
+    auth: { getUser: async () => ({ data: { user: null }, error: null }) },
     from(table: string) {
-      if (table === 'sales_scope_tag_prefixes') {
-        return { select: () => ({ order: async () => ({ data: [{ prefix: 'Engineer OS' }, { prefix: 'MVP Cricket' }], error: null }) }) }
+      if (table === 'team_products') {
+        const data = [
+          { slug: 'engineer-os', label: 'Engineer OS', tag_prefix: 'Engineer OS', colour: null, sort_order: 1 },
+          { slug: 'mvp-cricket', label: 'MVP Cricket', tag_prefix: 'MVP Cricket', colour: null, sort_order: 2 },
+        ]
+        return { select: () => ({ order: async () => ({ data, error: null }) }) }
       }
       if (table === 'ctps_checks') {
         return {

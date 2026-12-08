@@ -4,7 +4,7 @@ export type SettingsSection = {
   label: string
   /** One line under the page title. */
   description: string
-  group: 'Business' | 'Connections' | 'You' | 'System'
+  group: 'Business' | 'Connections' | 'People' | 'You' | 'System'
   adminOnly: boolean
 }
 
@@ -52,6 +52,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: false,
   },
   {
+    slug: 'team',
+    label: 'Team',
+    description: 'Who can sign in, what they can use, and which products they work on.',
+    group: 'People',
+    adminOnly: true,
+  },
+  {
     slug: 'account',
     label: 'Your account',
     description: 'Your name, sign-in and notifications.',
@@ -74,7 +81,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   },
 ]
 
-export const SETTINGS_GROUPS: SettingsSection['group'][] = ['Business', 'Connections', 'You', 'System']
+export const SETTINGS_GROUPS: SettingsSection['group'][] = ['Business', 'Connections', 'People', 'You', 'System']
 
 export function settingsSection(slug: string): SettingsSection {
   const found = SETTINGS_SECTIONS.find((s) => s.slug === slug)
