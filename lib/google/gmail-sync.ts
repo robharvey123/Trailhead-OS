@@ -75,13 +75,16 @@ async function saveState(supabase: Supabase, tokenId: string, patch: Record<stri
   if (error) console.error('[gmail-sync] could not save sync state:', error.message)
 }
 
-/** All message ids in a date window (newest first), paginated. */
-async function listWindowIds(gmail: gmail_v1.Gmail, afterMs: number, max: number): Promise<string[]> {
-  const q = `after:${Math.floor(afterMs / 1000)} -in:spam -in:trash -in:drafts`
+/**
+ * Message ids matching a Gmail query (newest first), paginated. Trash is
+ * included when asked, so mail deleted elsewhere (Mac Mail, phone) still gets
+ * its state refreshed here instead of sitting unread in the inbox.
+ */
+async function listIds(gmail: gmail_v1.Gmail, q: string, max: number, includeSpamTrash = false): Promise<string[]> {
   const ids: string[] = []
   let pageToken: string | undefined
   do {
-    const res = await gmail.users.messages.list({ userId: 'me', q, maxResults: 500, pageToken })
+    const res = await gmail.users.messages.list({ userId: 'me', q, maxResults: 500, pageToken, includeSpamTrash })
     for (const m of res.data.messages ?? []) if (m.id) ids.push(m.id)
     pageToken = res.data.nextPageToken ?? undefined
   } while (pageToken && ids.length < max)
@@ -216,7 +219,7 @@ export async function syncMailbox({
       const lastGood = token.gmail_synced_at ? Date.parse(token.gmail_synced_at) - WATERMARK_OVERLAP_MS : NaN
       // Catch-up: from the last good sync when it is older than the default window.
       const afterMs = backfill || Number.isNaN(lastGood) ? floor : Math.min(lastGood, floor)
-      toCheck = await listWindowIds(gmail, afterMs, max)
+      toCheck = await listIds(gmail, `after:${Math.floor(afterMs / 1000)} -in:drafts -in:spam`, max, true)
     }
 
     // ---- 2. Split into new vs already stored ---------------------------------
@@ -257,7 +260,8 @@ export async function syncMailbox({
       try {
         const { data: msg } = await gmail.users.messages.get({ userId: 'me', id, format: 'full' })
         const labels = msg.labelIds ?? []
-        if (labels.includes('DRAFT')) return
+        // Already deleted or spam by the time we saw it: nothing to show.
+        if (labels.includes('DRAFT') || labels.includes('TRASH') || labels.includes('SPAM')) return
         const headers = msg.payload?.headers ?? []
         const header = (name: string) =>
           headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value || ''
@@ -336,25 +340,64 @@ export async function syncMailbox({
       else updated++
     }
 
+    // Gone from Gmail for good: keep the record (CRM history) but take it out of every folder.
+    const markGone = async (id: string) => {
+      const cur = stored.get(id)
+      if (cur && !cur.labels.includes('TRASH')) await applyLabels(id, [...cur.labels.filter((l) => l !== 'INBOX' && l !== 'UNREAD'), 'TRASH'])
+    }
+    const refreshOne = async (id: string) => {
+      try {
+        const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'minimal' })
+        await applyLabels(id, data.labelIds ?? [])
+      } catch (err) {
+        if (isInvalidGrant(err)) throw err
+        if (isHistoryExpired(err)) await markGone(id) // 404: deleted in Gmail
+      }
+    }
+
     if (mode === 'history') {
       // History hands us the full label set after each change: no extra Gmail calls.
       for (const [id, labelIds] of labelChanges) await applyLabels(id, labelIds)
-      // Deleted for good in Gmail: keep the record (CRM history) but take it out of every folder.
-      for (const id of deletedIds) {
-        const cur = stored.get(id)
-        if (cur && !cur.labels.includes('TRASH')) await applyLabels(id, [...cur.labels.filter((l) => l !== 'INBOX' && l !== 'UNREAD'), 'TRASH'])
-      }
+      for (const id of deletedIds) await markGone(id)
     } else {
       // Window scan: compare each stored message's labels, newest first, within the budget.
       const refresh = toCheck.filter((id) => stored.has(id))
-      await mapPool(refresh, deadline, async (id) => {
-        try {
-          const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'minimal' })
-          await applyLabels(id, data.labelIds ?? [])
-        } catch (err) {
-          if (isInvalidGrant(err)) throw err
-        }
+      await mapPool(refresh, deadline, refreshOne)
+    }
+
+    // ---- 4b. Reconcile: anything we show as unread or in the inbox must be so in Gmail.
+    // History only reports changes after the cursor, so mail read, archived or
+    // deleted elsewhere while sync was down (or before the cursor existed) would
+    // stay unread here for ever. Two id lists from Gmail catch every such row.
+    let reconciled = 0
+    if (Date.now() < deadline - 5_000) {
+      const [gmailInbox, gmailUnread] = await Promise.all([
+        listIds(gmail, 'in:inbox', 10_000).then((ids) => new Set(ids)),
+        listIds(gmail, 'is:unread', 10_000).then((ids) => new Set(ids)),
+      ])
+      const claimed: Array<{ gmail_message_id: string; is_unread: boolean; is_starred: boolean; labels: string[] | null }> = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+          .from('email_logs')
+          .select('gmail_message_id, is_unread, is_starred, labels')
+          .not('gmail_message_id', 'is', null)
+          .or('is_unread.eq.true,labels.cs.{INBOX}')
+          .range(from, from + 999)
+        if (error) throw new Error(error.message)
+        claimed.push(...((data ?? []) as typeof claimed))
+        if (!data || data.length < 1000) break
+      }
+      const stale = claimed.filter((r) => {
+        const labels = r.labels ?? []
+        if (labels.includes('TRASH')) return false
+        return (r.is_unread && !gmailUnread.has(r.gmail_message_id)) || (labels.includes('INBOX') && !gmailInbox.has(r.gmail_message_id))
       })
+      for (const r of stale) {
+        stored.set(r.gmail_message_id, { is_unread: r.is_unread, is_starred: r.is_starred, labels: r.labels ?? [] })
+      }
+      const before = updated
+      await mapPool(stale.map((r) => r.gmail_message_id), deadline, refreshOne)
+      reconciled = updated - before
     }
 
     // ---- 5. Side effects ------------------------------------------------------
@@ -382,7 +425,7 @@ export async function syncMailbox({
     }
 
     console.log(
-      `[gmail-sync] ${mode}: scanned ${toCheck.length}, inserted ${inserted}, updated ${updated}, remaining ${remaining}, failed ${failed}, ${Date.now() - startedAt}ms`
+      `[gmail-sync] ${mode}: scanned ${toCheck.length}, inserted ${inserted}, updated ${updated} (${reconciled} reconciled), remaining ${remaining}, failed ${failed}, ${Date.now() - startedAt}ms`
     )
     return { mode, scanned: toCheck.length, inserted, updated, skipped: toCheck.length - toFetch.length, remaining }
   } catch (err) {
