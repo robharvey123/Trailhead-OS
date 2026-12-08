@@ -109,6 +109,9 @@ export default async function ExpensesPage({
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link href="/expenses/receipts" className="btn btn-ghost">
+              Receipts
+            </Link>
             <Link href="/expenses/bank" className="btn btn-ghost">
               Bank feed
             </Link>
