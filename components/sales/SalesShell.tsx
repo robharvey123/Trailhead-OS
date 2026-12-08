@@ -15,17 +15,21 @@ const NAV = [
 ]
 
 /**
- * Shell for the Sales Lead seat. Deliberately not OsShell: it loads none of the
+ * Shell for the Sales Lead seat. Links follow the person's module switches.
+ * Deliberately not OsShell: it loads none of the
  * OS badge counts (tasks, mail, enquiries, quotes) and links nowhere outside
  * /sales. Owners/admins see a "Back to OS" link.
  */
 export default function SalesShell({
   displayName,
   isOwnerView,
+  allowedHrefs,
   children,
 }: {
   displayName: string | null
   isOwnerView: boolean
+  /** Nav links this person may use (from their module switches). */
+  allowedHrefs: string[]
   children: ReactNode
 }) {
   const pathname = usePathname()
@@ -45,7 +49,7 @@ export default function SalesShell({
             Trailhead OS <span className="text-[color:var(--text-3)]">· Sales</span>
           </Link>
           <nav className="flex flex-1 items-center gap-1" aria-label="Sales">
-            {NAV.map((item) => {
+            {NAV.filter((item) => allowedHrefs.includes(item.href)).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`)
               return (
                 <Link

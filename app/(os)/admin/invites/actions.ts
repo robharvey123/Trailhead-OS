@@ -45,11 +45,11 @@ export async function createInvite(input: {
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' }
 
   // Sales Lead: magic-link seat, no person link (see lib/auth/sales-invite.ts).
-  if (input.role === 'sales') {
-    const res = await inviteSalesUser({ email, displayName: input.displayName ?? null })
+  if (input.role === 'sales' || input.role === 'team') {
+    const res = await inviteSalesUser({ email, displayName: input.displayName ?? null, role: input.role })
     if (!res.ok) return res
     try {
-      await createInviteRow({ email, role: 'sales', person_id: null, invited_by: admin.id }, supabase)
+      await createInviteRow({ email, role: input.role, person_id: null, invited_by: admin.id }, supabase)
     } catch {
       // The login and link already exist; the invites row is only the audit trail.
     }

@@ -1,3 +1,4 @@
+import { requireModule } from '@/lib/auth/seat-guard'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsSales } from '@/lib/auth/roles'
 import { getSalesQueue } from '@/lib/sales/queue'
@@ -7,6 +8,7 @@ import QueueClient from '@/components/sales/QueueClient'
 export const metadata = { title: 'Call queue | Sales' }
 
 export default async function SalesQueuePage() {
+  await requireModule('call_queue')
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase).catch(() => null)
   // The seat sees its own and unclaimed contacts; owner/admin see everything.

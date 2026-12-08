@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { UserRole } from '@/lib/types'
+import { getAccessFor, scopePrefixes } from '@/lib/auth/access'
 import { getCallEligibility, type CallEligibility, type CallEligibilityReason } from '@/lib/outreach/call-eligibility'
 
 /**
@@ -35,9 +37,20 @@ export const ELIGIBILITY_LABELS: Record<CallEligibilityReason, string> = {
   no_phone: 'No phone',
 }
 
+/**
+ * Contact tag prefixes in scope for the caller: a seat's own products, or
+ * every product for owner/admin and for the service role (CTPS cron, MCP).
+ * Mirrors tags_in_sales_scope() in the database.
+ */
 export async function getSalesScopePrefixes(supabase: SupabaseClient): Promise<string[]> {
-  const { data } = await supabase.from('sales_scope_tag_prefixes').select('prefix').order('prefix')
-  return (data ?? []).map((r) => String(r.prefix))
+  const { data: auth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
+  const user = auth?.user ?? null
+  let role: UserRole | null = null
+  if (user) {
+    const { data } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+    role = (data?.role as UserRole | undefined) ?? null
+  }
+  return scopePrefixes(await getAccessFor(supabase, user?.id ?? '', role))
 }
 
 export function tagsInScope(tags: readonly string[] | null | undefined, prefixes: readonly string[]): boolean {

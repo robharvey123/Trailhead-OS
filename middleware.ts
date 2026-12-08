@@ -19,7 +19,7 @@ const publicRoutes = [
 // '/proposal/<token>' but never '/proposals' or anything under '/quotes'.
 const publicRoutePrefixes = ['/report', '/proposal', '/pay', '/direct-debit', '/auth/claim', '/auth/confirm', '/auth/accept', '/auth/forgot']
 
-// The Sales Lead seat (profiles.role = 'sales') is deny-by-default: it may reach
+// Seats (profiles.role = 'sales' Sales Lead, or 'team' Team member) are deny-by-default: it may reach
 // only these prefixes (plus the public routes above). Everything else redirects
 // to its dashboard, or 403s for /api. RLS is the real control; this keeps the
 // seat off the 30-odd service-role API routes and every finance page.
@@ -289,7 +289,7 @@ export async function middleware(request: NextRequest) {
     ? ((await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()).data?.role as string | undefined)
     : undefined
 
-  if (user && role === 'sales') {
+  if (user && (role === 'sales' || role === 'team')) {
     const inAllowedPrefix = SALES_ALLOWED_PREFIXES.some(
       (route) => pathname === route || pathname.startsWith(`${route}/`)
     )

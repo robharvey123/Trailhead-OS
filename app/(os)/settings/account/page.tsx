@@ -58,10 +58,10 @@ export default async function AccountSettingsPage() {
       {roleIsAdmin(profile.role) ? (
         <SettingsCard
           title="Team access"
-          description="Invite people to Trailhead OS and set their role."
+          description="Invite people to Trailhead OS and set what they can use."
           actions={
-            <Link href="/admin/invites" className="btn btn-secondary btn-sm">
-              Manage invites
+            <Link href="/settings/team" className="btn btn-secondary btn-sm">
+              Manage team
             </Link>
           }
         />

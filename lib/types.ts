@@ -310,10 +310,10 @@ export interface EngagementInput {
 
 // ── Auth, roles & invites ──────────────────────────────
 
-export type UserRole = 'owner' | 'admin' | 'employee' | 'contractor' | 'sales'
+export type UserRole = 'owner' | 'admin' | 'employee' | 'contractor' | 'sales' | 'team'
 
 /** Roles an admin is allowed to assign via the invite UI (owner is DB-only). */
-export const ASSIGNABLE_ROLES: UserRole[] = ['admin', 'employee', 'contractor', 'sales']
+export const ASSIGNABLE_ROLES: UserRole[] = ['admin', 'employee', 'contractor', 'sales', 'team']
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   owner: 'Owner',
@@ -321,6 +321,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   employee: 'Employee',
   contractor: 'Contractor',
   sales: 'Sales Lead',
+  team: 'Team member',
 }
 
 export interface NotificationSettings {

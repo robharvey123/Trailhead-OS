@@ -29,7 +29,7 @@ export default function InvitesClient({ invites, people }: { invites: Invite[]; 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [createdLink, setCreatedLink] = useState<{ link: string; emailed: boolean; kind: 'claim' | 'sales_link' } | null>(null)
-  const isSales = role === 'sales'
+  const isSales = role === 'sales' || role === 'team'
   const [copied, setCopied] = useState(false)
 
   async function submit() {
