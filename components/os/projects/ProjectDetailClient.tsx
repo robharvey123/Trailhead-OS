@@ -28,8 +28,8 @@ import { fmtHours, shortDate } from '@/lib/engagements/view'
 import { PROJECT_STATUS_LABEL, PROJECT_STATUS_TONE, milestoneState, nextMilestone, planAxis, timelineState } from '@/lib/projects/view'
 import type { EngagementTaskWithRelations, ProjectMilestone, ProjectPhase, TimeEntryLedgerRow } from '@/lib/types'
 
-type Tab = 'plan' | 'tasks' | 'time' | 'files' | 'details'
-const TABS: Tab[] = ['plan', 'tasks', 'time', 'files', 'details']
+type Tab = 'plan' | 'tasks' | 'time' | 'meetings' | 'files' | 'details'
+const TABS: Tab[] = ['plan', 'tasks', 'time', 'meetings', 'files', 'details']
 
 export type ProjectHeader = {
   id: string
@@ -86,6 +86,8 @@ export default function ProjectDetailClient({
   isAdmin,
   today,
   detailsPanel,
+  meetingsPanel = null,
+  meetingCount = 0,
 }: {
   project: ProjectHeader
   phases: ProjectPhase[]
@@ -101,6 +103,8 @@ export default function ProjectDetailClient({
   isAdmin: boolean
   today: string
   detailsPanel: ReactNode
+  meetingsPanel?: ReactNode
+  meetingCount?: number
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -199,6 +203,7 @@ export default function ProjectDetailClient({
     { value: 'plan', label: 'Plan' },
     { value: 'tasks', label: 'Tasks', count: openTasks },
     { value: 'time', label: 'Time' },
+    { value: 'meetings', label: 'Meetings', count: meetingCount || undefined, hidden: !meetingsPanel },
     { value: 'files', label: 'Files & requests', hidden: !isAdmin },
     { value: 'details', label: 'Details', hidden: !isAdmin },
   ]
@@ -609,6 +614,9 @@ export default function ProjectDetailClient({
               noEngagementNote={engagement ? null : "Time on this project won't count against any engagement allowance. Link an engagement on the Plan tab."}
             />
           ) : null}
+
+          {/* MEETINGS */}
+          {tab === 'meetings' ? meetingsPanel : null}
 
           {/* FILES & REQUESTS */}
           {tab === 'files' && isAdmin ? (

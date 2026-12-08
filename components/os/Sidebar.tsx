@@ -10,6 +10,7 @@ import {
   IconOutreach, IconEnquiries, IconQuotes, IconRfi,
   IconInvoicing, IconExpenses, IconGrowth, IconReport,
   IconSettings, IconSignOut,
+  IconMeetings,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
 
@@ -207,7 +208,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/outreach', label: 'Outreach', icon: <IconOutreach className={ICON_CLASS} />, match: (p) => p.startsWith('/outreach') && p !== '/outreach/calls' },
       { href: '/enquiries', label: 'Enquiries', icon: <IconEnquiries className={ICON_CLASS} />, match: (p) => p.startsWith('/enquiries'), badgeKey: 'enquiries' },
       { href: '/crm/accounts', label: 'Accounts', icon: <IconAccounts className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/accounts') },
-      { href: '/crm/contacts', label: 'Contacts', icon: <IconContacts className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/contacts') || p.startsWith('/crm/meetings') },
+      { href: '/crm/contacts', label: 'Contacts', icon: <IconContacts className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/contacts') },
     ],
   },
   {
@@ -217,6 +218,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/projects', label: 'Projects', icon: <IconProjects className={ICON_CLASS} />, match: (p) => p === '/projects' || p.startsWith('/projects/') },
       { href: '/rfi', label: 'Information Requests', icon: <IconRfi className={ICON_CLASS} />, match: (p) => p === '/rfi' || p.startsWith('/rfi/') },
       { href: '/tasks', label: 'Tasks', icon: <IconTasks className={ICON_CLASS} />, match: (p) => p === '/tasks' || p.startsWith('/my-work/'), badgeKey: 'tasks' },
+      { href: '/crm/meetings', label: 'Meetings', icon: <IconMeetings className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/meetings') },
     ],
   },
   {
