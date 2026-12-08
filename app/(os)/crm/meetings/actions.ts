@@ -73,3 +73,161 @@ export async function removeMeetingContact(meetingId: string, contactId: string)
   revalidate(meetingId)
   return {}
 }
+
+// ---------------------------------------------------------------------------
+// Filing: engagement, project and area, and "this meeting is filed".
+// ---------------------------------------------------------------------------
+
+export interface MeetingFilingInput {
+  engagementId: string | null
+  projectId: string | null
+  productSlug: string | null
+  /** true marks the meeting filed (leaves Needs filing); false reopens it. */
+  filed?: boolean
+}
+
+export async function saveMeetingFiling(meetingId: string, input: MeetingFilingInput): Promise<Result> {
+  const supabase = await createClient()
+  const patch: Record<string, unknown> = {
+    engagement_id: input.engagementId || null,
+    project_id: input.projectId || null,
+    product_slug: input.productSlug || null,
+  }
+  // A project with an area hands it down when none was picked.
+  if (input.projectId && !input.productSlug) {
+    const { data: project } = await supabase
+      .from('projects')
+      .select('product_slug')
+      .eq('id', input.projectId)
+      .maybeSingle()
+    if (project?.product_slug) patch.product_slug = project.product_slug
+  }
+  if (input.filed !== undefined) patch.filed_at = input.filed ? new Date().toISOString() : null
+  const { error } = await supabase.from('meetings').update(patch).eq('id', meetingId)
+  if (error) return { error: error.message }
+  revalidate(meetingId)
+  revalidatePath('/crm/meetings')
+  return {}
+}
+
+// ---------------------------------------------------------------------------
+// Action items → tasks
+// ---------------------------------------------------------------------------
+
+export interface MeetingActionPatch {
+  text?: string
+  assigneePersonId?: string | null
+  dueDate?: string | null
+  status?: 'open' | 'dismissed'
+}
+
+export async function updateMeetingAction(actionId: string, patch: MeetingActionPatch): Promise<Result> {
+  const supabase = await createClient()
+  const row: Record<string, unknown> = {}
+  if (patch.text !== undefined) {
+    const text = patch.text.trim()
+    if (!text) return { error: 'An action needs some wording.' }
+    row.text = text.slice(0, 1000)
+  }
+  if (patch.assigneePersonId !== undefined) row.assignee_person_id = patch.assigneePersonId || null
+  if (patch.dueDate !== undefined) {
+    if (patch.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(patch.dueDate)) return { error: 'Due date must be a date.' }
+    row.due_date = patch.dueDate || null
+  }
+  if (patch.status !== undefined) row.status = patch.status
+  const { data, error } = await supabase
+    .from('meeting_actions')
+    .update(row)
+    .eq('id', actionId)
+    .neq('status', 'created')
+    .select('meeting_id')
+    .maybeSingle()
+  if (error) return { error: error.message }
+  if (data?.meeting_id) revalidate(data.meeting_id as string)
+  return {}
+}
+
+/**
+ * Turn the chosen open actions into tasks on the live board, filed on the
+ * meeting's project and engagement, and mark each action as created.
+ */
+export async function createTasksFromMeetingActions(
+  meetingId: string,
+  actionIds: string[]
+): Promise<Result & { created?: number }> {
+  if (actionIds.length === 0) return { error: 'Tick at least one action.' }
+  const supabase = await createClient()
+  const [{ data: meeting, error: meetingError }, { data: actions, error: actionsError }, { data: auth }] = await Promise.all([
+    supabase.from('meetings').select('id, title, meeting_date, engagement_id, project_id').eq('id', meetingId).maybeSingle(),
+    supabase
+      .from('meeting_actions')
+      .select('id, text, owner_text, due_text, due_date, assignee_person_id, status, position')
+      .eq('meeting_id', meetingId)
+      .in('id', actionIds)
+      .eq('status', 'open')
+      .order('position'),
+    supabase.auth.getUser(),
+  ])
+  if (meetingError || !meeting) return { error: meetingError?.message ?? 'Meeting not found' }
+  if (actionsError) return { error: actionsError.message }
+  if (!actions || actions.length === 0) return { error: 'Those actions have already been dealt with.' }
+
+  let reporter: string | null = null
+  if (auth.user) {
+    const { data: me } = await supabase.from('people').select('id').eq('auth_user_id', auth.user.id).maybeSingle()
+    reporter = (me?.id as string | undefined) ?? null
+  }
+
+  let position = 1
+  if (meeting.project_id) {
+    const { data: last } = await supabase
+      .from('engagement_tasks')
+      .select('position')
+      .eq('project_id', meeting.project_id)
+      .order('position', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    position = Number(last?.position ?? 0) + 1
+  }
+
+  const day = meeting.meeting_date
+    ? new Date(meeting.meeting_date as string).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' })
+    : null
+  let created = 0
+  for (const action of actions) {
+    const description = [
+      `From meeting: ${meeting.title || 'Untitled meeting'}${day ? ` (${day})` : ''}`,
+      `/crm/meetings/${meetingId}`,
+      action.owner_text && !action.assignee_person_id ? `Owner: ${action.owner_text}` : null,
+      action.due_text && !action.due_date ? `Due: ${action.due_text}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const { data: task, error } = await supabase
+      .from('engagement_tasks')
+      .insert({
+        title: action.text,
+        description,
+        engagement_id: meeting.engagement_id,
+        project_id: meeting.project_id,
+        assignee_person_id: action.assignee_person_id,
+        reporter_person_id: reporter,
+        due_date: action.due_date,
+        status: 'backlog',
+        priority: 'normal',
+        labels: ['meeting'],
+        position: position++,
+        created_by: auth.user?.id ?? null,
+      })
+      .select('id')
+      .single()
+    if (error) return { error: `${created} created, then: ${error.message}`, created }
+    await supabase.from('meeting_actions').update({ status: 'created', task_id: task.id }).eq('id', action.id)
+    created++
+  }
+
+  revalidate(meetingId)
+  revalidatePath('/crm/meetings')
+  revalidatePath('/tasks')
+  return { created }
+}

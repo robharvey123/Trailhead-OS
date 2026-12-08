@@ -48,6 +48,8 @@ async function upsertMeeting(note: GranolaNote): Promise<{ id: string; account_i
     .upsert(
       {
         granola_note_id: note.granola_note_id,
+        source: 'granola',
+        source_id: note.granola_note_id,
         title: note.title,
         summary_md: note.summary_md,
         meeting_date: note.meeting_date,

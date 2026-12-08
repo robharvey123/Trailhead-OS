@@ -122,6 +122,8 @@ export default function EngagementDetailClient({
   minutesByTask = {},
   invoices = [],
   detailsPanel,
+  meetingsPanel = null,
+  meetingCount = 0,
 }: {
   detail: EngagementDetail
   today: string
@@ -139,6 +141,9 @@ export default function EngagementDetailClient({
   minutesByTask?: Record<string, number>
   invoices?: InvoiceRow[]
   detailsPanel: ReactNode
+  /** Server-rendered list of meetings filed on this engagement or its projects. */
+  meetingsPanel?: ReactNode
+  meetingCount?: number
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -475,7 +480,7 @@ export default function EngagementDetailClient({
     { value: 'tasks', label: 'Tasks', count: openTasks },
     { value: 'tier1', label: 'Tier 1', count: milestones.length, hidden: !showTier1 },
     { value: 'documents', label: 'Documents', count: documents.length },
-    { value: 'activity', label: 'Activity', count: touchpoints.length || undefined },
+    { value: 'activity', label: 'Activity', count: touchpoints.length + meetingCount || undefined },
     { value: 'team', label: 'Team & approvals', count: openApprovals || undefined },
     { value: 'details', label: 'Details' },
   ]
@@ -1020,6 +1025,7 @@ export default function EngagementDetailClient({
           {/* ACTIVITY */}
           {tab === 'activity' ? (
             <div className="flex flex-col gap-5">
+              {meetingsPanel}
               <TouchpointTimeline initialTouchpoints={touchpoints} engagementId={e.id} title="Interactions" description="Calls, emails and meetings on this engagement." />
               <WhatsAppTimeline conversations={whatsappConversations} engagementId={e.id} accountId={e.end_client_account_id} />
             </div>

@@ -6,6 +6,10 @@ async function getSupabase(client?: SupabaseClient): Promise<SupabaseClient> {
   return client ?? ((await createClient()) as unknown as SupabaseClient)
 }
 
+import type { MeetingSourceKind } from '@/lib/meetings/view'
+
+export type { MeetingSourceKind }
+
 export interface MeetingAttendee {
   name: string | null
   email: string
@@ -13,12 +17,21 @@ export interface MeetingAttendee {
 
 export interface Meeting {
   id: string
-  granola_note_id: string
+  granola_note_id: string | null
+  source: MeetingSourceKind
+  source_id: string | null
   title: string
   summary_md: string | null
+  raw_notes_md: string | null
+  transcript: string | null
   meeting_date: string | null
+  duration_seconds: number | null
   attendees: MeetingAttendee[]
   account_id: string | null
+  engagement_id: string | null
+  project_id: string | null
+  product_slug: string | null
+  filed_at: string | null
   created_at: string
   updated_at: string
 }
@@ -29,30 +42,61 @@ export interface MeetingWithRelations extends Meeting {
   /** Full editable set of linked accounts (includes the primary). */
   accounts: { id: string; name: string }[]
   contactIds: string[]
+  engagement: { id: string; name: string; code: string | null } | null
+  project: { id: string; name: string } | null
+  openActions: number
+}
+
+export interface MeetingAction {
+  id: string
+  meeting_id: string
+  position: number
+  text: string
+  owner_text: string | null
+  due_text: string | null
+  due_date: string | null
+  assignee_person_id: string | null
+  status: 'open' | 'created' | 'dismissed'
+  task_id: string | null
 }
 
 // account_id and meeting_accounts both relate meetings→accounts, so the direct
 // (primary) embed must name its FK column or PostgREST errors on the ambiguity.
-const SELECT =
-  '*, account:accounts!account_id(id,name), meeting_contacts(contact_id), meeting_accounts(account:accounts(id,name))'
+// The list leaves out transcript and raw notes, which can be large.
+const LIST_COLUMNS =
+  'id, granola_note_id, source, source_id, title, summary_md, meeting_date, duration_seconds, attendees, account_id, engagement_id, project_id, product_slug, filed_at, created_at, updated_at'
+const RELATIONS =
+  'account:accounts!account_id(id,name), meeting_contacts(contact_id), meeting_accounts(account:accounts(id,name)), engagement:engagements(id,name,code), project:projects(id,name,title), meeting_actions(id,status)'
+const LIST_SELECT = `${LIST_COLUMNS}, ${RELATIONS}`
+const DETAIL_SELECT = `*, ${RELATIONS}`
 
 type RawRow = Record<string, unknown> & {
   account?: { id: string; name: string } | null
   meeting_contacts?: Array<{ contact_id: string }> | null
   meeting_accounts?: Array<{ account: { id: string; name: string } | null }> | null
+  engagement?: { id: string; name: string; code: string | null } | null
+  project?: { id: string; name: string; title: string | null } | null
+  meeting_actions?: Array<{ id: string; status: string }> | null
 }
 
 function normalize(row: RawRow): MeetingWithRelations {
-  const { meeting_contacts, meeting_accounts, account, ...rest } = row
+  const { meeting_contacts, meeting_accounts, account, engagement, project, meeting_actions, ...rest } = row
   const accounts = (meeting_accounts ?? [])
     .map((r) => r.account)
     .filter((a): a is { id: string; name: string } => !!a)
     .sort((a, b) => a.name.localeCompare(b.name))
+  const base = rest as unknown as Meeting
   return {
-    ...(rest as unknown as Meeting),
+    ...base,
+    raw_notes_md: base.raw_notes_md ?? null,
+    transcript: base.transcript ?? null,
+    attendees: Array.isArray(base.attendees) ? base.attendees : [],
     account: account ?? null,
     accounts,
     contactIds: (meeting_contacts ?? []).map((r) => r.contact_id),
+    engagement: engagement ?? null,
+    project: project ? { id: project.id, name: project.title || project.name } : null,
+    openActions: (meeting_actions ?? []).filter((a) => a.status === 'open').length,
   }
 }
 
@@ -61,10 +105,10 @@ export async function listMeetings(client?: SupabaseClient): Promise<MeetingWith
   const supabase = await getSupabase(client)
   const { data, error } = await supabase
     .from('meetings')
-    .select(SELECT)
+    .select(LIST_SELECT)
     .order('meeting_date', { ascending: false, nullsFirst: false })
   if (error) throw new Error(error.message || 'Failed to load meetings')
-  return (data ?? []).map((r) => normalize(r as RawRow))
+  return (data ?? []).map((r) => normalize(r as unknown as RawRow))
 }
 
 export async function getMeeting(
@@ -72,9 +116,31 @@ export async function getMeeting(
   client?: SupabaseClient
 ): Promise<MeetingWithRelations | null> {
   const supabase = await getSupabase(client)
-  const { data, error } = await supabase.from('meetings').select(SELECT).eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from('meetings').select(DETAIL_SELECT).eq('id', id).maybeSingle()
   if (error) throw new Error(error.message || 'Failed to load meeting')
   return data ? normalize(data as RawRow) : null
+}
+
+export async function listMeetingActions(meetingId: string, client?: SupabaseClient): Promise<MeetingAction[]> {
+  const supabase = await getSupabase(client)
+  const { data, error } = await supabase
+    .from('meeting_actions')
+    .select('id, meeting_id, position, text, owner_text, due_text, due_date, assignee_person_id, status, task_id')
+    .eq('meeting_id', meetingId)
+    .order('position')
+  if (error) throw new Error(error.message || 'Failed to load actions')
+  return (data ?? []) as MeetingAction[]
+}
+
+async function listByIds(ids: string[], supabase: SupabaseClient): Promise<MeetingWithRelations[]> {
+  if (ids.length === 0) return []
+  const { data, error } = await supabase
+    .from('meetings')
+    .select(LIST_SELECT)
+    .in('id', ids)
+    .order('meeting_date', { ascending: false, nullsFirst: false })
+  if (error) throw new Error(error.message || 'Failed to load meetings')
+  return (data ?? []).map((r) => normalize(r as unknown as RawRow))
 }
 
 export async function listMeetingsForAccount(
@@ -89,16 +155,7 @@ export async function listMeetingsForAccount(
     .select('meeting_id')
     .eq('account_id', accountId)
   if (linkError) throw new Error(linkError.message || 'Failed to load meetings')
-  const ids = Array.from(new Set((links ?? []).map((l) => l.meeting_id as string)))
-  if (ids.length === 0) return []
-
-  const { data, error } = await supabase
-    .from('meetings')
-    .select(SELECT)
-    .in('id', ids)
-    .order('meeting_date', { ascending: false, nullsFirst: false })
-  if (error) throw new Error(error.message || 'Failed to load meetings')
-  return (data ?? []).map((r) => normalize(r as RawRow))
+  return listByIds(Array.from(new Set((links ?? []).map((l) => l.meeting_id as string))), supabase)
 }
 
 export async function listMeetingsForContact(
@@ -111,14 +168,35 @@ export async function listMeetingsForContact(
     .select('meeting_id')
     .eq('contact_id', contactId)
   if (linkError) throw new Error(linkError.message || 'Failed to load meetings')
-  const ids = (links ?? []).map((l) => l.meeting_id as string)
-  if (ids.length === 0) return []
+  return listByIds((links ?? []).map((l) => l.meeting_id as string), supabase)
+}
 
+export async function listMeetingsForEngagement(
+  engagementId: string,
+  projectIds: string[],
+  client?: SupabaseClient
+): Promise<MeetingWithRelations[]> {
+  const supabase = await getSupabase(client)
+  const filter = [`engagement_id.eq.${engagementId}`, ...projectIds.map((id) => `project_id.eq.${id}`)].join(',')
   const { data, error } = await supabase
     .from('meetings')
-    .select(SELECT)
-    .in('id', ids)
+    .select(LIST_SELECT)
+    .or(filter)
     .order('meeting_date', { ascending: false, nullsFirst: false })
   if (error) throw new Error(error.message || 'Failed to load meetings')
-  return (data ?? []).map((r) => normalize(r as RawRow))
+  return (data ?? []).map((r) => normalize(r as unknown as RawRow))
+}
+
+export async function listMeetingsForProject(
+  projectId: string,
+  client?: SupabaseClient
+): Promise<MeetingWithRelations[]> {
+  const supabase = await getSupabase(client)
+  const { data, error } = await supabase
+    .from('meetings')
+    .select(LIST_SELECT)
+    .eq('project_id', projectId)
+    .order('meeting_date', { ascending: false, nullsFirst: false })
+  if (error) throw new Error(error.message || 'Failed to load meetings')
+  return (data ?? []).map((r) => normalize(r as unknown as RawRow))
 }

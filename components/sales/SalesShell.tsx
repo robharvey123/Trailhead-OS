@@ -16,6 +16,7 @@ import {
   IconTasks,
   IconInbox,
   IconCalendar,
+  IconMeetings,
 } from '@/components/os/nav-icons'
 
 const ICON = 'h-[18px] w-[18px] shrink-0'
@@ -34,6 +35,7 @@ const ITEMS: Item[] = [
   { href: '/sales/tasks', label: 'My tasks', short: 'Tasks', icon: <IconTasks className={ICON} /> },
   { href: '/sales/outreach', label: 'Outreach', short: 'Outreach', icon: <IconOutreach className={ICON} /> },
   { href: '/sales/projects', label: 'Projects', short: 'Projects', icon: <IconProjects className={ICON} /> },
+  { href: '/sales/meetings', label: 'Meetings', short: 'Meetings', icon: <IconMeetings className={ICON} /> },
 ]
 
 function initials(name: string | null) {

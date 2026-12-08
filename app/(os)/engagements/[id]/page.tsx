@@ -15,6 +15,8 @@ import { mockupFontVars } from '@/lib/fonts'
 import type { Invoice } from '@/lib/types'
 import EngagementDetailClient, { type EngagementProjectRow } from '@/components/os/engagements/EngagementDetailClient'
 import EngagementDetailsPanel from '@/components/os/engagements/EngagementDetailsPanel'
+import MeetingsTimeline from '@/components/os/MeetingsTimeline'
+import { listMeetingsForEngagement } from '@/lib/db/meetings'
 
 export const metadata = { title: 'Engagement' }
 
@@ -69,10 +71,11 @@ export default async function EngagementDetailPage({ params }: { params: Promise
   const invoices = (invoicesRes.data ?? []) as Invoice[]
   const invoiceIds = invoices.map((i) => i.id)
 
-  const [minutesByTask, projectTaskRes, paymentsRes] = await Promise.all([
+  const [minutesByTask, projectTaskRes, paymentsRes, meetings] = await Promise.all([
     getTasksTimeTotals(tasks.map((t) => t.id), supabase).catch(() => ({})),
     projectIds.length ? supabase.from('engagement_tasks').select('project_id, status').in('project_id', projectIds) : Promise.resolve({ data: [] }),
     invoiceIds.length ? supabase.from('invoice_payments').select('invoice_id, amount, currency, paid_on, method').in('invoice_id', invoiceIds) : Promise.resolve({ data: [] }),
+    listMeetingsForEngagement(id, projectIds, supabase).catch(() => []),
   ])
 
   const taskTally = new Map<string, { total: number; done: number }>()
@@ -123,6 +126,14 @@ export default async function EngagementDetailPage({ params }: { params: Promise
         minutesByTask={minutesByTask}
         invoices={invoiceRows}
         detailsPanel={<EngagementDetailsPanel engagement={detail.engagement} accounts={accountOptions} />}
+        meetingCount={meetings.length}
+        meetingsPanel={
+          <MeetingsTimeline
+            meetings={meetings}
+            description="Meetings filed on this engagement or its projects."
+            emptyText="No meetings filed here yet. Pick this engagement on a meeting, or in Trailhead Notes' Send to OS."
+          />
+        }
       />
     </div>
   )

@@ -11,6 +11,8 @@ import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { mockupFontVars } from '@/lib/fonts'
 import ProjectDetailClient from '@/components/os/projects/ProjectDetailClient'
 import ProjectDetailsPanel from '@/components/os/projects/ProjectDetailsPanel'
+import MeetingsTimeline from '@/components/os/MeetingsTimeline'
+import { listMeetingsForProject } from '@/lib/db/meetings'
 
 export const metadata = { title: 'Project' }
 
@@ -23,7 +25,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const profile = await getCurrentProfile(supabase).catch(() => null)
   const isAdmin = roleIsAdmin(profile?.role)
 
-  const [engagements, projectTasks, people, projectTime, importsRes] = await Promise.all([
+  const [engagements, projectTasks, people, projectTime, importsRes, meetings] = await Promise.all([
     listEngagements({ excludeTerminal: true }, supabase).catch(() => []),
     listProjectTasks(id, supabase).catch(() => []),
     listPeople({ activeOnly: true }, supabase).catch(() => []),
@@ -31,6 +33,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     isAdmin
       ? supabase.from('roadmap_imports').select('id, source_filename, status, task_count_committed, created_at').eq('project_id', id).order('created_at', { ascending: false }).limit(10)
       : Promise.resolve({ data: [] }),
+    listMeetingsForProject(id, supabase).catch(() => []),
   ])
 
   // The linked engagement: for the header chip, the ledger's billing months and the task board.
@@ -84,6 +87,15 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         isAdmin={isAdmin}
         today={londonTodayIso()}
         detailsPanel={<ProjectDetailsPanel project={project} />}
+        meetingCount={meetings.length}
+        meetingsPanel={
+          <MeetingsTimeline
+            bare
+            meetings={meetings}
+            description="Meetings filed on this project."
+            emptyText="No meetings filed on this project yet."
+          />
+        }
       />
     </div>
   )
