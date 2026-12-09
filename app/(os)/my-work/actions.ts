@@ -316,3 +316,37 @@ export async function bulkUpdateTasks(ids: string[], patch: BulkTaskPatch): Prom
   }
   return { updated: rows.length }
 }
+
+/**
+ * Deletes tasks for good: the list's bulk bar, a row's menu and the task page.
+ * Comments, activity and read state go with them; logged time and meeting
+ * actions stay, unlinked. RLS decides which rows the caller may delete (admins,
+ * or the person who raised the task); the count says how many actually went.
+ */
+export async function deleteTasks(ids: string[]): Promise<{ deleted?: number; error?: string }> {
+  if (!Array.isArray(ids) || ids.length === 0) return { error: 'No tasks selected' }
+  if (ids.length > MAX_BULK_TASKS) return { error: `Too many at once (max ${MAX_BULK_TASKS})` }
+  if (!ids.every((id) => UUID_RE.test(id))) return { error: 'Invalid task id' }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in' }
+
+  const { data, error } = await supabase
+    .from('engagement_tasks')
+    .delete()
+    .in('id', ids)
+    .select('id, engagement_id, project_id, account_id, contact_id')
+  if (error) return { error: error.message }
+  const rows = data ?? []
+  if (rows.length === 0) return { error: "You can't delete these tasks" }
+
+  revalidateTask()
+  for (const r of rows) {
+    if (r.engagement_id) revalidatePath(`/engagements/${r.engagement_id}/tasks`)
+    if (r.project_id) revalidatePath(`/projects/${r.project_id}`)
+    if (r.account_id) revalidatePath(`/crm/accounts/${r.account_id}`)
+    if (r.contact_id) revalidatePath(`/crm/contacts/${r.contact_id}`)
+  }
+  return { deleted: rows.length }
+}

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { assignTask, moveTask, updateTask } from '@/app/(os)/my-work/actions'
+import { assignTask, deleteTasks, moveTask, updateTask } from '@/app/(os)/my-work/actions'
 import LabelPicker from '@/components/tasks/LabelPicker'
 import { dueLabel, londonTodayKey, reschedulePresets } from '@/lib/tasks/dates'
 import {
@@ -31,6 +31,8 @@ export default function TaskDetailControls({
   labels,
   availableLabels = [],
   people,
+  canDelete = false,
+  afterDeleteHref = '/tasks',
 }: {
   taskId: string
   status: EngagementTaskStatus
@@ -41,10 +43,22 @@ export default function TaskDetailControls({
   labels: string[]
   availableLabels?: string[]
   people: Named[]
+  /** Admins and the person who raised the task (matches the delete RLS policy). */
+  canDelete?: boolean
+  afterDeleteHref?: string
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  function remove() {
+    startTransition(async () => {
+      const res = await deleteTasks([taskId])
+      if (res.error) { setError(res.error); setConfirmDelete(false); return }
+      router.push(afterDeleteHref)
+    })
+  }
   const todayKey = londonTodayKey()
 
   function run(fn: () => Promise<{ error?: string }>) {
@@ -113,6 +127,20 @@ export default function TaskDetailControls({
       </div>
 
       {error ? <p role="alert" className="m-0 text-xs text-[var(--red)]">{error}</p> : null}
+
+      {canDelete ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] pt-3">
+          {confirmDelete ? (
+            <>
+              <span className="mr-auto text-xs text-[var(--text-2)]">Delete this task for good? Comments go with it.</span>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={() => setConfirmDelete(false)}>Keep</button>
+              <button type="button" className="btn btn-danger-solid btn-sm" disabled={pending} onClick={remove}>{pending ? 'Deleting…' : 'Delete'}</button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => setConfirmDelete(true)}>Delete task</button>
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }
