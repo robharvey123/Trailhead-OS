@@ -9,6 +9,9 @@ import { revolutIsSandbox } from '@/lib/revolut/client'
 import { getRevolutStatus } from '@/lib/revolut/sync'
 import { getStripe } from '@/lib/stripe/client'
 import { createClient } from '@/lib/supabase/server'
+import { createClient as createServiceClient } from '@/lib/supabase/service'
+import { getDriveStatus, type DriveStatus } from '@/lib/google/drive'
+import DriveSettingsActions from '@/components/os/settings/DriveSettingsActions'
 
 export const metadata = { title: 'Integrations' }
 export const dynamic = 'force-dynamic'
@@ -41,12 +44,26 @@ export default async function IntegrationsSettingsPage() {
       ? { tone: 'green', text: `${calendarEmails.length} connected` }
       : { tone: 'grey', text: 'Not connected' }
 
+  let drive: DriveStatus | null = null
+  let legacyUploads = 0
+  let driveFolders = 0
   let freeAgent: Awaited<ReturnType<typeof getFreeAgentStatus>> | null = null
   let revolut: Status | null = null
   let stripe: Status | null = null
   let directDebit: Status | null = null
   if (isAdmin) {
-    const [fa, rv, st] = await Promise.all([getFreeAgentStatus().catch(() => null), getRevolutStatus().catch(() => null), stripeStatus()])
+    const service = createServiceClient()
+    const [fa, rv, st, dr, legacy, folders] = await Promise.all([
+      getFreeAgentStatus().catch(() => null),
+      getRevolutStatus().catch(() => null),
+      stripeStatus(),
+      getDriveStatus().catch((err): DriveStatus => ({ state: 'error', message: err instanceof Error ? err.message : 'Drive check failed', serviceAccount: null, sharedDriveId: null })),
+      service.from('engagement_documents').select('id', { count: 'exact', head: true }).not('file_path', 'is', null).is('drive_file_id', null).eq('upload_state', 'live').then((r) => r.count ?? 0, () => 0),
+      service.from('drive_folders').select('id', { count: 'exact', head: true }).in('entity_type', ['engagement', 'project']).then((r) => r.count ?? 0, () => 0),
+    ])
+    drive = dr
+    legacyUploads = legacy
+    driveFolders = folders
     freeAgent = fa
     stripe = st
     revolut = !rv?.configured
@@ -79,6 +96,37 @@ export default async function IntegrationsSettingsPage() {
           </Link>
         }
       />
+
+      {isAdmin && drive ? (
+        <SettingsCard
+          title="Google Drive"
+          description={
+            drive.state === 'ready'
+              ? `Engagement and project files save to the ${drive.driveName} Shared Drive, in Clients > Account > Engagement > Project. ${driveFolders} record folder${driveFolders === 1 ? '' : 's'} so far; new records get one automatically.`
+              : drive.state === 'error'
+                ? `Drive is set up but not reachable: ${drive.message}`
+                : 'Store engagement and project files in a Trailhead Shared Drive. Add GOOGLE_DRIVE_SERVICE_ACCOUNT and GOOGLE_DRIVE_SHARED_DRIVE_ID in Vercel, then add the service account to the Shared Drive as a Content manager.'
+          }
+          status={
+            <SettingsPill tone={drive.state === 'ready' ? 'green' : drive.state === 'error' ? 'amber' : 'grey'}>
+              {drive.state === 'ready' ? 'Connected' : drive.state === 'error' ? 'Check access' : 'Not set up'}
+            </SettingsPill>
+          }
+          actions={
+            drive.state === 'ready' ? (
+              <a href={drive.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
+                Open Shared Drive
+              </a>
+            ) : null
+          }
+        >
+          {drive.state === 'ready' ? (
+            <DriveSettingsActions ready legacyCount={legacyUploads} />
+          ) : drive.serviceAccount ? (
+            <p className="text-xs text-[color:var(--text-3)]">Service account: {drive.serviceAccount}</p>
+          ) : null}
+        </SettingsCard>
+      ) : null}
 
       {isAdmin && revolut ? (
         <SettingsCard

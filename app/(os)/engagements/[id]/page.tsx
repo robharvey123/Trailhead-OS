@@ -17,6 +17,7 @@ import EngagementDetailClient, { type EngagementProjectRow } from '@/components/
 import EngagementDetailsPanel from '@/components/os/engagements/EngagementDetailsPanel'
 import MeetingsTimeline from '@/components/os/MeetingsTimeline'
 import { listMeetingsForEngagement } from '@/lib/db/meetings'
+import { driveConfigured } from '@/lib/google/drive'
 
 export const metadata = { title: 'Engagement' }
 
@@ -50,7 +51,7 @@ export default async function EngagementDetailPage({ params }: { params: Promise
     getAccounts({}, supabase).catch(() => []),
     supabase
       .from('engagement_documents')
-      .select('id, type, title, week_start, created_at, file_path, file_name, mime_type, size_bytes')
+      .select('id, type, title, week_start, created_at, file_path, file_name, mime_type, size_bytes, drive_file_id')
       .eq('engagement_id', id)
       .eq('upload_state', 'live')
       .order('created_at', { ascending: false }),
@@ -115,7 +116,8 @@ export default async function EngagementDetailPage({ params }: { params: Promise
         timeEntries={timeEntries}
         projects={projects}
         accounts={accountOptions}
-        documents={(docsRes.data ?? []) as Array<{ id: string; type: string; title: string | null; week_start: string | null; created_at: string; file_path: string | null; file_name: string | null; mime_type: string | null; size_bytes: number | null }>}
+        documents={(docsRes.data ?? []) as Array<{ id: string; type: string; title: string | null; week_start: string | null; created_at: string; file_path: string | null; file_name: string | null; mime_type: string | null; size_bytes: number | null; drive_file_id: string | null }>}
+        driveEnabled={driveConfigured()}
         approvals={approvals}
         linkCounts={linkCounts}
         contributors={contributors}

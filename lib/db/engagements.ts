@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { queueDriveFolder } from '@/lib/google/drive'
 import type {
   EngagementInput,
   EngagementStatus,
@@ -188,10 +189,12 @@ export async function upsertEngagement(input: EngagementInput, client?: Supabase
   if (input.id) {
     const { data, error } = await supabase.from('engagements').update(patch).eq('id', input.id).select(ENGAGEMENT_SELECT).single()
     if (error) throw new Error(error.message || 'Failed to update engagement')
+    if (Object.keys(patch).some((k) => ['name', 'code', 'end_client_account_id', 'billed_via_account_id'].includes(k))) queueDriveFolder('engagement', input.id)
     return data as unknown as EngagementWithRelations
   }
   const { data, error } = await supabase.from('engagements').insert(patch).select(ENGAGEMENT_SELECT).single()
   if (error) throw new Error(error.message || 'Failed to create engagement')
+  queueDriveFolder('engagement', (data as unknown as { id: string }).id)
   return data as unknown as EngagementWithRelations
 }
 

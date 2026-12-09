@@ -1,5 +1,7 @@
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { NextRequest, NextResponse } from 'next/server'
+import { recordEngagementDriveDoc } from '@/lib/drive/files'
+import { driveConfigured, ensureFolder, uploadToFolder } from '@/lib/google/drive'
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -40,6 +42,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 })
       if (file.size === 0) return NextResponse.json({ error: 'File is empty' }, { status: 400 })
       if (file.size > MAX_BYTES) return NextResponse.json({ error: 'File exceeds the 25 MB limit' }, { status: 400 })
+
+      // With Google Drive set up, uploads go to the engagement's Drive folder.
+      if (driveConfigured()) {
+        const { folderId } = await ensureFolder('engagement', id)
+        const driveFile = await uploadToFolder(folderId, file.name, file.type || 'application/octet-stream', Buffer.from(await file.arrayBuffer()))
+        const doc = await recordEngagementDriveDoc(id, driveFile)
+        return NextResponse.json({ document: doc }, { status: 201 })
+      }
 
       // Engagement-scoped path; timestamp keeps names unique within it.
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'file'

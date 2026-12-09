@@ -1,5 +1,7 @@
 import type { createClient as createServerClient } from '@/lib/supabase/server'
 import { supabaseService } from '@/lib/supabase/service'
+import { driveConfigured, ensureFolder, queueDriveFolder, uploadToFolder } from '@/lib/google/drive'
+import { moveEngagementDocToDrive, recordEngagementDriveDoc } from '@/lib/drive/files'
 import {
   CoworkApiError,
   findAccountByExactName,
@@ -452,6 +454,7 @@ export async function createEngagement(body: Record<string, unknown>) {
 
   const { data, error } = await supabaseService.from('engagements').insert(insert).select(ENGAGEMENT_SELECT).single()
   if (error) throw new CoworkApiError(error.message || 'Failed to create engagement', 500)
+  queueDriveFolder('engagement', (data as unknown as { id: string }).id)
   return formatEngagement(data as unknown as EngRow)
 }
 
@@ -531,6 +534,7 @@ export async function updateEngagement(ref: string, body: Record<string, unknown
 
   const { data, error } = await supabaseService.from('engagements').update(patch).eq('id', e.id).select(ENGAGEMENT_SELECT).single()
   if (error) throw new CoworkApiError(error.message || 'Failed to update engagement', 500)
+  if (Object.keys(patch).some((k) => ['name', 'code', 'end_client_account_id', 'billed_via_account_id'].includes(k))) queueDriveFolder('engagement', e.id)
   return formatEngagement(data as unknown as EngRow)
 }
 
@@ -736,7 +740,7 @@ export async function listEngagementDocuments(ref: string) {
   const e = await getEngagementRow(ref)
   const { data, error } = await supabaseService
     .from('engagement_documents')
-    .select('id, type, title, file_name, mime_type, size_bytes, week_start, created_at')
+    .select('id, type, title, file_name, mime_type, size_bytes, week_start, drive_web_url, created_at')
     .eq('engagement_id', e.id)
     // Reserved-but-unconfirmed uploads are not documents yet — see
     // createEngagementDocumentUpload. Every list filters them out.
@@ -776,6 +780,18 @@ export async function uploadEngagementDocument(
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'file'
   const path = `${e.id}/${Date.now()}-${safeName}`
   const mime = optionalString(body.mime_type) ?? guessMime(safeName)
+
+  // With Google Drive set up, the file goes to the engagement's Drive folder.
+  if (driveConfigured()) {
+    try {
+      const { folderId } = await ensureFolder('engagement', e.id)
+      const driveFile = await uploadToFolder(folderId, fileName, mime, bytes)
+      const doc = await recordEngagementDriveDoc(e.id, driveFile, optionalString(body.title))
+      return { document: doc as { id: string; title: string | null; file_name: string | null; mime_type: string | null; size_bytes: number | null; type: string; created_at: string }, engagement: { id: e.id, name: e.name } }
+    } catch (err) {
+      throw new CoworkApiError(err instanceof Error ? `Upload to Google Drive failed: ${err.message}` : 'Upload to Google Drive failed', 502)
+    }
+  }
 
   const { error: upErr } = await supabaseService.storage
     .from('engagement-docs')
@@ -956,6 +972,10 @@ export async function confirmEngagementDocumentUpload(documentId: string) {
     .single()
   if (updErr) throw new CoworkApiError(updErr.message || 'Failed to confirm the document', 500)
 
+  // Move it on into the engagement's Drive folder. If Drive is down the file
+  // stays in storage and still works; Settings > Integrations can move it later.
+  await moveEngagementDocToDrive(id).catch((err) => console.warn('[drive] confirm move', id, err))
+
   const e = await getEngagementRow(doc.engagement_id)
   return {
     document: updated as {
@@ -982,7 +1002,7 @@ export async function deleteEngagementDocument(ref: string, documentId: string) 
   const e = await getEngagementRow(ref)
   const { data: doc, error: loadErr } = await supabaseService
     .from('engagement_documents')
-    .select('id, type, title, file_name, file_path, mime_type, size_bytes, upload_state, created_at')
+    .select('id, type, title, file_name, file_path, drive_file_id, mime_type, size_bytes, upload_state, created_at')
     .eq('id', documentId)
     .eq('engagement_id', e.id)
     .maybeSingle()
@@ -990,6 +1010,11 @@ export async function deleteEngagementDocument(ref: string, documentId: string) 
   if (!doc) throw new CoworkApiError('Document not found on this engagement', 404)
 
   const filePath = (doc as { file_path: string | null }).file_path
+  const driveFileId = (doc as { drive_file_id?: string | null }).drive_file_id
+  if (driveFileId) {
+    const { trashDriveFile } = await import('@/lib/google/drive')
+    await trashDriveFile(driveFileId).catch(() => {})
+  }
   if (filePath) {
     await supabaseService.storage.from('engagement-docs').remove([filePath]).then(() => {}, () => {})
   }
