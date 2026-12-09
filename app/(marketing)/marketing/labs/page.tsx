@@ -11,7 +11,7 @@ import { buildMetadata } from '@/lib/seo'
 export const metadata: Metadata = buildMetadata({
   title: 'Trailhead Labs',
   description:
-    'The software products Trailhead builds, sells and runs: Engineer OS for UK field service teams, MVP Cricket for grassroots clubs, and MVP Golf for golf societies.',
+    'The software Trailhead builds, sells and runs: Engineer OS for UK field service teams, MVP Cricket for grassroots clubs and MVP Golf for golf societies.',
   path: '/labs',
   // Labs chases no keyword pool of its own. Each product's own domain is the
   // canonical home, and this page just routes to them.
