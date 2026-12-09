@@ -27,10 +27,11 @@ import type { EngagementTaskPriority, EngagementTaskStatus } from '@/lib/types'
  * - `column` is an alias for `status`, and `in-progress` maps to `in_progress`.
  * - `tags` is an alias for `labels`.
  * - `workstream`, `phase_id`, `start_date`, `due_time`, `estimated_hours`,
- *   `actual_hours`, `account_id`, `contact_id` and `is_master_todo` have no
- *   column on engagement_tasks and are ignored.
+ *   `actual_hours` and `is_master_todo` have no column on engagement_tasks
+ *   and are ignored. `account_id` and `contact_id` link the task to the CRM.
  *
- * New tasks need a project_id or engagement_id so they land on a board; the
+ * New tasks need a project_id, engagement_id, account_id or contact_id so
+ * they land somewhere visible; the
  * engagement is taken from the project when only project_id is given. They are
  * reported by, and by default assigned to, the owner's person record.
  */
@@ -51,6 +52,8 @@ export const TASK_PATCH_FIELDS = [
   'tags',
   'project_id',
   'engagement_id',
+  'account_id',
+  'contact_id',
   'assignee_person_id',
   'completed_at',
 ]
@@ -62,8 +65,6 @@ const IGNORED_LEGACY_FIELDS = new Set([
   'due_time',
   'estimated_hours',
   'actual_hours',
-  'account_id',
-  'contact_id',
   'is_master_todo',
 ])
 
@@ -195,6 +196,8 @@ export async function getCoworkTask(id: string): Promise<CoworkTask> {
 export interface ListCoworkTasksFilters {
   projectId?: string | null
   engagementId?: string | null
+  accountId?: string | null
+  contactId?: string | null
   status?: EngagementTaskStatus | null
   priority?: EngagementTaskPriority | null
   due?: CoworkTaskDueFilter
@@ -219,6 +222,8 @@ export async function listCoworkTasks(filters: ListCoworkTasksFilters = {}) {
 
   if (filters.projectId) query = query.eq('project_id', filters.projectId)
   if (filters.engagementId) query = query.eq('engagement_id', filters.engagementId)
+  if (filters.accountId) query = query.eq('account_id', filters.accountId)
+  if (filters.contactId) query = query.eq('contact_id', filters.contactId)
   if (filters.priority) query = query.eq('priority', filters.priority)
   if (filters.status) {
     query = query.eq('status', filters.status)
@@ -250,9 +255,13 @@ export async function createCoworkTask(body: Record<string, unknown>) {
   } else if (engagementId) {
     await assertExists('engagements', engagementId, 'engagement_id')
   }
-  if (!projectId && !engagementId) {
+  const accountId = body.account_id !== undefined ? nullableUuid(body.account_id, 'account_id') : null
+  const contactId = body.contact_id !== undefined ? nullableUuid(body.contact_id, 'contact_id') : null
+  if (accountId) await assertExists('accounts', accountId, 'account_id')
+  if (contactId) await assertExists('contacts', contactId, 'contact_id')
+  if (!projectId && !engagementId && !accountId && !contactId) {
     throw new CoworkApiError(
-      'project_id or engagement_id is required so the task lands on a board. Use list_projects to find one.',
+      'project_id, engagement_id, account_id or contact_id is required so the task lands somewhere. Use list_projects to find one.',
       400
     )
   }
@@ -289,6 +298,8 @@ export async function createCoworkTask(body: Record<string, unknown>) {
       labels,
       project_id: projectId,
       engagement_id: engagementId,
+      account_id: accountId,
+      contact_id: contactId,
       assignee_person_id: assignee,
       reporter_person_id: owner,
       position,
@@ -352,6 +363,17 @@ export async function updateCoworkTask(id: string, body: Record<string, unknown>
     const engagementId = nullableUuid(body.engagement_id, 'engagement_id')
     if (engagementId) await assertExists('engagements', engagementId, 'engagement_id')
     patch.engagement_id = engagementId
+  }
+
+  if (body.account_id !== undefined) {
+    const accountId = nullableUuid(body.account_id, 'account_id')
+    if (accountId) await assertExists('accounts', accountId, 'account_id')
+    patch.account_id = accountId
+  }
+  if (body.contact_id !== undefined) {
+    const contactId = nullableUuid(body.contact_id, 'contact_id')
+    if (contactId) await assertExists('contacts', contactId, 'contact_id')
+    patch.contact_id = contactId
   }
 
   if (Object.keys(patch).length === 0) {

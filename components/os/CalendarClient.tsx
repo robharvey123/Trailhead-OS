@@ -21,6 +21,7 @@ import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
 import { getWorkstreamAccentHex } from '@/lib/os'
 import { formatDateTime, formatTaskSchedule } from '@/lib/os'
+import { bulkUpdateTasks } from '@/app/(os)/my-work/actions'
 import type {
   CalendarEvent,
   Contact,
@@ -604,25 +605,18 @@ export default function CalendarClient({
           throw new Error('Task date is missing')
         }
 
+        // Tasks are date-only: a drop onto a time slot keeps just the day.
         const dueDate = formatLocalDate(arg.event.start)
-        const response = await apiFetch<{ task: TaskWithWorkstream }>(
-          `/api/tasks/${task.id}`,
-          {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              due_date: dueDate,
-              due_time: arg.event.allDay ? null : formatLocalTime(arg.event.start),
-            }),
-          }
-        )
+        const res = await bulkUpdateTasks([task.id], { dueDate })
+        if (res.error) throw new Error(res.error)
+        const moved: TaskWithWorkstream = { ...task, due_date: dueDate, due_time: null }
 
         setTasks((current) =>
-          current.map((entry) => (entry.id === task.id ? response.task : entry))
+          current.map((entry) => (entry.id === task.id ? moved : entry))
         )
 
         if (selectedItem?.type === 'task' && selectedItem.data.id === task.id) {
-          setSelectedItem({ type: 'task', data: response.task })
+          setSelectedItem({ type: 'task', data: moved })
         }
 
         return
@@ -986,14 +980,12 @@ export default function CalendarClient({
                   </div>
                 </dl>
 
-                {selectedTask.workstream_slug ? (
-                  <Link
-                    href={`/projects/${selectedTask.workstream_slug}`}
-                    className="btn btn-ghost"
-                  >
-                    View on board →
-                  </Link>
-                ) : null}
+                <Link
+                  href={`/my-work/${selectedTask.id}?from=/calendar`}
+                  className="btn btn-ghost"
+                >
+                  Open task →
+                </Link>
               </div>
             ) : selectedEvent ? (
               <div className="mt-8 space-y-6">

@@ -152,6 +152,7 @@ export async function DELETE(
   try {
     if (hardDelete) {
       if (cascade) {
+        await auth.supabase.from('engagement_tasks').delete().eq('project_id', id)
         await auth.supabase.from('tasks').delete().eq('project_id', id)
       }
       await deleteProject(id, auth.supabase)

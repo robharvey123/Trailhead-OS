@@ -1,12 +1,7 @@
 import { NextRequest } from 'next/server'
 import { validateCoworkToken } from '@/lib/cowork-auth'
-import {
-  TASK_SELECT,
-  formatContact,
-  formatTask,
-  getContactById,
-  jsonError,
-} from '@/lib/cowork-api'
+import { formatContact, getContactById, jsonError } from '@/lib/cowork-api'
+import { listCoworkTasks } from '@/lib/cowork-tasks'
 import { archiveCoworkContact, updateCoworkContact } from '@/lib/cowork-contacts'
 import { supabaseService } from '@/lib/supabase/service'
 
@@ -23,13 +18,7 @@ export async function GET(
     const contact = await getContactById(id)
 
     const [tasksResult, emailsResult] = await Promise.all([
-      supabaseService
-        .from('tasks')
-        .select(TASK_SELECT)
-        .eq('contact_id', id)
-        .order('due_date', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: false })
-        .limit(5),
+      listCoworkTasks({ contactId: id, limit: 5 }).then((data) => ({ data, error: null })),
       supabaseService
         .from('email_logs')
         .select('id, subject, from_address, to_addresses, snippet, direction, sent_at, received_at, created_at')
@@ -48,7 +37,7 @@ export async function GET(
 
     return Response.json({
       ...formatContact(contact),
-      recent_tasks: (tasksResult.data ?? []).map((row) => formatTask(row as never)),
+      recent_tasks: tasksResult.data ?? [],
       recent_emails: emailsResult.data ?? [],
     })
   } catch (error) {

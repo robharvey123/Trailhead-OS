@@ -5,9 +5,69 @@ import {
   type CreateCalendarEventInput,
 } from '@/lib/db/calendar-events'
 import { pushEventToGoogle } from '@/lib/google/calendar'
-import { getTasks } from '@/lib/db/tasks'
+import type { TaskWithWorkstream } from '@/lib/types'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 import { getApiKeyAuth } from '@/lib/api/auth'
+
+type CalendarSupabase = Awaited<ReturnType<typeof createSupabaseClient>>
+
+/**
+ * Tasks due in the range, from engagement_tasks (the live task table), shaped
+ * as the calendar's TaskWithWorkstream so the calendar UI is unchanged.
+ */
+async function loadCalendarTasks(supabase: CalendarSupabase, from: string, to: string): Promise<TaskWithWorkstream[]> {
+  const { data, error } = await supabase
+    .from('engagement_tasks')
+    .select('id, title, description, priority, status, due_date, project_id, account_id, contact_id, phase_id, labels, completed_at, created_at, updated_at, project:projects(name)')
+    .gte('due_date', from)
+    .lte('due_date', to)
+    .not('status', 'in', '(done,cancelled)')
+  if (error) throw new Error(error.message || 'Failed to load tasks')
+  type Row = {
+    id: string; title: string; description: string | null; priority: string; status: string; due_date: string | null
+    project_id: string | null; account_id: string | null; contact_id: string | null; phase_id: string | null
+    labels: string[] | null; completed_at: string | null; created_at: string; updated_at: string
+    project: { name: string } | { name: string }[] | null
+  }
+  return ((data ?? []) as unknown as Row[]).map((r) => {
+    const project = Array.isArray(r.project) ? r.project[0] ?? null : r.project
+    return {
+      id: r.id,
+      workstream_id: null,
+      column_id: null,
+      account_id: r.account_id,
+      contact_id: r.contact_id,
+      project_id: r.project_id,
+      phase_id: r.phase_id,
+      parent_task_id: null,
+      owner_user_id: null,
+      title: r.title,
+      description: r.description,
+      status: 'todo',
+      priority: (r.priority === 'normal' ? 'medium' : r.priority) as TaskWithWorkstream['priority'],
+      owner: null,
+      start_date: null,
+      due_date: r.due_date,
+      due_time: null,
+      estimated_hours: null,
+      actual_hours: null,
+      is_master_todo: false,
+      tags: r.labels ?? [],
+      sort_order: 0,
+      order_index: 0,
+      custom_fields: {},
+      completed_at: r.completed_at,
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+      workstream_slug: null,
+      workstream_label: null,
+      workstream_colour: null,
+      project_name: project?.name ?? null,
+      project_title: project?.name ?? null,
+      phase_name: null,
+    } as unknown as TaskWithWorkstream
+  })
+}
 
 async function getAuthenticatedSupabase() {
   const apiKeyAuth = await getApiKeyAuth()
@@ -88,13 +148,7 @@ export async function GET(request: NextRequest) {
 
     const [events, tasks] = await Promise.all([
       getCalendarEvents({ start_at_gte: start, start_at_lte: end }, auth.supabase),
-      getTasks(
-        {
-          due_date_from: dateKeyFromIso(start),
-          due_date_to: dateKeyFromIso(end),
-        },
-        auth.supabase
-      ),
+      loadCalendarTasks(auth.supabase, dateKeyFromIso(start), dateKeyFromIso(end)),
     ])
 
     return NextResponse.json({ events, tasks: tasks.filter((task) => task.due_date !== null) })

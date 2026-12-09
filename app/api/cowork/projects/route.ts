@@ -60,9 +60,10 @@ export async function GET(request: NextRequest) {
 
     const [tasksResult, milestonesResult] = await Promise.all([
       supabaseService
-        .from('tasks')
-        .select('id, project_id, completed_at')
-        .in('project_id', projectIds),
+        .from('engagement_tasks')
+        .select('id, project_id, completed_at, status')
+        .in('project_id', projectIds)
+        .neq('status', 'cancelled'),
       supabaseService
         .from('project_milestones')
         .select('id, project_id, name, date, completed')

@@ -45,6 +45,9 @@ export interface CreateTaskInput {
   priority?: EngagementTaskPriority
   dueDate?: string | null
   labels?: string[]
+  /** CRM links: the task shows on that account's or contact's page too. */
+  accountId?: string | null
+  contactId?: string | null
 }
 
 export async function createTask(input: CreateTaskInput): Promise<{ task?: EngagementTask; error?: string }> {
@@ -68,6 +71,8 @@ export async function createTask(input: CreateTaskInput): Promise<{ task?: Engag
       priority: input.priority ?? 'normal',
       due_date: input.dueDate || null,
       labels: input.labels ?? [],
+      account_id: input.accountId || null,
+      contact_id: input.contactId || null,
       created_by: user.id,
     })
     .select('*')
@@ -75,6 +80,8 @@ export async function createTask(input: CreateTaskInput): Promise<{ task?: Engag
   if (error) return { error: error.message }
   revalidateTask(data.engagement_id, data.id)
   if (input.projectId) revalidatePath(`/projects/records/${input.projectId}`)
+  if (input.accountId) revalidatePath(`/crm/accounts/${input.accountId}`)
+  if (input.contactId) revalidatePath(`/crm/contacts/${input.contactId}`)
 
   if (input.assigneePersonId) {
     const profile = await getCurrentProfile(supabase)

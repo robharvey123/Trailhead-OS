@@ -388,6 +388,11 @@ export interface EngagementTask {
   id: string
   engagement_id: string | null
   project_id?: string | null
+  /** CRM links (20261209090000_tasks_single_table). */
+  account_id?: string | null
+  contact_id?: string | null
+  /** Project plan phase, set by the AI planner. */
+  phase_id?: string | null
   title: string
   description: string | null
   status: EngagementTaskStatus

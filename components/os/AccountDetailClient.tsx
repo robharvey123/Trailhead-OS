@@ -10,13 +10,11 @@ import MeetingsTimeline from './MeetingsTimeline'
 import WhatsAppTimeline from './WhatsAppTimeline'
 import SyncMailButton from './SyncMailButton'
 import ProjectsSection from './ProjectsSection'
-import QuickAddTask from './QuickAddTask'
+import LinkedTasks from '@/components/tasks/LinkedTasks'
 import TouchpointTimeline from './TouchpointTimeline'
 import ComposeModal from './inbox/ComposeModal'
 import PageHeader from '@/components/ui/PageHeader'
-import { apiFetch } from '@/lib/api-fetch'
 import { formatCurrency } from '@/lib/format'
-import { formatTaskSchedule } from '@/lib/os'
 import type {
   Activity,
   EmailThread,
@@ -92,8 +90,6 @@ export default function AccountDetailClient({
   const [editing, setEditing] = useState(false)
   const [notes, setNotes] = useState(initialAccount.notes ?? '')
 
-  const openTasks = useMemo(() => account.recent_tasks.filter((t) => !t.completed_at), [account.recent_tasks])
-  const completedTasks = useMemo(() => account.recent_tasks.filter((t) => t.completed_at), [account.recent_tasks])
 
   const timeTotals = useMemo(() => {
     let minutes = 0
@@ -104,11 +100,6 @@ export default function AccountDetailClient({
     }
     return { minutes, amount }
   }, [timeEntries])
-
-  const contactOptions = useMemo(
-    () => (account.contacts ?? []).map((c) => ({ id: c.id, name: c.name })),
-    [account.contacts]
-  )
 
   async function saveNotesOnBlur() {
     if ((account.notes ?? '') === notes) return
@@ -272,26 +263,11 @@ export default function AccountDetailClient({
           {/* TASKS */}
           {tab === 'Tasks' ? (
             <div>
-              <QuickAddTask
-                workstream_id={account.workstream_id ?? null}
-                account_id={account.id}
-                placeholder="Add a task for this account..."
-                onCreated={() => router.refresh()}
+              <LinkedTasks
+                tasks={account.recent_tasks}
+                accountId={account.id}
+                placeholder="Add a task for this account, e.g. Chase reply fri !high"
               />
-              <div className="panel-section-title mt-4">Open</div>
-              {openTasks.length ? openTasks.map((t) => (
-                <div key={t.id} className="card mb-2">
-                  <div className="td-name">{t.title}</div>
-                  <div className="td-sub">Due: {formatTaskSchedule(t.due_date, t.due_time)}</div>
-                </div>
-              )) : <p className="text-sm text-[var(--text-3)]">No open tasks.</p>}
-              <div className="panel-section-title mt-4">Completed</div>
-              {completedTasks.length ? completedTasks.map((t) => (
-                <div key={t.id} className="card mb-2 opacity-70">
-                  <div className="td-name">{t.title}</div>
-                  <div className="td-sub">Completed {t.completed_at?.slice(0, 10)}</div>
-                </div>
-              )) : <p className="text-sm text-[var(--text-3)]">No completed tasks.</p>}
             </div>
           ) : null}
 
