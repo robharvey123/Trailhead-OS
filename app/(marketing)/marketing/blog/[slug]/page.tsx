@@ -19,6 +19,21 @@ import { BlogPostingJsonLd, BreadcrumbJsonLd } from '@/components/JsonLd'
 // each post, and every unknown slug, returned a 500 instead of the post or a 404.
 export const dynamic = 'force-dynamic'
 
+/**
+ * Each post belongs to one business. Studio posts link only to /studio and
+ * consulting posts only to /consulting, so each section builds its own
+ * topical cluster instead of the two pulling search intent across each other.
+ */
+function blogPostTrack(tags: string[]) {
+  if (tags.includes('studio')) {
+    return { href: '/studio', label: 'About Trailhead Studio', contactTrack: 'studio' }
+  }
+  if (tags.includes('consulting') || tags.includes('ngp')) {
+    return { href: '/consulting', label: 'About Trailhead Commercial', contactTrack: 'commercial' }
+  }
+  return null
+}
+
 function stripLeadingTitle(body: string) {
   return body.replace(/^\s*#\s[^\n]*\n+/, '')
 }
@@ -61,6 +76,8 @@ export default async function MarketingBlogPostPage({
   if (!post || !post.published) {
     notFound()
   }
+
+  const track = blogPostTrack(post.tags)
 
   return (
     <Reveal>
@@ -136,14 +153,26 @@ export default async function MarketingBlogPostPage({
               <p className="plan-data text-[var(--ink-3)]">
                 WRITTEN BY THE OPERATOR, NOT A CONTENT TEAM
               </p>
-              <div className="ticket-rule">
+              <div className="ticket-rule flex flex-wrap items-center gap-x-6 gap-y-3">
                 <Link
-                  href={buildMarketingHref('/contact', isLocalhost)}
+                  href={buildMarketingHref(
+                    track ? `/contact?track=${track.contactTrack}` : '/contact',
+                    isLocalhost
+                  )}
                   className="flash"
                 >
                   Start a conversation
                   <PlanIcon name="right" />
                 </Link>
+                {track ? (
+                  <Link
+                    href={buildMarketingHref(track.href, isLocalhost)}
+                    className="plan-label inline-flex items-center gap-2 text-[var(--ink-2)] transition-colors hover:text-[var(--flash)]"
+                  >
+                    {track.label}
+                    <PlanIcon name="right" size={13} />
+                  </Link>
+                ) : null}
               </div>
             </div>
           </div>

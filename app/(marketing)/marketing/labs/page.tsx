@@ -189,8 +189,8 @@ export default async function LabsPage() {
               Software we build, sell and run ourselves.
             </h1>
             <p className="plan-lede mt-7">
-              Live products with paying customers, which means we carry the
-              support, the billing and the uptime, the parts of software that
+              Products we own end to end, which means we carry the support,
+              the billing and the uptime, the parts of software that
               only show up long after launch. Each one has its own home;
               this page just points the way.
             </p>

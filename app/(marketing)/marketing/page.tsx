@@ -124,9 +124,11 @@ export default async function MarketingHomePage() {
               too.
             </h1>
             <p className="plan-lede mt-6">
-              Trailhead Holdings is two businesses run by one operator.
-              Commercial strategy for nicotine and FMCG brands. Bespoke software
-              for companies that have outgrown their spreadsheets.
+              Trailhead Holdings is three arms run by one operator. Trailhead
+              Commercial: NGP and FMCG consulting for nicotine and consumer
+              brands. Trailhead Studio: bespoke software for companies that have
+              outgrown their spreadsheets. Trailhead Labs: our own software
+              products.
             </p>
 
             <div className="mt-9 flex flex-wrap gap-3">
@@ -241,8 +243,8 @@ export default async function MarketingHomePage() {
           <div className="min-w-0">
             <h2 className="plan-h2 rack-target">And three products we run.</h2>
             <p className="plan-body mt-4">
-              Live products with paying customers, which means we carry the
-              support, the billing and the uptime.
+              Products we build, sell and run ourselves, which means we carry
+              the support, the billing and the uptime.
             </p>
 
             <div className="facings mt-8 sm:grid-cols-3">
