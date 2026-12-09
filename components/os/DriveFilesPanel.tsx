@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatBytes, formatDate } from '@/lib/documents/format'
+import DriveFilePreview from '@/components/os/DriveFilePreview'
 
 type DriveFile = {
   id: string
@@ -18,7 +19,7 @@ type FolderState =
   | { status: 'loading' }
   | { status: 'off' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; folderUrl: string; files: DriveFile[]; canDelete: boolean }
+  | { status: 'ready'; folderId: string; rootFolderId: string; folderUrl: string; files: DriveFile[]; canDelete: boolean; viewerEmail: string | null }
 
 const KIND: Array<[RegExp, string]> = [
   [/folder$/, 'Folder'],
@@ -60,19 +61,43 @@ export default function DriveFilesPanel({
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Folders opened inside the record's folder, outermost first (empty = the record's folder).
+  const [trail, setTrail] = useState<Array<{ id: string; name: string }>>([])
+  const [preview, setPreview] = useState<DriveFile | null>(null)
   const query = `target=${target}&id=${encodeURIComponent(id)}`
+  const current = trail.length ? trail[trail.length - 1].id : null
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/drive/folder?${query}`, { cache: 'no-store' })
+      const res = await fetch(`/api/drive/folder?${query}${current ? `&folder=${encodeURIComponent(current)}` : ''}`, { cache: 'no-store' })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error || 'Could not load the Drive folder')
       if (!body.configured) setState({ status: 'off' })
-      else setState({ status: 'ready', folderUrl: body.folderUrl, files: body.files ?? [], canDelete: !!body.canDelete })
+      else
+        setState({
+          status: 'ready',
+          folderId: body.folderId,
+          rootFolderId: body.rootFolderId ?? body.folderId,
+          folderUrl: body.folderUrl,
+          files: body.files ?? [],
+          canDelete: !!body.canDelete,
+          viewerEmail: body.viewerEmail ?? null,
+        })
     } catch (err) {
       setState({ status: 'error', message: err instanceof Error ? err.message : 'Could not load the Drive folder' })
     }
-  }, [query])
+  }, [query, current])
+
+  function openFolder(f: DriveFile) {
+    setState({ status: 'loading' })
+    setTrail((t) => [...t, { id: f.id, name: f.name }])
+  }
+
+  function goTo(depth: number) {
+    if (depth === trail.length) return
+    setState({ status: 'loading' })
+    setTrail((t) => t.slice(0, depth))
+  }
 
   useEffect(() => {
     void load()
@@ -95,7 +120,7 @@ export default function DriveFilesPanel({
         const done = await fetch('/api/drive/uploads/confirm', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ target, id, path: s.path, file_name: file.name, mime_type: file.type }),
+          body: JSON.stringify({ target, id, path: s.path, file_name: file.name, mime_type: file.type, folder_id: current }),
         })
         const d = await done.json().catch(() => ({}))
         if (!done.ok) throw new Error(d.error || 'Upload to Drive failed')
@@ -178,6 +203,26 @@ export default function DriveFilesPanel({
       {error ? <p className="mx-4 mt-3 rounded-md bg-[var(--red-soft,#fdecec)] px-3 py-2 text-xs text-[color:var(--red,#b42318)] sm:mx-5">{error}</p> : null}
       {uploading ? <p className="px-4 pt-3 text-xs text-[color:var(--text-3)] sm:px-5">Saving {uploading} to Drive…</p> : null}
 
+      {trail.length ? (
+        <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 px-4 pt-3 text-xs sm:px-5">
+          <button type="button" className="font-medium text-[color:var(--accent-strong)]" onClick={() => goTo(0)}>
+            {title}
+          </button>
+          {trail.map((f, i) => (
+            <span key={f.id} className="flex items-center gap-1">
+              <span className="text-[color:var(--text-3)]">/</span>
+              {i === trail.length - 1 ? (
+                <span className="font-medium text-[color:var(--text)]">{f.name}</span>
+              ) : (
+                <button type="button" className="font-medium text-[color:var(--accent-strong)]" onClick={() => goTo(i + 1)}>
+                  {f.name}
+                </button>
+              )}
+            </span>
+          ))}
+        </nav>
+      ) : null}
+
       <div className="mt-3 border-t border-[color:var(--border)]">
         {state.status === 'loading' ? (
           <div className="space-y-2 px-4 py-4 sm:px-5">
@@ -197,15 +242,18 @@ export default function DriveFilesPanel({
           <ul className="divide-y divide-[color:var(--border)]">
             {state.files.map((f) => (
               <li key={f.id} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--surface-2)] sm:px-5">
-                <a href={f.webViewLink ?? '#'} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-[color:var(--text)]">{f.name}</span>
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => (f.isFolder ? openFolder(f) : setPreview(f))} title={f.isFolder ? 'Open folder' : 'Preview'}>
+                  <span className="block truncate text-sm font-semibold text-[color:var(--text)]">
+                    {f.isFolder ? <FolderIcon /> : null}
+                    {f.name}
+                  </span>
                   <span className="block text-xs text-[color:var(--text-3)]">
                     {kindLabel(f.mimeType)}
                     {f.modifiedTime ? ` · ${formatDate(f.modifiedTime)}` : ''}
                     {f.modifiedBy ? ` · ${f.modifiedBy}` : ''}
                     {f.size ? ` · ${formatBytes(f.size)}` : ''}
                   </span>
-                </a>
+                </button>
                 <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                   {!f.isFolder && !f.mimeType.startsWith('application/vnd.google-apps.') ? (
                     <a href={`/api/drive/files/${f.id}?${query}`} className="btn btn-ghost btn-sm">
@@ -223,7 +271,23 @@ export default function DriveFilesPanel({
           </ul>
         )}
       </div>
+
+      <DriveFilePreview
+        file={preview}
+        streamUrl={(fileId) => `/api/drive/files/${fileId}?${query}`}
+        label={kindLabel}
+        viewerEmail={ready?.viewerEmail ?? null}
+        onClose={() => setPreview(null)}
+      />
     </section>
+  )
+}
+
+function FolderIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="mr-1.5 inline-block -translate-y-px align-middle text-[color:var(--text-3)]">
+      <path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z" />
+    </svg>
   )
 }
 

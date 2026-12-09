@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createClient as createServiceClient } from '@/lib/supabase/service'
-import { driveConfigured, ensureFolder, uploadToFolder, type DriveFile, type FolderEntity } from '@/lib/google/drive'
+import { driveConfigured, ensureFolder, fileIsUnder, uploadToFolder, type DriveFile, type FolderEntity } from '@/lib/google/drive'
 
 /**
  * Getting files into Drive without pushing them through a Vercel function body
@@ -60,13 +60,19 @@ export async function recordEngagementDriveDoc(engagementId: string, file: Drive
 }
 
 /** Copy a staged upload into the record's Drive folder, then remove the staged copy. */
-export async function finishStagingUpload(target: DriveTarget, id: string, path: string, fileName: string, mimeType: string | null) {
+export async function finishStagingUpload(target: DriveTarget, id: string, path: string, fileName: string, mimeType: string | null, intoFolderId?: string | null) {
   if (!path.startsWith(stagingPrefix(target, id)) || path.includes('..')) throw new Error('That upload does not belong to this record')
   const bytes = await downloadStored(path)
   if (bytes.length === 0) throw new Error('The file is empty')
   if (bytes.length > MAX_DRIVE_UPLOAD_BYTES) throw new Error('The file is over 50 MB')
 
-  const { folderId } = await ensureFolder(target, id)
+  const { folderId: recordFolderId } = await ensureFolder(target, id)
+  // Optionally into a subfolder of the record's folder (when browsing one in the panel).
+  let folderId = recordFolderId
+  if (intoFolderId && intoFolderId !== recordFolderId) {
+    if (!(await fileIsUnder(intoFolderId, recordFolderId))) throw new Error('That folder does not belong to this record')
+    folderId = intoFolderId
+  }
   const file = await uploadToFolder(folderId, fileName, mimeType || 'application/octet-stream', bytes)
   await createServiceClient().storage.from(BUCKET).remove([path]).then(() => {}, () => {})
 
