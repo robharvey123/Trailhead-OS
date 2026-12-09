@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import Board from '@/components/kanban/Board'
 import TaskForm from '@/components/tasks/TaskForm'
 import PageHeader from '@/components/ui/PageHeader'
-import { bulkUpdateTasks, createTask, type BulkTaskPatch } from '@/app/(os)/my-work/actions'
+import { bulkUpdateTasks, createTask, deleteTasks, type BulkTaskPatch } from '@/app/(os)/my-work/actions'
 import { addDays, dueLabel, reschedulePresets } from '@/lib/tasks/dates'
 import {
   bucketOf,
@@ -175,13 +175,37 @@ function MoreMenu({
   task,
   people,
   onPatch,
+  onDelete,
 }: {
   task: Task
   people: Named[]
   onPatch: (patch: BulkTaskPatch, message: string) => void
+  onDelete: () => void
 }) {
   const [waitName, setWaitName] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const waiting = task.labels.filter((l) => l.toLowerCase().startsWith('waiting-'))
+  const open = isOpen(task)
+  const deleteBlock = confirmDelete ? (
+    <div className="grid gap-1.5 border-t border-[var(--border)] px-1.5 pb-1 pt-2">
+      <p className="m-0 px-1 text-[12px] text-[var(--text-2)]">Delete this task for good? Comments go with it.</p>
+      <div className="flex gap-1.5">
+        <button type="button" className="btn btn-danger-solid btn-sm flex-1" onClick={onDelete}>Delete</button>
+        <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={() => setConfirmDelete(false)}>Keep</button>
+      </div>
+    </div>
+  ) : (
+    <button type="button" role="menuitem" className={`${menuItemCls} text-[var(--red-strong)]!`} onClick={() => setConfirmDelete(true)}>
+      Delete task
+    </button>
+  )
+  if (!open) {
+    return (
+      <div className={`${menuCls} top-full mt-1 w-64`} role="menu">
+        {deleteBlock}
+      </div>
+    )
+  }
   return (
     <div className={`${menuCls} top-full mt-1 w-64`} role="menu">
       {task.status === 'backlog' ? (
@@ -251,6 +275,7 @@ function MoreMenu({
           ) : null}
         </>
       ) : null}
+      {deleteBlock}
     </div>
   )
 }
@@ -268,6 +293,7 @@ function TaskRow({
   onComplete,
   onReopen,
   onPatch,
+  onDelete,
 }: {
   task: Task
   todayKey: string
@@ -280,6 +306,7 @@ function TaskRow({
   onComplete: () => void
   onReopen: () => void
   onPatch: (patch: BulkTaskPatch, message: string) => void
+  onDelete: () => void
 }) {
   const [menu, setMenu] = useState<'date' | 'more' | null>(null)
   const close = useCallback(() => setMenu(null), [])
@@ -385,7 +412,7 @@ function TaskRow({
               }}
             />
           </Popover>
-          {!done ? (
+          {(
             <Popover
               open={menu === 'more'}
               onClose={close}
@@ -409,9 +436,13 @@ function TaskRow({
                   close()
                   onPatch(patch, message)
                 }}
+                onDelete={() => {
+                  close()
+                  onDelete()
+                }}
               />
             </Popover>
-          ) : null}
+          )}
         </div>
       ) : null}
     </li>
@@ -424,18 +455,21 @@ function BulkBar({
   todayKey,
   people,
   onApply,
+  onDelete,
   onClear,
 }: {
   count: number
   todayKey: string
   people: Named[]
   onApply: (patch: BulkTaskPatch, message: string) => void
+  onDelete: () => void
   onClear: () => void
 }) {
-  const [menu, setMenu] = useState<'date' | 'priority' | 'assign' | null>(null)
+  type BulkMenu = 'date' | 'priority' | 'assign' | 'delete'
+  const [menu, setMenu] = useState<BulkMenu | null>(null)
   const close = useCallback(() => setMenu(null), [])
   const up = 'bottom-full mb-1'
-  const pick = (m: 'date' | 'priority' | 'assign') => setMenu(menu === m ? null : m)
+  const pick = (m: BulkMenu) => setMenu(menu === m ? null : m)
   return (
     <div className="sticky bottom-3 z-20 mx-auto mt-4 flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-card border border-[var(--border)] bg-[var(--navy)] px-3 py-2.5 text-white shadow-[var(--shadow-lg)]">
       <span className="mr-auto text-sm font-semibold">{count} selected</span>
@@ -488,6 +522,22 @@ function BulkBar({
           </div>
         </Popover>
       ) : null}
+      <Popover
+        anchor="static"
+        open={menu === 'delete'}
+        onClose={close}
+        trigger={<button type="button" className="btn btn-danger btn-sm" disabled={!count} aria-expanded={menu === 'delete'} onClick={() => pick('delete')}>Delete</button>}
+      >
+        <div className={`${menuCls} ${up} right-0 w-64 p-2`} role="dialog" aria-label="Confirm delete">
+          <p className="m-0 mb-2 text-[13px] text-[var(--text)]">
+            Delete {count} {count === 1 ? 'task' : 'tasks'} for good? Comments go with them. This can&apos;t be undone.
+          </p>
+          <div className="flex gap-1.5">
+            <button type="button" className="btn btn-danger-solid btn-sm flex-1" onClick={() => { close(); onDelete() }}>Delete {count}</button>
+            <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={close}>Keep</button>
+          </div>
+        </div>
+      </Popover>
       <button type="button" className="btn btn-text btn-sm text-white! hover:bg-white/10!" onClick={onClear}>Cancel</button>
     </div>
   )
@@ -855,6 +905,33 @@ export default function TasksClient({
     setSelecting(false)
   }
 
+  async function runDelete(ids: string[]) {
+    if (!ids.length) return
+    const before = rows
+    const idSet = new Set(ids)
+    setRows((current) => current.filter((t) => !idSet.has(t.id)))
+    const res = await deleteTasks(ids)
+    if (res.error) {
+      setRows(before)
+      toast.error(res.error)
+      return
+    }
+    const n = res.deleted ?? 0
+    if (n < ids.length) {
+      toast.warning(`Deleted ${n} of ${ids.length}. You can only delete tasks you raised.`)
+    } else {
+      toast.success(n === 1 ? 'Task deleted' : `${n} tasks deleted`)
+    }
+    router.refresh()
+  }
+
+  function deleteSelected() {
+    const ids = Array.from(selected)
+    setSelected(new Set())
+    setSelecting(false)
+    void runDelete(ids)
+  }
+
   function toggleSelect(id: string) {
     setSelected((cur) => {
       const next = new Set(cur)
@@ -1037,6 +1114,7 @@ export default function TasksClient({
                         onComplete={() => patchOne(t, { status: 'done' }, `Done: ${t.title}`)}
                         onReopen={() => patchOne(t, { status: 'backlog' }, `Reopened: ${t.title}`)}
                         onPatch={(patch, message) => patchOne(t, patch, message)}
+                        onDelete={() => void runDelete([t.id])}
                       />
                     ))}
                   </ul>
@@ -1071,6 +1149,7 @@ export default function TasksClient({
                         onComplete={() => {}}
                         onReopen={() => patchOne(t, { status: 'backlog' }, `Reopened: ${t.title}`)}
                         onPatch={(patch, message) => patchOne(t, patch, message)}
+                        onDelete={() => void runDelete([t.id])}
                       />
                     ))}
                   </ul>
@@ -1087,6 +1166,7 @@ export default function TasksClient({
           todayKey={todayKey}
           people={people}
           onApply={patchSelected}
+          onDelete={deleteSelected}
           onClear={() => { setSelected(new Set()); setSelecting(false) }}
         />
       ) : null}

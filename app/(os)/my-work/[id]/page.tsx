@@ -132,6 +132,8 @@ export default async function TaskDetailPage({
                 labels={task.labels}
                 availableLabels={availableLabels}
                 people={people.map((p) => ({ id: p.id, name: p.full_name }))}
+                canDelete={roleIsAdmin(profile.role) || task.reporter_person_id === profile.person_id}
+                afterDeleteHref={backHref}
               />
             ) : null}
 
