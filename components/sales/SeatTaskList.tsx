@@ -1,9 +1,11 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { addMyTask, setMyTaskStatus } from '@/app/(sales)/sales/tasks/actions'
 import { TASK_STATUS_LABELS, type SeatTask } from '@/lib/sales/team-data'
+import { londonTodayKey } from '@/lib/tasks/dates'
+import { parseQuickAdd } from '@/lib/tasks/quick-add'
 import type { EngagementTaskStatus } from '@/lib/types'
 
 const PRIORITY_TONE: Record<string, string> = { urgent: 'status-red', high: 'status-amber', normal: 'status-grey', low: 'status-grey' }
@@ -82,7 +84,11 @@ export function SeatTaskList({ tasks, canEdit, showProject = true, empty }: { ta
   )
 }
 
-/** One-line add: name, optional due date, optional project. */
+/**
+ * One-line add. Shorthand in the name fills the other fields: a day at the end
+ * ("fri", "tomorrow", "15/12"), !high or !urgent, and #project. The date box
+ * and project picker still work and win if set.
+ */
 export function AddSeatTask({ projects }: { projects: { id: string; name: string }[] }) {
   const router = useRouter()
   const [title, setTitle] = useState('')
@@ -90,12 +96,21 @@ export function AddSeatTask({ projects }: { projects: { id: string; name: string
   const [projectId, setProjectId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const parsed = useMemo(
+    () => parseQuickAdd(title, { todayKey: londonTodayKey(), projects: projects.map((p) => ({ ...p, engagement_id: null })) }),
+    [title, projects]
+  )
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     startTransition(async () => {
-      const res = await addMyTask({ title, dueDate: due || null, projectId: projectId || null })
+      const res = await addMyTask({
+        title: parsed.title || title,
+        dueDate: due || parsed.dueDate,
+        projectId: projectId || parsed.projectId,
+        priority: parsed.priority,
+      })
       if (!res.ok) return setError(res.error)
       setTitle('')
       setDue('')
@@ -104,20 +119,31 @@ export function AddSeatTask({ projects }: { projects: { id: string; name: string
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <input value={title} onChange={(e) => setTitle(e.target.value)} className="os-input min-w-[220px] flex-1" placeholder="Add a task" aria-label="Task name" />
-      <input value={due} onChange={(e) => setDue(e.target.value)} type="date" className="os-input w-auto" aria-label="Due date" />
-      {projects.length ? (
-        <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="os-select w-auto" aria-label="Project">
-          <option value="">No project</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
+    <form onSubmit={submit} className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} className="os-input min-w-0 flex-1 basis-56" placeholder="Add a task, e.g. Call Jo back fri !high" aria-label="Task name" enterKeyHint="done" />
+        <input value={due} onChange={(e) => setDue(e.target.value)} type="date" className="os-input w-auto" aria-label="Due date" />
+        {projects.length ? (
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="os-select w-auto min-w-0" aria-label="Project">
+            <option value="">No project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        ) : null}
+        <button type="submit" className="btn btn-primary btn-sm" disabled={pending || !title.trim()}>
+          {pending ? 'Adding…' : 'Add'}
+        </button>
+      </div>
+      {parsed.tokens.length ? (
+        <div className="flex flex-wrap gap-1.5" aria-live="polite">
+          {parsed.tokens.map((t) => (
+            <span key={`${t.kind}-${t.value}`} className="status-badge no-dot status-grey">
+              {t.kind === 'due' ? `Due ${t.label}` : t.label}
+            </span>
           ))}
-        </select>
+        </div>
       ) : null}
-      <button type="submit" className="btn btn-primary btn-sm" disabled={pending || !title.trim()}>
-        {pending ? 'Adding…' : 'Add'}
-      </button>
       {error ? <p className="w-full text-sm text-[color:var(--red-strong)]" role="alert">{error}</p> : null}
     </form>
   )

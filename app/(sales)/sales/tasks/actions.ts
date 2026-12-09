@@ -10,7 +10,7 @@ export type TaskActionResult = { ok: true } | { ok: false; error: string }
 const STATUSES: EngagementTaskStatus[] = ['backlog', 'in_progress', 'review', 'done']
 
 /** Add a task for yourself. RLS needs the Tasks switch on Edit; a project must be in your products. */
-export async function addMyTask(input: { title: string; dueDate?: string | null; projectId?: string | null }): Promise<TaskActionResult> {
+export async function addMyTask(input: { title: string; dueDate?: string | null; projectId?: string | null; priority?: string | null }): Promise<TaskActionResult> {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase)
   if (!profile?.person_id) return { ok: false, error: 'Your login is not linked to a person yet. Ask Rob to re-save your access.' }
@@ -35,7 +35,7 @@ export async function addMyTask(input: { title: string; dueDate?: string | null;
     reporter_person_id: profile.person_id,
     created_by: profile.id,
     status: 'backlog',
-    priority: 'normal',
+    priority: input.priority && ['low', 'normal', 'high', 'urgent'].includes(input.priority) ? input.priority : 'normal',
   })
   if (error) return { ok: false, error: error.code === '42501' ? 'You can view tasks but not add them.' : error.message }
   revalidatePath('/sales', 'layout')

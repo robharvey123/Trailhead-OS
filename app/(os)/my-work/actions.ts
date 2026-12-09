@@ -225,3 +225,87 @@ export async function markRead(taskId: string): Promise<{ error?: string }> {
   if (error) return { error: error.message }
   return {}
 }
+
+export interface BulkTaskPatch {
+  status?: EngagementTaskStatus
+  priority?: EngagementTaskPriority
+  /** undefined leaves it; null clears it. */
+  dueDate?: string | null
+  assigneePersonId?: string | null
+  /** Labels to add and remove, applied per task so other labels are kept. */
+  addLabels?: string[]
+  removeLabels?: string[]
+}
+
+const MAX_BULK_TASKS = 200
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * One change applied to many tasks: the list's bulk bar, and the single-row
+ * reschedule and waiting toggles (which are just a bulk of one). RLS decides
+ * which rows the caller may touch; rows it may not are left as they were.
+ */
+export async function bulkUpdateTasks(ids: string[], patch: BulkTaskPatch): Promise<{ updated?: number; error?: string }> {
+  if (!Array.isArray(ids) || ids.length === 0) return { error: 'No tasks selected' }
+  if (ids.length > MAX_BULK_TASKS) return { error: `Too many at once (max ${MAX_BULK_TASKS})` }
+  if (!ids.every((id) => UUID_RE.test(id))) return { error: 'Invalid task id' }
+  if (patch.dueDate && !DATE_RE.test(patch.dueDate)) return { error: 'Invalid date' }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in' }
+
+  const update: Record<string, unknown> = {}
+  if (patch.status !== undefined) update.status = patch.status
+  if (patch.priority !== undefined) update.priority = patch.priority
+  if (patch.dueDate !== undefined) update.due_date = patch.dueDate
+  if (patch.assigneePersonId !== undefined) update.assignee_person_id = patch.assigneePersonId
+
+  const labelChange = (patch.addLabels?.length ?? 0) + (patch.removeLabels?.length ?? 0) > 0
+  let rows: { id: string; engagement_id: string | null; title: string; labels: string[] | null }[] = []
+
+  if (Object.keys(update).length > 0) {
+    const { data, error } = await supabase
+      .from('engagement_tasks')
+      .update(update)
+      .in('id', ids)
+      .select('id, engagement_id, title, labels')
+    if (error) return { error: error.message }
+    rows = data ?? []
+  }
+
+  if (labelChange) {
+    if (rows.length === 0) {
+      const { data, error } = await supabase.from('engagement_tasks').select('id, engagement_id, title, labels').in('id', ids)
+      if (error) return { error: error.message }
+      rows = data ?? []
+    }
+    const remove = new Set((patch.removeLabels ?? []).map((l) => l.toLowerCase()))
+    for (const row of rows) {
+      const current = row.labels ?? []
+      const next = current.filter((l) => !remove.has(l.toLowerCase()))
+      for (const add of patch.addLabels ?? []) {
+        if (!next.some((l) => l.toLowerCase() === add.toLowerCase())) next.push(add)
+      }
+      if (next.join('\u0000') === current.join('\u0000')) continue
+      const { error } = await supabase.from('engagement_tasks').update({ labels: next }).eq('id', row.id)
+      if (error) return { error: error.message }
+    }
+  }
+
+  const engagements = new Set(rows.map((r) => r.engagement_id).filter(Boolean) as string[])
+  revalidateTask()
+  for (const e of engagements) revalidatePath(`/engagements/${e}/tasks`)
+
+  if (patch.assigneePersonId) {
+    const profile = await getCurrentProfile(supabase)
+    if (patch.assigneePersonId !== profile?.person_id) {
+      const name = profile?.display_name || 'Someone'
+      for (const row of rows) {
+        void notifyAssignment(row.id, row.title, patch.assigneePersonId, user.id, name).catch(() => {})
+      }
+    }
+  }
+  return { updated: rows.length }
+}
