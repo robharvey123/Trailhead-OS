@@ -53,8 +53,8 @@ copied as (
   select
     t.title,
     t.description,
-    'backlog',
-    case t.priority when 'medium' then 'normal' when 'urgent' then 'urgent' when 'high' then 'high' when 'low' then 'low' else 'normal' end,
+    'backlog'::public.engagement_task_status,
+    case t.priority when 'medium' then 'normal' when 'urgent' then 'urgent' when 'high' then 'high' when 'low' then 'low' else 'normal' end::public.engagement_task_priority,
     t.due_date,
     coalesce(t.tags, '{}'),
     coalesce(t.order_index, t.sort_order, 0),
