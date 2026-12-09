@@ -10,7 +10,7 @@ import { getCompanySettings } from '@/lib/company-settings'
 import { listProjectsByContact, listProjectsByAccount } from '@/lib/db/projects'
 import { listEngagements } from '@/lib/db/engagements'
 import { getQuotes } from '@/lib/db/quotes'
-import { getTasks } from '@/lib/db/tasks'
+import { listLinkedTasks } from '@/lib/db/engagement-tasks'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
 import type { Workstream } from '@/lib/types'
@@ -40,7 +40,7 @@ export default async function ContactDetailPage({
     getContactById(id, supabase).catch(() => null),
     getWorkstreams(supabase).catch(() => []),
     getAccounts({}, supabase).catch(() => []),
-    getTasks({ contact_id: id }, supabase).catch(() => []),
+    listLinkedTasks({ contactId: id }, supabase).catch(() => []),
     enquiryPromise,
     touchpointsPromise,
     listProjectsByContact(id, supabase).catch(() => []),

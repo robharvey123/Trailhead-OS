@@ -8,11 +8,12 @@ import type {
   Invoice,
   QuoteStatus,
   QuoteWithRelations,
-  TaskWithWorkstream,
+  EngagementTaskWithRelations,
   Touchpoint,
 } from '@/lib/types'
 import type { QuoteListItem } from '@/lib/types'
 import { getQuoteById } from './quotes'
+import { listLinkedTasks } from './engagement-tasks'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
@@ -29,7 +30,7 @@ export interface AccountListItem extends AccountWithRelations {
 
 export interface AccountDetail extends AccountWithRelations {
   recent_quotes: QuoteWithRelations[]
-  recent_tasks: TaskWithWorkstream[]
+  recent_tasks: EngagementTaskWithRelations[]
   invoices: Invoice[]
   source_enquiry: Enquiry | null
   touchpoints: Touchpoint[]
@@ -168,12 +169,9 @@ export async function getAccountById(
       .select('*')
       .eq('account_id', id)
       .order('created_at', { ascending: false }),
-    supabase
-      .from('tasks')
-      .select('*, workstreams(slug, label, colour)')
-      .eq('account_id', id)
-      .order('updated_at', { ascending: false })
-      .limit(12),
+    listLinkedTasks({ accountId: id }, supabase)
+      .then((data) => ({ data, error: null as { message?: string } | null }))
+      .catch((err: unknown) => ({ data: null, error: { message: err instanceof Error ? err.message : String(err) } })),
     supabase
       .from('quotes')
       .select('id')
@@ -239,7 +237,7 @@ export async function getAccountById(
     contacts: (contactsResult.data ?? []) as ContactAccountRow[],
     quotes: resolvedQuotes,
     recent_quotes: resolvedQuotes,
-    recent_tasks: (tasksResult.data ?? []) as TaskWithWorkstream[],
+    recent_tasks: tasksResult.data ?? [],
     invoices: (invoicesResult.data ?? []) as Invoice[],
     source_enquiry: (enquiryResult.data as Enquiry | null) ?? null,
     touchpoints: (touchpointsResult.data ?? []) as Touchpoint[],

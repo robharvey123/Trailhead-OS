@@ -1096,11 +1096,13 @@ export const listTasksTool = defineTool({
 export const createTaskTool = defineTool({
   name: 'create_task',
   description:
-    'Create a task. Needs project_id (preferred, use list_projects) or engagement_id; the engagement is taken from the project. Assigned to Rob unless assignee_person_id is given. status backlog|in_progress|review|done (default backlog), priority low|normal|high|urgent (default normal).',
+    'Create a task. Needs project_id (preferred, use list_projects), engagement_id, or a CRM link (account_id / contact_id); the engagement is taken from the project. Assigned to Rob unless assignee_person_id is given. status backlog|in_progress|review|done (default backlog), priority low|normal|high|urgent (default normal).',
   inputSchema: z.object({
     title: z.string().min(1),
     project_id: z.string().uuid().optional(),
     engagement_id: z.string().uuid().optional(),
+    account_id: z.string().uuid().optional(),
+    contact_id: z.string().uuid().optional(),
     description: z.string().optional(),
     status: engagementTaskStatus.optional(),
     priority: taskPriority.optional(),
@@ -1125,7 +1127,7 @@ export const createTaskTool = defineTool({
 export const updateTaskTool = defineTool({
   name: 'update_task',
   description:
-    'Patch a task. Any of: title, description, status (backlog|in_progress|review|done|cancelled; done stamps completed_at), priority (low|normal|high|urgent), due_date, labels, project_id (also moves it to that project\'s engagement), engagement_id, assignee_person_id. null clears a nullable field.',
+    'Patch a task. Any of: title, description, status (backlog|in_progress|review|done|cancelled; done stamps completed_at), priority (low|normal|high|urgent), due_date, labels, project_id (also moves it to that project\'s engagement), engagement_id, account_id, contact_id, assignee_person_id. null clears a nullable field.',
   inputSchema: z.object({
     id: z.string().min(1),
     title: z.string().optional(),
@@ -1136,6 +1138,8 @@ export const updateTaskTool = defineTool({
     labels: z.array(z.string()).optional(),
     project_id: z.string().uuid().nullable().optional(),
     engagement_id: z.string().uuid().nullable().optional(),
+    account_id: z.string().uuid().nullable().optional(),
+    contact_id: z.string().uuid().nullable().optional(),
     assignee_person_id: z.string().uuid().nullable().optional(),
   }),
   handler: async ({ id, ...rest }) => {

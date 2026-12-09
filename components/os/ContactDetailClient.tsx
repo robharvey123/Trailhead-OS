@@ -15,7 +15,7 @@ import WorkstreamBadge from './WorkstreamBadge'
 import PageHeader from '@/components/ui/PageHeader'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
-import { formatTaskSchedule } from '@/lib/os'
+import LinkedTasks from '@/components/tasks/LinkedTasks'
 import { calculateTotals } from '@/lib/types'
 import type {
   Account,
@@ -24,7 +24,7 @@ import type {
   EmailThread,
   ProjectListItem,
   QuoteListItem,
-  TaskWithWorkstream,
+  EngagementTaskWithRelations,
   Touchpoint,
   WhatsAppConversationWithMessages,
   Workstream,
@@ -63,7 +63,7 @@ export default function ContactDetailClient({
   initialContact: ContactWithRelations
   workstreams: Workstream[]
   accounts: Account[]
-  linkedTasks: TaskWithWorkstream[]
+  linkedTasks: EngagementTaskWithRelations[]
   linkedQuotes: QuoteListItem[]
   sourceEnquiryId: string | null
   initialTouchpoints: Touchpoint[]
@@ -746,40 +746,16 @@ export default function ContactDetailClient({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="os-section-title">Linked tasks</h2>
-            <p className="text-sm text-[color:var(--text-2)]">Tasks currently tied to this contact.</p>
+            <p className="text-sm text-[color:var(--text-2)]">Tasks linked to this contact. They also show on Tasks.</p>
           </div>
           <Link href="/tasks" className="text-sm text-[color:var(--text-2)] transition hover:text-[color:var(--text)]">
-            Open master tasks
+            Open Tasks
           </Link>
         </div>
 
-        {linkedTasks.length === 0 ? (
-          <div className="mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-8 text-sm text-[color:var(--text-3)]">
-            No tasks are linked to this contact yet.
-          </div>
-        ) : (
-          <div className="mt-4 space-y-3">
-            {linkedTasks.map((task) => (
-              <div key={task.id} className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-[color:var(--text)]">{task.title}</p>
-                    <p className="mt-1 text-sm text-[color:var(--text-2)]">
-                      Due: {formatTaskSchedule(task.due_date, task.due_time)}
-                    </p>
-                  </div>
-                  {task.workstream_label ? (
-                    <WorkstreamBadge
-                      label={task.workstream_label}
-                      slug={task.workstream_slug}
-                      colour={task.workstream_colour}
-                    />
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="mt-4">
+          <LinkedTasks tasks={linkedTasks} contactId={contact.id} placeholder="Add a task for this contact, e.g. Call back tomorrow" />
+        </div>
       </div>
     </div>
   )

@@ -38,21 +38,16 @@ export async function GET(request: NextRequest) {
 
   const { data: events } = await eventsQuery
 
-  let tasksQuery = supabaseService
-    .from('tasks')
-    .select(`
-      *,
-      workstreams(label, slug)
-    `)
-    .not('due_date', 'is', null)
-    .is('completed_at', null)
-    .order('due_date', { ascending: true })
-
-  if (workstreamId) {
-    tasksQuery = tasksQuery.eq('workstream_id', workstreamId)
-  }
-
-  const { data: tasks } = await tasksQuery
+  // engagement_tasks is the live task table. The workstream filter applies to
+  // events and milestones only: tasks no longer carry a workstream.
+  const { data: tasks } = workstreamId
+    ? { data: [] as Array<{ id: string; title: string; description: string | null; priority: string; due_date: string; project: { name: string } | { name: string }[] | null }> }
+    : await supabaseService
+        .from('engagement_tasks')
+        .select('id, title, description, priority, due_date, project:projects(name)')
+        .not('due_date', 'is', null)
+        .not('status', 'in', '(done,cancelled)')
+        .order('due_date', { ascending: true })
 
   let milestonesQuery = supabaseService
     .from('project_milestones')
@@ -97,15 +92,13 @@ export async function GET(request: NextRequest) {
   }
 
   for (const task of tasks || []) {
-    const workstreamLabel = Array.isArray((task as { workstreams?: { label: string }[] }).workstreams)
-      ? (task as { workstreams?: { label: string }[] }).workstreams?.[0]?.label
-      : (task as { workstreams?: { label: string } }).workstreams?.label
+    const project = Array.isArray(task.project) ? task.project[0] : task.project
     const priorityEmoji = {
       urgent: '🔴',
       high: '🟠',
-      medium: '🟡',
+      normal: '🟡',
       low: '🟢',
-    }[(task.priority as string) ?? 'medium'] ?? '⚪'
+    }[(task.priority as string) ?? 'normal'] ?? '⚪'
 
     cal.createEvent({
       id: `task-${task.id}`,
@@ -113,10 +106,10 @@ export async function GET(request: NextRequest) {
       end: new Date(`${task.due_date}T23:59:59`),
       allDay: true,
       summary: `${priorityEmoji} ${task.title}`,
-      description: [task.description, workstreamLabel ? `Workstream: ${workstreamLabel}` : null, `Priority: ${task.priority}`]
+      description: [task.description, project?.name ? `Project: ${project.name}` : null, `Priority: ${task.priority}`]
         .filter(Boolean)
         .join('\n'),
-      url: `${process.env.NEXT_PUBLIC_APP_URL}/tasks`,
+      url: `${process.env.NEXT_PUBLIC_APP_URL}/my-work/${task.id}`,
     })
   }
 

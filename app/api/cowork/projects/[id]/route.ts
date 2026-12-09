@@ -1,11 +1,7 @@
 import { NextRequest } from 'next/server'
 import { validateCoworkToken } from '@/lib/cowork-auth'
-import {
-  TASK_SELECT,
-  formatTask,
-  getProjectById,
-  jsonError,
-} from '@/lib/cowork-api'
+import { getProjectById, jsonError } from '@/lib/cowork-api'
+import { listCoworkTasks } from '@/lib/cowork-tasks'
 import { updateCoworkProject } from '@/lib/cowork-projects'
 import { supabaseService } from '@/lib/supabase/service'
 
@@ -32,12 +28,7 @@ export async function GET(
         .select('id, name, description, date, completed, completed_at')
         .eq('project_id', id)
         .order('date', { ascending: true }),
-      supabaseService
-        .from('tasks')
-        .select(TASK_SELECT)
-        .eq('project_id', id)
-        .order('due_date', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: true }),
+      listCoworkTasks({ projectId: id, includeClosed: true, limit: 1000 }).then((data) => ({ data, error: null })),
     ])
 
     if (phasesResult.error) {
@@ -52,18 +43,15 @@ export async function GET(
       throw tasksResult.error
     }
 
-    const tasks = tasksResult.data ?? []
-    const completedCount = tasks.filter((task) => Boolean(task.completed_at)).length
+    const tasks = (tasksResult.data ?? []).filter((task) => task.status !== 'cancelled')
+    const completedCount = tasks.filter((task) => task.status === 'done').length
     const progress = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0
-    const upcomingTasks = tasks
-      .filter((task) => task.due_date && !task.completed_at)
-      .slice(0, 5)
-      .map((task) => formatTask(task as never))
+    const upcomingTasks = tasks.filter((task) => task.due_date && task.status !== 'done').slice(0, 5)
 
     const phases = await Promise.all(
       (phasesResult.data ?? []).map(async (phase) => {
         const { count, error } = await supabaseService
-          .from('tasks')
+          .from('engagement_tasks')
           .select('id', { count: 'exact', head: true })
           .eq('phase_id', phase.id)
 

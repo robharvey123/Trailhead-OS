@@ -1371,7 +1371,7 @@ export async function accountCounts(accountIds: string[]) {
   if (accountIds.length === 0) return empty
   const [contactsRes, tasksRes] = await Promise.all([
     supabaseService.from('contacts').select('account_id').in('account_id', accountIds),
-    supabaseService.from('tasks').select('account_id').in('account_id', accountIds).is('completed_at', null),
+    supabaseService.from('engagement_tasks').select('account_id').in('account_id', accountIds).not('status', 'in', '(done,cancelled)'),
   ])
   const tally = (rows: Array<{ account_id: string | null }> | null) => {
     const m = new Map<string, number>()

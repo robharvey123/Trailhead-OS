@@ -144,17 +144,6 @@ export async function planProjectFromBrief(input: PlanProjectInput) {
     },
   ]
 
-  const { data: backlogColumn, error: columnError } = await supabaseService
-    .from('board_columns')
-    .select('id')
-    .eq('workstream_id', input.workstreamId)
-    .eq('label', 'Backlog')
-    .maybeSingle()
-
-  if (columnError) {
-    throw new Error(columnError.message || 'Failed to resolve project backlog column')
-  }
-
   const { data: insertedPhases, error: phaseError } = await supabaseService
     .from('project_phases')
     .insert(
@@ -187,20 +176,27 @@ export async function planProjectFromBrief(input: PlanProjectInput) {
     throw new Error(milestoneError.message || 'Failed to create project milestones')
   }
 
+  // Tasks go to engagement_tasks, the table behind /tasks and the dashboard.
+  // (They used to go to the old `tasks` table, where nothing showed them.)
+  const { data: projectRow } = await supabaseService
+    .from('projects')
+    .select('engagement_id')
+    .eq('id', input.projectId)
+    .maybeSingle()
+
   const { data: insertedTasks, error: taskError } = await supabaseService
-    .from('tasks')
+    .from('engagement_tasks')
     .insert(
       tasks.map((task, index) => ({
-        workstream_id: input.workstreamId,
         project_id: input.projectId,
+        engagement_id: (projectRow?.engagement_id as string | null) ?? null,
         phase_id: phaseIds.get(task.phaseIndex) ?? null,
-        column_id: backlogColumn?.id ?? null,
         title: task.title,
         description: `${task.description}\n\nPhase: ${phaseIds.get(task.phaseIndex) ? phases[task.phaseIndex].name : 'Project'}`,
-        priority: task.priority,
-        start_date: task.start_date,
+        priority: task.priority === 'medium' ? 'normal' : task.priority,
+        status: 'backlog',
         due_date: task.due_date,
-        sort_order: index,
+        position: index,
       }))
     )
     .select('id')

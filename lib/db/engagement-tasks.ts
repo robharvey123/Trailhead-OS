@@ -367,3 +367,27 @@ export async function listTaskListRows(
   if (error) throw new Error(error.message || 'Failed to load tasks')
   return (data ?? []) as unknown as EngagementTaskWithRelations[]
 }
+
+/**
+ * Tasks linked to a CRM account or contact: open ones plus anything finished
+ * in the last 30 days, for the Tasks section on those pages.
+ */
+export async function listLinkedTasks(
+  link: { accountId?: string; contactId?: string },
+  client?: SupabaseClient
+): Promise<EngagementTaskWithRelations[]> {
+  if (!link.accountId && !link.contactId) return []
+  const supabase = await getSupabase(client)
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  let query = supabase
+    .from('engagement_tasks')
+    .select(TASK_SELECT)
+    .or(`status.in.(backlog,in_progress,review),completed_at.gte.${since}`)
+  query = link.accountId ? query.eq('account_id', link.accountId) : query.eq('contact_id', link.contactId as string)
+  const { data, error } = await query
+    .order('due_date', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(error.message || 'Failed to load linked tasks')
+  return (data ?? []) as unknown as EngagementTaskWithRelations[]
+}
