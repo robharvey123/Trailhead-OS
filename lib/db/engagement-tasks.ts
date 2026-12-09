@@ -345,3 +345,25 @@ export async function listTaskActivity(taskId: string, client?: SupabaseClient):
   if (error) throw new Error(error.message || 'Failed to load activity')
   return (data ?? []) as unknown as EngagementTaskActivity[]
 }
+
+/**
+ * Everything the /tasks list needs in one query: every open task the caller can
+ * see (RLS scopes it), plus anything finished in the last `doneDays` days so a
+ * mis-tap can be undone and the day's progress stays visible.
+ */
+export async function listTaskListRows(
+  client?: SupabaseClient,
+  doneDays = 14
+): Promise<EngagementTaskWithRelations[]> {
+  const supabase = await getSupabase(client)
+  const since = new Date(Date.now() - doneDays * 86_400_000).toISOString()
+  const { data, error } = await supabase
+    .from('engagement_tasks')
+    .select(TASK_SELECT)
+    .or(`status.in.(backlog,in_progress,review),completed_at.gte.${since}`)
+    .order('due_date', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(1000)
+  if (error) throw new Error(error.message || 'Failed to load tasks')
+  return (data ?? []) as unknown as EngagementTaskWithRelations[]
+}

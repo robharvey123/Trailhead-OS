@@ -1,20 +1,23 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getCurrentProfile } from '@/lib/auth/roles'
-import { listMyTasks } from '@/lib/db/engagement-tasks'
+import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import { listTaskListRows } from '@/lib/db/engagement-tasks'
 import { listPeople } from '@/lib/db/people'
 import { listEngagements } from '@/lib/db/engagements'
+import { londonTodayKey } from '@/lib/tasks/dates'
 import { mockupFontVars } from '@/lib/fonts'
 import PageHeader from '@/components/ui/PageHeader'
-import MyWorkClient from '../my-work/MyWorkClient'
+import TasksClient from './TasksClient'
 
 export const metadata = { title: 'Tasks' }
 
 export const dynamic = 'force-dynamic'
 
-// /tasks now serves the engagement_tasks views (assigned to me / reported by me /
-// all my engagements). The legacy `tasks` master list previously rendered here;
-// the new views are canonical, and /my-work redirects here.
+const ENDED_PROJECT_STATUSES = new Set(['completed', 'cancelled'])
+
+// /tasks is the one list of engagement_tasks: grouped by when they're due, with
+// quick add, one-tap done, reschedule and bulk edit. /my-work redirects here and
+// /my-work/[id] is still the task page.
 export default async function TasksPage() {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase)
@@ -33,23 +36,33 @@ export default async function TasksPage() {
     )
   }
 
-  const personId = profile.person_id
-  const [assigned, reported, engagementTasks, people, engagements] = await Promise.all([
-    listMyTasks('assigned', personId, supabase).catch(() => []),
-    listMyTasks('reported', personId, supabase).catch(() => []),
-    listMyTasks('engagements', personId, supabase).catch(() => []),
+  const [tasks, people, engagements, projectsRes] = await Promise.all([
+    listTaskListRows(supabase).catch(() => []),
     listPeople({ activeOnly: true }, supabase).catch(() => []),
     listEngagements({ status: 'Active' }, supabase).catch(() => []),
+    supabase.from('projects').select('id, name, engagement_id, status').order('name'),
   ])
+
+  const projects = ((projectsRes.data ?? []) as { id: string; name: string; engagement_id: string | null; status: string | null }[])
+    .filter((p) => !ENDED_PROJECT_STATUSES.has(p.status ?? ''))
+    .map((p) => ({ id: p.id, name: p.name, engagement_id: p.engagement_id }))
+
+  const me = people.find((p) => p.id === profile.person_id)
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
-      <MyWorkClient
-        currentPersonId={personId}
-        assigned={assigned}
-        reported={reported}
-        engagementTasks={engagementTasks}
+      <TasksClient
+        tasks={tasks}
+        todayKey={londonTodayKey()}
+        me={{
+          personId: profile.person_id,
+          fullName: me?.full_name ?? profile.display_name ?? '',
+          // In a one-operator business an unassigned task is the owner's, the
+          // same rule the dashboard uses. Everyone else sees only their own.
+          ownsUnassigned: roleIsAdmin(profile.role),
+        }}
         people={people.map((p) => ({ id: p.id, name: p.full_name }))}
+        projects={projects}
         engagements={engagements.map((e) => ({ id: e.id, name: e.name }))}
       />
     </div>

@@ -3,6 +3,8 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { assignTask, moveTask, updateTask } from '@/app/(os)/my-work/actions'
+import LabelPicker from '@/components/tasks/LabelPicker'
+import { dueLabel, londonTodayKey, reschedulePresets } from '@/lib/tasks/dates'
 import {
   ENGAGEMENT_TASK_PRIORITIES,
   ENGAGEMENT_TASK_PRIORITY_LABELS,
@@ -14,6 +16,11 @@ import {
 
 type Named = { id: string; name: string }
 
+/**
+ * The editable fields on the task page, laid out as a labelled grid (two
+ * columns on a phone, four on a wide screen) with one-tap date presets and
+ * label chips instead of a comma-separated box.
+ */
 export default function TaskDetailControls({
   taskId,
   status,
@@ -22,6 +29,7 @@ export default function TaskDetailControls({
   priority,
   dueDate,
   labels,
+  availableLabels = [],
   people,
 }: {
   taskId: string
@@ -31,12 +39,13 @@ export default function TaskDetailControls({
   priority: EngagementTaskPriority
   dueDate: string | null
   labels: string[]
+  availableLabels?: string[]
   people: Named[]
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
-  const [labelText, setLabelText] = useState(labels.join(', '))
+  const todayKey = londonTodayKey()
 
   function run(fn: () => Promise<{ error?: string }>) {
     startTransition(async () => {
@@ -46,43 +55,64 @@ export default function TaskDetailControls({
     })
   }
 
-  const sel = 'filter-select'
-  const labelCls = 'os-label'
+  const sel = 'os-select w-full'
+  const field = 'grid min-w-0 gap-1'
+  const lab = 'os-label'
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <label className={labelCls}>Status</label>
-      <select className={sel} value={status} disabled={pending} onChange={(e) => run(() => moveTask(taskId, e.target.value as EngagementTaskStatus, position))}>
-        {ENGAGEMENT_TASK_STATUSES.map((s) => (<option key={s} value={s}>{ENGAGEMENT_TASK_STATUS_LABELS[s]}</option>))}
-      </select>
+    <div className="card grid gap-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <label className={field}>
+          <span className={lab}>Status</span>
+          <select className={sel} value={status} disabled={pending} onChange={(e) => run(() => moveTask(taskId, e.target.value as EngagementTaskStatus, position))}>
+            {ENGAGEMENT_TASK_STATUSES.map((s) => (<option key={s} value={s}>{ENGAGEMENT_TASK_STATUS_LABELS[s]}</option>))}
+          </select>
+        </label>
+        <label className={field}>
+          <span className={lab}>Priority</span>
+          <select className={sel} value={priority} disabled={pending} onChange={(e) => run(() => updateTask(taskId, { priority: e.target.value as EngagementTaskPriority }))}>
+            {ENGAGEMENT_TASK_PRIORITIES.map((p) => (<option key={p} value={p}>{ENGAGEMENT_TASK_PRIORITY_LABELS[p]}</option>))}
+          </select>
+        </label>
+        <label className={field}>
+          <span className={lab}>Assignee</span>
+          <select className={sel} value={assigneePersonId ?? ''} disabled={pending} onChange={(e) => run(() => assignTask(taskId, e.target.value || null))}>
+            <option value="">Unassigned</option>
+            {people.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
+          </select>
+        </label>
+        <label className={field}>
+          <span className={lab}>Due{dueDate ? ` · ${dueLabel(dueDate, todayKey)}` : ''}</span>
+          <input type="date" className="os-input w-full min-w-0" value={dueDate ?? ''} disabled={pending} onChange={(e) => run(() => updateTask(taskId, { dueDate: e.target.value || null }))} />
+        </label>
+      </div>
 
-      <label className={labelCls}>Assignee</label>
-      <select className={sel} value={assigneePersonId ?? ''} disabled={pending} onChange={(e) => run(() => assignTask(taskId, e.target.value || null))}>
-        <option value="">— unassigned</option>
-        {people.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-      </select>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick due dates">
+        {reschedulePresets(todayKey).map((p) => {
+          const on = (p.value ?? null) === (dueDate ?? null)
+          return (
+            <button
+              key={p.label}
+              type="button"
+              disabled={pending || on}
+              onClick={() => run(() => updateTask(taskId, { dueDate: p.value }))}
+              className={`rounded-pill border px-3 py-1.5 text-xs font-semibold ${on ? 'border-[var(--accent-strong)] bg-[var(--accent-dim)] text-[var(--accent-strong)]' : 'border-[var(--border)] text-[var(--text-2)] hover:border-[var(--border-light)]'}`}
+            >
+              {p.label}
+            </button>
+          )
+        })}
+      </div>
 
-      <label className={labelCls}>Priority</label>
-      <select className={sel} value={priority} disabled={pending} onChange={(e) => run(() => updateTask(taskId, { priority: e.target.value as EngagementTaskPriority }))}>
-        {ENGAGEMENT_TASK_PRIORITIES.map((p) => (<option key={p} value={p}>{ENGAGEMENT_TASK_PRIORITY_LABELS[p]}</option>))}
-      </select>
+      <div className={field}>
+        <span className={lab}>Labels</span>
+        <LabelPicker
+          available={availableLabels}
+          selected={labels}
+          onChange={(next) => run(() => updateTask(taskId, { labels: next }))}
+        />
+      </div>
 
-      <label className={labelCls}>Due</label>
-      <input type="date" className={sel} value={dueDate ?? ''} disabled={pending} onChange={(e) => run(() => updateTask(taskId, { dueDate: e.target.value || null }))} />
-
-      <label className={labelCls}>Labels</label>
-      <input
-        className={`${sel} min-w-[160px]`}
-        value={labelText}
-        disabled={pending}
-        placeholder="comma-separated"
-        onChange={(e) => setLabelText(e.target.value)}
-        onBlur={() => {
-          const next = labelText.split(',').map((l) => l.trim()).filter(Boolean)
-          if (next.join('') !== labels.join('')) run(() => updateTask(taskId, { labels: next }))
-        }}
-      />
-
-      {error ? <span className="text-xs text-[var(--red)]">{error}</span> : null}
+      {error ? <p role="alert" className="m-0 text-xs text-[var(--red)]">{error}</p> : null}
     </div>
   )
 }

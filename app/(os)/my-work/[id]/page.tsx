@@ -15,6 +15,7 @@ import TaskDescriptionEditor from '@/components/tasks/TaskDescriptionEditor'
 import TaskTimer from '@/components/tasks/TaskTimer'
 import TaskTimeLog from '@/components/tasks/TaskTimeLog'
 import TaskStatusBadge from '@/components/tasks/TaskStatusBadge'
+import TaskDoneButton from '@/components/tasks/TaskDoneButton'
 import {
   ENGAGEMENT_TASK_PRIORITY_LABELS,
   ENGAGEMENT_TASK_STATUS_LABELS,
@@ -47,7 +48,8 @@ function activityText(a: EngagementTaskActivity): string {
 
 /** A board route gets "Back to board"; anything else (e.g. a project detail) gets "Back". */
 function looksLikeBoard(path: string): boolean {
-  return path === '/my-work' || path.endsWith('/tasks')
+  const bare = path.split('?')[0]
+  return bare === '/my-work' || bare === '/tasks' || bare.endsWith('/tasks')
 }
 
 export default async function TaskDetailPage({
@@ -72,8 +74,8 @@ export default async function TaskDetailPage({
   const safeFrom = from && from.startsWith('/') ? from : null
   const backHref =
     safeFrom ??
-    (roleIsAdmin(profile.role) && task.engagement_id ? `/engagements/${task.engagement_id}/tasks` : '/my-work')
-  const backLabel = !safeFrom || looksLikeBoard(safeFrom) ? 'Back to board' : 'Back'
+    (roleIsAdmin(profile.role) && task.engagement_id ? `/engagements/${task.engagement_id}/tasks` : '/tasks')
+  const backLabel = backHref.split('?')[0] === '/tasks' ? 'Back to tasks' : looksLikeBoard(backHref) ? 'Back to board' : 'Back'
 
   const [comments, activity, people, runningTimer, timeSummary, timeEntries] = await Promise.all([
     listTaskComments(id, supabase).catch(() => []),
@@ -91,6 +93,15 @@ export default async function TaskDetailPage({
     defaultBillable = eng?.is_billable ?? true
   }
 
+  // Labels already used on this engagement (or project), offered as chips.
+  let availableLabels: string[] = []
+  if (task.engagement_id || task.project_id) {
+    let q = supabase.from('engagement_tasks').select('labels').limit(500)
+    q = task.engagement_id ? q.eq('engagement_id', task.engagement_id) : q.eq('project_id', task.project_id as string)
+    const { data: rows } = await q
+    availableLabels = Array.from(new Set(((rows ?? []) as { labels: string[] | null }[]).flatMap((r) => r.labels ?? []))).sort((a, b) => a.localeCompare(b))
+  }
+
   // Opening the detail clears the unread cursor for this person.
   if (profile.person_id) await markRead(id).catch(() => {})
 
@@ -105,6 +116,7 @@ export default async function TaskDetailPage({
         back={{ href: backHref, label: backLabel }}
         title={canEdit ? <TaskTitleEditor taskId={task.id} title={task.title} /> : task.title}
         description={<TaskStatusBadge status={task.status} />}
+        actions={canEdit ? <TaskDoneButton taskId={task.id} status={task.status} /> : undefined}
       />
       <div className="panel overflow-hidden">
         <div className="grid grid-cols-1 gap-[18px] p-4 sm:p-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -118,6 +130,7 @@ export default async function TaskDetailPage({
                 priority={task.priority}
                 dueDate={task.due_date}
                 labels={task.labels}
+                availableLabels={availableLabels}
                 people={people.map((p) => ({ id: p.id, name: p.full_name }))}
               />
             ) : null}
@@ -152,6 +165,7 @@ export default async function TaskDetailPage({
             <div className="card">
               <div className="panel-section-title">Details</div>
               <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[13px]">
+                {task.project ? (<><dt className="field-label">Project</dt><dd><Link href={`/projects/records/${task.project.id}`}>{task.project.name}</Link></dd></>) : null}
                 <dt className="field-label">Engagement</dt><dd>{task.engagement ? <Link href={`/engagements/${task.engagement.id}/tasks`}>{task.engagement.name}</Link> : '—'}</dd>
                 <dt className="field-label">Reporter</dt><dd>{task.reporter?.full_name ?? '—'}</dd>
                 <dt className="field-label">Completed</dt><dd className="td-num">{fmtDate(task.completed_at)}</dd>
