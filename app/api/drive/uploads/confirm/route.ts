@@ -15,13 +15,14 @@ export async function POST(request: NextRequest) {
     const id = typeof body.id === 'string' ? body.id : ''
     const path = typeof body.path === 'string' ? body.path : ''
     const fileName = typeof body.file_name === 'string' ? body.file_name.trim() : ''
+    const intoFolder = typeof body.folder_id === 'string' && body.folder_id ? body.folder_id : null
     const mime = typeof body.mime_type === 'string' && body.mime_type ? body.mime_type : null
     if (!isDriveTarget(body.target) || !id || !path || !fileName) return NextResponse.json({ error: 'target, id, path and file_name are required' }, { status: 400 })
 
     const access = await recordAccess(supabase, user.id, body.target, id)
     if (!access.visible) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-    const file = await finishStagingUpload(body.target, id, path, fileName, mime)
+    const file = await finishStagingUpload(body.target, id, path, fileName, mime, intoFolder)
     return NextResponse.json({ file }, { status: 201 })
   } catch (error) {
     console.error('[drive] confirm upload', error)
