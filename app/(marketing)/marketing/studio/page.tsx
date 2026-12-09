@@ -4,18 +4,26 @@ import type { Metadata } from 'next'
 import PlanIcon from '@/components/marketing/PlanIcon'
 import PlateSlot from '@/components/marketing/PlateSlot'
 import Reveal from '@/components/marketing/Reveal'
-import { BreadcrumbJsonLd, ProfessionalServiceJsonLd } from '@/components/JsonLd'
+import {
+  BreadcrumbJsonLd,
+  FaqPageJsonLd,
+  ProfessionalServiceJsonLd,
+} from '@/components/JsonLd'
 import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { absoluteUrl, buildMetadata } from '@/lib/seo'
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Trailhead Studio: Bespoke Software & Web Apps',
+  title: 'Bespoke Software & App Development UK',
   description:
-    'Trailhead Studio designs and builds bespoke software for UK businesses: internal tools, offline field apps, client portals and web apps, all built in-house.',
+    'Bespoke software and app development for UK businesses that have outgrown spreadsheets. Written scope, fixed price, live in week one, you own the code.',
   path: '/studio',
   // This page owns the software keyword pool; /consulting owns the consulting
   // pool and the homepage carries brand terms only.
   keywords: [
+    'bespoke software development',
+    'bespoke software development UK',
+    'bespoke app development',
+    'custom software development UK',
     'bespoke software development Essex',
     'internal tools development UK',
     'offline field service app',
@@ -378,11 +386,13 @@ export default async function StudioPage() {
   return (
     <div>
       <BreadcrumbJsonLd items={[{ name: 'Studio', path: '/studio' }]} />
+      <FaqPageJsonLd items={faqs} />
       <ProfessionalServiceJsonLd
         name="Trailhead Studio"
         description="Bespoke software for UK businesses: internal tools, offline-capable field apps, client portals, marketing sites and full web app builds, designed and built in-house."
         url={absoluteUrl('/studio')}
         serviceTypes={[
+          'Bespoke software development',
           'Bespoke web application development',
           'Internal tools development',
           'Offline-first field app development',
@@ -399,7 +409,12 @@ export default async function StudioPage() {
           </div>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
             <div className="min-w-0">
+              {/* The eyebrow sits inside the H1 so the heading carries the
+                  page's core search term without changing the display line. */}
               <h1 className="plan-display rack">
+                <span className="plan-data mb-4 block text-[var(--ink-3)]">
+                  Bespoke software and app development
+                </span>
                 Websites and apps designed to do a job, not just look good.
               </h1>
               <p className="plan-lede mt-7">
