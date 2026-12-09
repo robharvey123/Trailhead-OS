@@ -6,6 +6,8 @@ import { requireModule } from '@/lib/auth/seat-guard'
 import { canUse } from '@/lib/auth/access'
 import { getSeatProject } from '@/lib/sales/team-data'
 import { createClient } from '@/lib/supabase/server'
+import { driveConfigured } from '@/lib/google/drive'
+import DriveFilesPanel from '@/components/os/DriveFilesPanel'
 
 export const metadata = { title: 'Project' }
 export const dynamic = 'force-dynamic'
@@ -40,6 +42,7 @@ export default async function SeatProjectPage({ params }: { params: Promise<{ id
           ) : null}
         </section>
         <div className="space-y-5">
+          {driveConfigured() ? <DriveFilesPanel target="project" id={project.id} title="Files" description="This project's folder in the Trailhead Shared Drive." /> : null}
           <section className="os-card px-5 py-4">
             <h2 className="text-base font-semibold text-[color:var(--text)]">Milestones</h2>
             {project.milestones.length === 0 ? (

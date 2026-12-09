@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { queueDriveFolder } from '@/lib/google/drive'
 import type {
   Account,
   Contact,
@@ -471,6 +472,7 @@ export async function createProject(
     throw new Error(error.message || 'Failed to create project')
   }
 
+  queueDriveFolder('project', (data as Project).id)
   return data as Project
 }
 
@@ -497,6 +499,7 @@ export async function updateProject(
     throw new Error(error.message || 'Failed to update project')
   }
 
+  if (Object.keys(payload).some((k) => ['name', 'title', 'account_id', 'engagement_id'].includes(k))) queueDriveFolder('project', id)
   return data as Project
 }
 

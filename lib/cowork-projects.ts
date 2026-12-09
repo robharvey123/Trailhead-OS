@@ -1,3 +1,4 @@
+import { queueDriveFolder } from '@/lib/google/drive'
 import {
   CoworkApiError,
   PROJECT_SELECT,
@@ -118,6 +119,7 @@ export async function createCoworkProject(body: Record<string, unknown>) {
     .select('id, name')
     .single()
   if (error) throw new CoworkApiError(error.message || 'Failed to create project', 500)
+  queueDriveFolder('project', project.id as string)
 
   // Link before planning so any tickets minted later inherit the engagement.
   if (body.engagement_id !== undefined && body.engagement_id !== null) {
@@ -295,6 +297,7 @@ export async function updateCoworkProject(id: string, body: Record<string, unkno
     .single()
 
   if (error) throw new CoworkApiError(error.message || 'Failed to update project', 500)
+  if (Object.keys(patch).some((k) => ['name', 'title', 'account_id', 'engagement_id'].includes(k))) queueDriveFolder('project', id)
 
   void recordCoworkWrite({
     action: 'update',

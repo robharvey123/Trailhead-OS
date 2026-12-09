@@ -20,6 +20,7 @@ import {
 import { STAGE_PILL } from '@/components/os/invoices/stage'
 import type { InvoiceRow } from '@/lib/invoices/list'
 import DocumentPreviewDrawer from '@/components/os/engagements/DocumentPreviewDrawer'
+import DriveFilesPanel from '@/components/os/DriveFilesPanel'
 import { HoursBar, TONE_TEXT } from '@/components/os/engagements/EngagementsClient'
 import type { EngagementDetail, EngagementLinkCounts } from '@/lib/db/engagements'
 import type { EngagementTouchpoint } from '@/lib/db/touchpoints'
@@ -48,7 +49,7 @@ import {
 } from '@/lib/types'
 
 type Named = { id: string; name: string }
-type EngagementDoc = { id: string; type: string; title: string | null; week_start: string | null; created_at: string; file_path: string | null; file_name: string | null; mime_type: string | null; size_bytes: number | null }
+type EngagementDoc = { id: string; type: string; title: string | null; week_start: string | null; created_at: string; file_path: string | null; file_name: string | null; mime_type: string | null; size_bytes: number | null; drive_file_id?: string | null }
 export type EngagementProjectRow = { id: string; name: string; status: string; end: string | null; tasks: number; done: number }
 
 const APPROVAL_TONE: Record<string, string> = { Open: 'amber', Approved: 'green', Declined: 'red', Withdrawn: 'grey' }
@@ -112,6 +113,7 @@ export default function EngagementDetailClient({
   projects,
   accounts,
   documents = [],
+  driveEnabled = false,
   approvals: initialApprovals = [],
   linkCounts,
   contributors: initialContributors = [],
@@ -131,6 +133,8 @@ export default function EngagementDetailClient({
   projects: EngagementProjectRow[]
   accounts: Named[]
   documents?: EngagementDoc[]
+  /** Google Drive storage is set up: uploads go to the engagement's Drive folder. */
+  driveEnabled?: boolean
   approvals?: ApprovalRequestWithRelations[]
   linkCounts: EngagementLinkCounts
   contributors?: EngagementContributorWithPerson[]
@@ -456,6 +460,8 @@ export default function EngagementDetailClient({
   const openTasks = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length
   const showTier1 = milestones.length > 0 || e.performance_fee_default != null
   const weekly = documents.filter((d) => d.type === 'weekly_update')
+  // Files kept in Drive are listed by the Drive panel (straight from the folder).
+  const localDocs = driveEnabled ? documents.filter((d) => !d.drive_file_id) : documents
   const attention = attentionFor(
     {
       status: e.status,
@@ -958,12 +964,24 @@ export default function EngagementDetailClient({
           {/* DOCUMENTS: uploads, generated reports and information requests */}
           {tab === 'documents' ? (
             <div className="space-y-6">
+              {driveEnabled ? (
+                <DriveFilesPanel
+                  target="engagement"
+                  id={e.id}
+                  description="Contracts, annexes, decks and anything else for this engagement, saved in the Trailhead Shared Drive. Files added in Drive show up here too."
+                  onChange={() => router.refresh()}
+                />
+              ) : null}
+
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-[color:var(--text-3)]">Contracts, annexes, weekly updates and anything else for this engagement. Up to 25 MB.</p>
+                <p className="text-sm text-[color:var(--text-3)]">
+                  {driveEnabled ? 'Reports and older uploads kept in Trailhead OS.' : 'Contracts, annexes, weekly updates and anything else for this engagement. Up to 25 MB.'}
+                </p>
                 <div className="flex gap-2">
                   <Link className="btn btn-ghost btn-sm" href={`/engagements/${e.id}/reports`}>
                     Generate report
                   </Link>
+                  {driveEnabled ? null : (
                   <label className={`btn btn-primary btn-sm ${uploading ? 'cursor-default! opacity-60' : ''}`}>
                     {uploading ? 'Uploading…' : 'Upload'}
                     <input
@@ -977,14 +995,15 @@ export default function EngagementDetailClient({
                       }}
                     />
                   </label>
+                  )}
                 </div>
               </div>
 
-              {documents.length === 0 ? (
-                <div className="rounded-card border border-dashed border-[color:var(--border)] px-6 py-10 text-center text-sm text-[color:var(--text-3)]">No documents yet.</div>
+              {localDocs.length === 0 ? (
+                <div className="rounded-card border border-dashed border-[color:var(--border)] px-6 py-10 text-center text-sm text-[color:var(--text-3)]">{driveEnabled ? 'No reports yet.' : 'No documents yet.'}</div>
               ) : (
                 <ul className="divide-y divide-[color:var(--border)] overflow-hidden rounded-card border border-[color:var(--border)]">
-                  {documents.map((d) => (
+                  {localDocs.map((d) => (
                     <li key={d.id} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--surface-2)]">
                       <button
                         type="button"

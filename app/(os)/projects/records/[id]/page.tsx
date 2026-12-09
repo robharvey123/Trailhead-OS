@@ -1,3 +1,4 @@
+import { driveConfigured } from '@/lib/google/drive'
 import { notFound } from 'next/navigation'
 import { getProjectById } from '@/lib/db/projects'
 import { listEngagements } from '@/lib/db/engagements'
@@ -85,6 +86,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         timeEntries={projectTime}
         imports={(importsRes.data ?? []) as Array<{ id: string; source_filename: string; status: string; task_count_committed: number | null; created_at: string }>}
         isAdmin={isAdmin}
+        driveEnabled={driveConfigured()}
         today={londonTodayIso()}
         detailsPanel={<ProjectDetailsPanel project={project} />}
         meetingCount={meetings.length}
