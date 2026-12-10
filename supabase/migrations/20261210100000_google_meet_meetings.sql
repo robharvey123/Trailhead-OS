@@ -29,7 +29,7 @@ alter table public.meetings
 
 alter table public.meetings drop constraint if exists meetings_source_check;
 alter table public.meetings add constraint meetings_source_check
-  check (source in ('granola', 'trailhead_notes', 'google_meet'));
+  check (source in ('granola', 'trailhead_notes', 'google_meet', 'trailhead_call'));
 
 -- One meeting per calendar event and per Meet conference.
 create unique index if not exists meetings_calendar_event_key
@@ -39,7 +39,7 @@ create unique index if not exists meetings_conference_record_key
 create index if not exists idx_meetings_meet_pending
   on public.meetings (meeting_date) where meet_link is not null and artifacts_final = false;
 
-comment on column public.meetings.source is 'granola, trailhead_notes or google_meet';
+comment on column public.meetings.source is 'granola, trailhead_notes, google_meet or trailhead_call';
 comment on column public.meetings.calendar_event_id is 'The calendar event this meeting happened in, when known.';
 comment on column public.meetings.conference_record is 'Google Meet conference record (conferenceRecords/...).';
 comment on column public.meetings.recording_url is 'Meet recording in Google Drive.';
