@@ -14,6 +14,7 @@ import LinkedTasks from '@/components/tasks/LinkedTasks'
 import TouchpointTimeline from './TouchpointTimeline'
 import ComposeModal from './inbox/ComposeModal'
 import PageHeader from '@/components/ui/PageHeader'
+import StartCallButton from '@/components/os/calls/StartCallButton'
 import { formatCurrency } from '@/lib/format'
 import type {
   Activity,
@@ -124,7 +125,10 @@ export default function AccountDetailClient({
         title={account.name}
         actions={
           !editing ? (
-            <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
+            <>
+              <StartCallButton input={{ accountId: account.id }} className="btn btn-primary btn-sm" />
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
+            </>
           ) : null
         }
       />

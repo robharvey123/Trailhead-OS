@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import TimerBar from '@/components/time/TimerBar'
+import StartCallButton from '@/components/os/calls/StartCallButton'
 
 /**
  * The OS had no top chrome at all, so every page invented its own header and
@@ -65,6 +66,10 @@ export default function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
 
       <div className="flex min-w-0 items-center gap-2">
       <TimerBar />
+      <StartCallButton
+        label="New call"
+        className="hidden shrink-0 items-center rounded-control border border-[color:var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm text-[color:var(--text-2)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text)] sm:inline-flex"
+      />
       <button
         type="button"
         onClick={onOpenSearch}

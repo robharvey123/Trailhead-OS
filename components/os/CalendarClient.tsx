@@ -33,6 +33,8 @@ import PriorityBadge from './PriorityBadge'
 import ConfirmDialog from './ConfirmDialog'
 import WorkstreamBadge from './WorkstreamBadge'
 import LogToCrmForm from './LogToCrmForm'
+import StartCallButton from './calls/StartCallButton'
+import AddCallButton from './calls/AddCallButton'
 
 // The event colour picker. These values are data: the chosen hex is stored on
 // the event row and applied by FullCalendar, so they stay literal hex.
@@ -69,6 +71,7 @@ interface EventFormState {
   project_id: string
   colour: string
   add_meet: boolean
+  add_call: boolean
   attendees: string
 }
 
@@ -160,6 +163,7 @@ function createDefaultFormState() {
     project_id: '',
     colour: EVENT_COLOURS[0].value,
     add_meet: false,
+    add_call: false,
     attendees: '',
   }
 }
@@ -187,6 +191,7 @@ function createFormStateFromSelection(selection: {
       project_id: '',
       colour: EVENT_COLOURS[0].value,
       add_meet: false,
+      add_call: false,
       attendees: '',
     }
   }
@@ -205,6 +210,7 @@ function createFormStateFromSelection(selection: {
     project_id: '',
     colour: EVENT_COLOURS[0].value,
     add_meet: false,
+    add_call: false,
     attendees: '',
   }
 }
@@ -228,6 +234,7 @@ function createFormStateFromEvent(event: CalendarEvent): EventFormState {
     project_id: event.project_id ?? '',
     colour: event.colour ?? EVENT_COLOURS[0].value,
     add_meet: false,
+    add_call: false,
     attendees: '',
   }
 }
@@ -682,6 +689,7 @@ export default function CalendarClient({
             body: JSON.stringify({
               ...payload,
               add_meet: form.add_meet,
+              add_call: form.add_call,
               attendees: parseAttendees(form.attendees),
             }),
           }
@@ -1069,6 +1077,18 @@ export default function CalendarClient({
                 </dl>
 
                 <div className="flex flex-wrap gap-3">
+                  {selectedEvent.call_room_id ? (
+                    <StartCallButton roomId={selectedEvent.call_room_id} label="📹 Join call" className="btn btn-primary" />
+                  ) : !selectedEvent.read_only && !selectedEvent.all_day ? (
+                    <AddCallButton
+                      eventId={selectedEvent.id}
+                      onAdded={(roomId, url) => {
+                        const next = { ...selectedEvent, call_room_id: roomId, location: url }
+                        setEvents((current) => current.map((e) => (e.id === next.id ? next : e)))
+                        setSelectedItem({ type: 'event', data: next })
+                      }}
+                    />
+                  ) : null}
                   {selectedEvent.meet_link ? (
                     <a
                       href={selectedEvent.meet_link}
@@ -1315,6 +1335,16 @@ export default function CalendarClient({
                       }
                     />
                     <span>🎥 Add Google Meet link</span>
+                  </label>
+                  <label className="flex items-center gap-3 text-sm font-medium text-[color:var(--text)]">
+                    <input
+                      type="checkbox"
+                      checked={form.add_call}
+                      onChange={(event) =>
+                        setForm((current) => ({ ...current, add_call: event.target.checked }))
+                      }
+                    />
+                    <span>📹 Video call in Trailhead (link goes in the invite)</span>
                   </label>
                   <div>
                     <span className="field-label block">Attendees</span>

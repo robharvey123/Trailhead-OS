@@ -330,6 +330,35 @@ export async function autoFileMeeting(row: MeetingRow, input: AutoFileInput): Pr
 
 const ROW_COLUMNS = 'id, account_id, engagement_id, project_id, product_slug'
 
+/**
+ * A meeting already logged for the same call from Google Meet or a Trailhead
+ * call: same calendar event, or (for a Trailhead call) started within 15
+ * minutes of the recording.
+ */
+async function callMeetingToTakeOver(eventId: string | null, startedAt: string | null): Promise<MeetingRow | null> {
+  if (eventId) {
+    const { data } = await supabaseService
+      .from('meetings')
+      .select(ROW_COLUMNS)
+      .in('source', ['google_meet', 'trailhead_call'])
+      .eq('calendar_event_id', eventId)
+      .limit(1)
+      .maybeSingle()
+    if (data) return data as MeetingRow
+  }
+  if (!startedAt) return null
+  const start = new Date(startedAt).getTime()
+  const { data } = await supabaseService
+    .from('meetings')
+    .select(ROW_COLUMNS)
+    .eq('source', 'trailhead_call')
+    .gte('meeting_date', new Date(start - 15 * 60 * 1000).toISOString())
+    .lte('meeting_date', new Date(start + 15 * 60 * 1000).toISOString())
+    .limit(1)
+    .maybeSingle()
+  return (data as MeetingRow | null) ?? null
+}
+
 export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<IngestResult> {
   const { data: existing } = await supabaseService
     .from('meetings')
@@ -365,14 +394,7 @@ export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<Inge
   } else {
     // The same call may already be here from Google Meet. Take that meeting
     // over (keeping its Meet links and filing) rather than making a second one.
-    const { data: meetRow } = event
-      ? await supabaseService
-          .from('meetings')
-          .select(ROW_COLUMNS)
-          .eq('source', 'google_meet')
-          .eq('calendar_event_id', event.id)
-          .maybeSingle()
-      : { data: null }
+    const meetRow = await callMeetingToTakeOver(event?.id ?? null, input.startedAt)
     if (meetRow) {
       const { data, error } = await supabaseService
         .from('meetings')

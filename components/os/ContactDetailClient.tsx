@@ -13,6 +13,7 @@ import MeetingsTimeline from './MeetingsTimeline'
 import WhatsAppTimeline from './WhatsAppTimeline'
 import WorkstreamBadge from './WorkstreamBadge'
 import PageHeader from '@/components/ui/PageHeader'
+import StartCallButton from '@/components/os/calls/StartCallButton'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
@@ -256,13 +257,19 @@ export default function ContactDetailClient({
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="btn btn-ghost"
-            >
-              Edit
-            </button>
+            <>
+              <StartCallButton
+                input={{ contactId: contact.id, accountId: contact.account_id ?? null }}
+                className="btn btn-primary"
+              />
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="btn btn-ghost"
+              >
+                Edit
+              </button>
+            </>
           )
         }
       />

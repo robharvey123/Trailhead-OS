@@ -1184,6 +1184,8 @@ export interface CalendarEvent {
   read_only: boolean
   meet_link: string | null
   html_link: string | null
+  /** Trailhead video call room for this event (call_rooms.id). */
+  call_room_id?: string | null
   created_at: string
   updated_at: string
 }

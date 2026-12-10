@@ -1,11 +1,12 @@
 // Client-safe meeting helpers (no Supabase imports).
 
-export type MeetingSourceKind = 'granola' | 'trailhead_notes' | 'google_meet'
+export type MeetingSourceKind = 'granola' | 'trailhead_notes' | 'google_meet' | 'trailhead_call'
 
 export const MEETING_SOURCE_LABELS: Record<MeetingSourceKind, string> = {
   granola: 'Granola',
   trailhead_notes: 'Trailhead Notes',
   google_meet: 'Google Meet',
+  trailhead_call: 'Trailhead call',
 }
 
 export function fmtMeetingDate(iso: string | null, style: 'medium' | 'full' = 'medium'): string {

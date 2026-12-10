@@ -66,11 +66,13 @@ export default function MeetingsListClient({
     trailhead_notes: meetings.filter((m) => m.source === 'trailhead_notes').length,
     granola: meetings.filter((m) => m.source === 'granola').length,
     google_meet: meetings.filter((m) => m.source === 'google_meet' || m.hasMeet).length,
+    trailhead_call: meetings.filter((m) => m.source === 'trailhead_call').length,
   }
   const tabs: Array<{ value: Tab; label: string }> = [
     ...(showReview ? [{ value: 'review' as Tab, label: 'Needs filing' }] : []),
     { value: 'all', label: 'All' },
     { value: 'trailhead_notes', label: 'Trailhead Notes' },
+    { value: 'trailhead_call', label: 'Trailhead calls' },
     { value: 'google_meet', label: 'Google Meet' },
     { value: 'granola', label: 'Granola' },
   ]
