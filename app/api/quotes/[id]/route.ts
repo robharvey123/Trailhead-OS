@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { pickLineItemExtras, pickScopeLink } from '@/lib/quotes/line-item-fields'
 import { ensureManualAcceptance } from '@/lib/quotes/publish'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
-import { getQuoteById, updateQuote } from '@/lib/db/quotes'
+import { getQuoteById, softDeleteQuote, updateQuote } from '@/lib/db/quotes'
+import { quoteDeleteBlock } from '@/lib/quotes/remove'
 import type {
   PricingType,
   QuoteComplexityBreakdown,
@@ -391,6 +392,43 @@ export async function PATCH(
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to update quote' },
+      { status: 500 }
+    )
+  }
+}
+
+/**
+ * Delete a quote. A soft delete (deleted_at), the same as the MCP delete_quote
+ * tool: it disappears from every list and its client link stops working.
+ * Refused (409) once accepted or tied to an invoice; archive those instead.
+ */
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const auth = await getAuthenticatedSupabase()
+  if (!auth.ok) {
+    return auth.response
+  }
+
+  const { id } = await params
+
+  try {
+    const quote = await getQuoteById(id, auth.supabase)
+    if (!quote) {
+      return NextResponse.json({ error: 'Quote not found' }, { status: 404 })
+    }
+
+    const blocked = quoteDeleteBlock(quote)
+    if (blocked) {
+      return NextResponse.json({ error: `${blocked} Archive it instead.` }, { status: 409 })
+    }
+
+    await softDeleteQuote(id, auth.supabase)
+    return NextResponse.json({ deleted: true, quote_number: quote.quote_number })
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to delete quote' },
       { status: 500 }
     )
   }

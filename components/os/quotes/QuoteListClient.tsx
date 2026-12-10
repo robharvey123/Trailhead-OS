@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/ui/PageHeader'
+import ConfirmDialog from '@/components/os/ConfirmDialog'
 import RecordEmailDialog from '@/components/os/RecordEmailDialog'
 import { formatMoney } from '@/lib/money'
 import type { CurrencyAmounts } from '@/lib/invoices/list'
 import type { QuoteKpis, QuoteRow, QuoteStage } from '@/lib/quotes/list'
 import { QUOTE_STAGE_PILL } from './stage'
 
-type Tab = 'all' | QuoteStage
+type Tab = 'all' | QuoteStage | 'archived'
 
 const TABS: Array<{ value: Tab; label: string }> = [
   { value: 'all', label: 'All' },
@@ -20,6 +21,7 @@ const TABS: Array<{ value: Tab; label: string }> = [
   { value: 'expired', label: 'Expired' },
   { value: 'accepted', label: 'Accepted' },
   { value: 'declined', label: 'Declined' },
+  { value: 'archived', label: 'Archived' },
 ]
 
 function Amounts({ amounts, tone = 'text-[color:var(--text)]' }: { amounts: CurrencyAmounts; tone?: string }) {
@@ -75,6 +77,10 @@ export default function QuoteListClient({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [menu, setMenu] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [archivedIds, setArchivedIds] = useState<Map<string, boolean>>(new Map())
+  const [deleting, setDeleting] = useState<QuoteRow[] | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -95,18 +101,31 @@ export default function QuoteListClient({
     return () => document.removeEventListener('mousedown', close)
   }, [menu])
 
+  // Optimistic archive / delete, so the row moves before the refresh lands.
+  const live = useMemo(
+    () =>
+      rows
+        .filter((r) => !hidden.has(r.id))
+        .map((r) => (archivedIds.has(r.id) ? { ...r, archived: archivedIds.get(r.id) as boolean } : r)),
+    [rows, hidden, archivedIds]
+  )
+
   const scoped = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return rows.filter((r) => {
+    return live.filter((r) => {
       if (account && r.accountId !== account) return false
       if (!q) return true
       return [r.number, r.title, r.client ?? '', r.value.toFixed(2), String(r.value)].some((v) => v.toLowerCase().includes(q))
     })
-  }, [rows, account, query])
+  }, [live, account, query])
 
   const counts = useMemo(() => {
-    const c: Record<Tab, number> = { all: 0, draft: 0, open: 0, expired: 0, accepted: 0, declined: 0 }
+    const c: Record<Tab, number> = { all: 0, draft: 0, open: 0, expired: 0, accepted: 0, declined: 0, archived: 0 }
     for (const r of scoped) {
+      if (r.archived) {
+        c.archived += 1
+        continue
+      }
       c[r.stage] += 1
       c.all += 1
     }
@@ -114,7 +133,7 @@ export default function QuoteListClient({
   }, [scoped])
 
   const visible = useMemo(() => {
-    const list = scoped.filter((r) => tab === 'all' || r.stage === tab)
+    const list = scoped.filter((r) => (tab === 'archived' ? r.archived : !r.archived && (tab === 'all' || r.stage === tab)))
     // Live quotes first (soonest to expire), then drafts, then decided ones newest first.
     const rank: Record<QuoteStage, number> = { open: 0, draft: 1, expired: 2, accepted: 3, declined: 4 }
     return [...list].sort((a, b) => {
@@ -182,6 +201,70 @@ export default function QuoteListClient({
     }
   }
 
+  async function setArchived(targets: QuoteRow[], archived: boolean) {
+    setMenu(null)
+    if (targets.length === 0) return
+    const ids = targets.map((t) => t.id)
+    setArchivedIds((prev) => {
+      const next = new Map(prev)
+      ids.forEach((id) => next.set(id, archived))
+      return next
+    })
+    setSelected(new Set())
+    const results = await Promise.all(
+      ids.map((id) =>
+        fetch(`/api/quotes/${id}/archive`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ archived }),
+        }).then(async (res) => (res.ok ? null : (((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Could not update the quote')))
+      )
+    )
+    const failed = results.filter((r): r is string => Boolean(r))
+    if (failed.length) {
+      // Put the rows back where they were.
+      setArchivedIds((prev) => {
+        const next = new Map(prev)
+        ids.forEach((id) => next.delete(id))
+        return next
+      })
+      toast.error(failed[0])
+      return
+    }
+    const label = targets.length === 1 ? targets[0].number : plural(targets.length, 'quote')
+    toast.success(archived ? `${label} archived` : `${label} restored`, {
+      action: { label: 'Undo', onClick: () => void setArchived(targets, !archived) },
+    })
+    router.refresh()
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return
+    setDeleteBusy(true)
+    try {
+      const results = await Promise.all(
+        deleting.map((r) =>
+          fetch(`/api/quotes/${r.id}`, { method: 'DELETE' }).then(async (res) => ({
+            id: r.id,
+            error: res.ok ? null : (((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Could not delete the quote'),
+          }))
+        )
+      )
+      const done = results.filter((r) => !r.error).map((r) => r.id)
+      const failed = results.filter((r) => r.error)
+      if (done.length) {
+        setHidden((prev) => new Set([...prev, ...done]))
+        toast.success(done.length === 1 ? `${deleting.find((r) => r.id === done[0])?.number} deleted` : `${plural(done.length, 'quote')} deleted`)
+      }
+      if (failed.length) toast.error(failed[0].error)
+      setDeleting(null)
+      setSelected(new Set())
+      router.refresh()
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   function bulkPdfs() {
     selectedRows.forEach((r, i) => {
       window.setTimeout(() => {
@@ -240,7 +323,7 @@ export default function QuoteListClient({
             {TABS.map((t) => {
               const active = tab === t.value
               const n = counts[t.value]
-              if ((t.value === 'declined' || t.value === 'expired') && n === 0 && !active) return null
+              if ((t.value === 'declined' || t.value === 'expired' || t.value === 'archived') && n === 0 && !active) return null
               return (
                 <button
                   key={t.value}
@@ -293,6 +376,24 @@ export default function QuoteListClient({
             <button type="button" onClick={bulkPdfs} className="btn btn-ghost btn-sm">
               Download PDFs
             </button>
+            {tab === 'archived' ? (
+              <button type="button" onClick={() => void setArchived(selectedRows, false)} className="btn btn-ghost btn-sm">
+                Restore
+              </button>
+            ) : (
+              <button type="button" onClick={() => void setArchived(selectedRows, true)} className="btn btn-ghost btn-sm">
+                Archive
+              </button>
+            )}
+            {selectedRows.some((r) => !r.deleteBlocked) ? (
+              <button
+                type="button"
+                onClick={() => setDeleting(selectedRows.filter((r) => !r.deleteBlocked))}
+                className="btn btn-ghost btn-sm text-[color:var(--red-strong)]"
+              >
+                Delete{selectedRows.some((r) => r.deleteBlocked) ? ` ${selectedRows.filter((r) => !r.deleteBlocked).length}` : ''}
+              </button>
+            ) : null}
             <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-xs text-[color:var(--text-2)] underline underline-offset-2">
               Clear
             </button>
@@ -302,7 +403,7 @@ export default function QuoteListClient({
         {visible.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="text-sm font-medium text-[color:var(--text)]">
-              {query || account ? 'No quotes match.' : tab === 'open' ? 'Nothing out with clients right now.' : tab === 'draft' ? 'No drafts.' : 'No quotes here yet.'}
+              {query || account ? 'No quotes match.' : tab === 'archived' ? 'Nothing archived.' : tab === 'open' ? 'Nothing out with clients right now.' : tab === 'draft' ? 'No drafts.' : 'No quotes here yet.'}
             </p>
             {!query && !account && tab === 'all' ? (
               <Link href="/quotes/new" className="btn btn-primary mt-4 inline-flex">
@@ -457,6 +558,25 @@ export default function QuoteListClient({
                                     Convert to invoice
                                   </button>
                                 ) : null}
+                                <div className="border-t border-[color:var(--border)]">
+                                  <button type="button" onClick={() => void setArchived([row], !row.archived)} className={menuItem}>
+                                    {row.archived ? 'Restore from archive' : 'Archive'}
+                                  </button>
+                                  {row.deleteBlocked ? (
+                                    <p className="px-4 pb-2 pt-1 text-xs text-[color:var(--text-3)]">{row.deleteBlocked}</p>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMenu(null)
+                                        setDeleting([row])
+                                      }}
+                                      className={`${menuItem} text-[color:var(--red-strong)]`}
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             ) : null}
                           </div>
@@ -470,6 +590,39 @@ export default function QuoteListClient({
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteBusy) setDeleting(null)
+        }}
+        title={deleting && deleting.length === 1 ? `Delete ${deleting[0].number}?` : `Delete ${plural(deleting?.length ?? 0, 'quote')}?`}
+        description={`${deleting && deleting.length === 1 ? 'It disappears' : 'They disappear'} from every list and any client link stops working. If you might want it later, archive it instead.`}
+        items={deleting && deleting.length > 1 ? deleting.map((r) => `${r.number} · ${r.client ?? 'No client'} · ${r.title}`) : undefined}
+        itemsLabel="Quotes to delete"
+        banner={
+          selectedRows.some((r) => r.deleteBlocked) && deleting && deleting.length > 1 ? (
+            <p className="rounded-control bg-[var(--amber-dim)] px-3 py-2 text-xs text-[color:var(--amber-strong)]">
+              Accepted and invoiced quotes in your selection are skipped. Archive those instead.
+            </p>
+          ) : undefined
+        }
+        confirmLabel={deleting && deleting.length > 1 ? `Delete ${deleting.length}` : 'Delete quote'}
+        secondaryAction={
+          deleting && deleting.some((r) => !r.archived)
+            ? {
+                label: 'Archive instead',
+                onClick: () => {
+                  const targets = deleting
+                  setDeleting(null)
+                  void setArchived(targets, true)
+                },
+              }
+            : undefined
+        }
+        onConfirm={() => void confirmDelete()}
+        loading={deleteBusy}
+      />
     </div>
   )
 }

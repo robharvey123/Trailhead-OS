@@ -101,3 +101,31 @@ describe('buildQuoteKpis', () => {
     expect(k.winRate).toBe(50)
   })
 })
+
+describe('archived quotes', () => {
+  it('flags archived rows and which ones can be deleted', () => {
+    const [live, filed, won] = rows([
+      q({ id: 'a' }),
+      q({ id: 'b', archived_at: '2027-01-10T09:00:00Z' }),
+      q({ id: 'c', status: 'accepted' }),
+    ])
+    expect(live.archived).toBe(false)
+    expect(filed.archived).toBe(true)
+    expect(live.deleteBlocked).toBeNull()
+    expect(won.deleteBlocked).toBe('Accepted quotes can be archived, not deleted')
+  })
+
+  it('leaves archived quotes out of awaiting reply but keeps archived wins', () => {
+    const list = rows(
+      [
+        q({ id: 'a' }),
+        q({ id: 'b', archived_at: '2027-01-10T09:00:00Z' }),
+        q({ id: 'c', status: 'accepted', archived_at: '2027-01-10T09:00:00Z' }),
+      ],
+      [{ quote_id: 'c', signer_name: 'Sam', accepted_at: '2027-01-05T10:00:00Z', total: 1200, manual: false }]
+    )
+    const kpis = buildQuoteKpis(list, TODAY)
+    expect(kpis.openCount).toBe(1)
+    expect(kpis.won90Count).toBe(1)
+  })
+})
