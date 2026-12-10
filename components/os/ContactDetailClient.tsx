@@ -19,6 +19,8 @@ import { blockedCallCopy, type PhoneCallPolicy } from '@/lib/calls/phone-policy'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
+import CallInviteDialog from './calls/CallInviteDialog'
+import type { CallInviteDraft } from '@/app/(os)/calls/actions'
 import { calculateTotals } from '@/lib/types'
 import type {
   Account,
@@ -87,6 +89,8 @@ export default function ContactDetailClient({
   const canPhone = phonePolicy.callable
   const [editing, setEditing] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteDraft, setInviteDraft] = useState<CallInviteDraft | null>(null)
   const [projBusy, setProjBusy] = useState(false)
 
   const linkedIds = new Set(linkedProjectIds)
@@ -278,6 +282,15 @@ export default function ContactDetailClient({
                 input={{ contactId: contact.id, accountId: contact.account_id ?? null }}
                 className={canPhone && contact.phone ? 'btn' : 'btn btn-primary'}
               />
+              <button
+                type="button"
+                onClick={() => setInviteOpen(true)}
+                disabled={!contact.email}
+                title={contact.email ? 'Email a video call link, now or for a set time' : 'Add an email address first'}
+                className="btn btn-ghost"
+              >
+                Call invite
+              </button>
               <button
                 type="button"
                 onClick={() => setEditing(true)}
@@ -774,6 +787,36 @@ export default function ContactDetailClient({
           signature={signature}
           onClose={() => setComposeOpen(false)}
           onSent={() => router.refresh()}
+        />
+      ) : null}
+
+      {inviteOpen ? (
+        <CallInviteDialog
+          defaultTitle={`Call with ${contact.name}`}
+          contactId={contact.id}
+          accountId={contact.account_id ?? null}
+          greetingName={contact.name.trim().split(/\s+/)[0] || null}
+          onClose={() => setInviteOpen(false)}
+          onDraft={(draft) => {
+            setInviteOpen(false)
+            setInviteDraft(draft)
+          }}
+        />
+      ) : null}
+
+      {inviteDraft ? (
+        <ComposeModal
+          title="Call invite"
+          contacts={[{ id: contact.id, name: contact.name, email: contact.email ?? null, account_id: contact.account_id }]}
+          accounts={contact.account ? [{ id: contact.account.id, name: contact.account.name }] : []}
+          initialTo={contact.email ? [contact.email] : []}
+          initialSubject={inviteDraft.subject}
+          initialBody={inviteDraft.bodyHtml}
+          initialAttachments={inviteDraft.attachments}
+          accountId={contact.account_id ?? null}
+          signature={signature}
+          onClose={() => setInviteDraft(null)}
+          onSent={() => { setInviteDraft(null); router.refresh() }}
         />
       ) : null}
 

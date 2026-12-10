@@ -13,6 +13,8 @@ type LiveStatus = 'connecting' | 'live' | 'offline'
 import ComposeModal, { type ComposePayload } from './ComposeModal'
 import SafeEmailHtml from '../SafeEmailHtml'
 import EntityCombobox from '../EntityCombobox'
+import CallInviteDialog from '../calls/CallInviteDialog'
+import type { CallInviteDraft } from '@/app/(os)/calls/actions'
 
 type Named = { id: string; name: string }
 type ContactOpt = { id: string; name: string; email: string | null; account_id: string | null }
@@ -238,6 +240,13 @@ export default function InboxClient({
   const [cursorIndex, setCursorIndex] = useState(0)
   const [showHelp, setShowHelp] = useState(false)
   const [replyAllMode, setReplyAllMode] = useState(false)
+  // Narrow screens: folders live in a drawer, and the message replaces the list.
+  const [foldersOpen, setFoldersOpen] = useState(false)
+  const [readerMenuOpen, setReaderMenuOpen] = useState(false)
+  // Call invite: who it's for. `null` = closed.
+  const [invite, setInvite] = useState<{ to: string[]; title: string; greetingName: string | null; contactId: string | null; accountId: string | null } | null>(null)
+  const listScrollRef = useRef(0)
+  const inboxRef = useRef<HTMLDivElement>(null)
   const supabase = useMemo(() => createClient(), [])
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyRef = useRef<HTMLTextAreaElement>(null)
@@ -314,6 +323,7 @@ export default function InboxClient({
   }), [threads, drafts.length, scheduled.length])
 
   const tabbed = TABBED.includes(folder)
+  const currentFolderLabel = FOLDER_GROUPS.flatMap((g) => g.folders).find((f) => f.key === folder)?.label ?? 'Inbox'
   const tabCounts = useMemo(() => {
     const inFolder = threads.filter((t) =>
       !t.in_trash && t.in_inbox && (folder !== 'unread' || t.is_unread)
@@ -447,6 +457,11 @@ export default function InboxClient({
 
   function openThread(t: RemoteThread) {
     const id = t.gmail_thread_id
+    listScrollRef.current = listRef.current?.scrollTop ?? 0
+    setReaderMenuOpen(false)
+    // One pane at a time (phone): bring the message to the top of the screen.
+    const box = inboxRef.current
+    if (box && box.clientWidth < 760) requestAnimationFrame(() => box.scrollIntoView({ block: 'start' }))
     setActiveId(id)
     setReply('')
     // Remote (Gmail-search) results aren't in email_logs — fetch live and keep a
@@ -787,6 +802,57 @@ export default function InboxClient({
     setReply('')
   }
 
+  /** Back to the list (narrow screens), where the reader had replaced it. */
+  function closeThread() {
+    setActiveId(null)
+    setReaderMenuOpen(false)
+    // The list was display:none, which drops its scroll; put it back.
+    requestAnimationFrame(() => {
+      if (listRef.current) listRef.current.scrollTop = listScrollRef.current
+    })
+  }
+
+  function pickFolder(key: Folder) {
+    setFolder(key)
+    setSelected(new Set())
+    setFoldersOpen(false)
+    setActiveId(null)
+  }
+
+  /** Invite whoever this conversation is with to a video call. */
+  function inviteFromThread() {
+    if (!active) return
+    setReaderMenuOpen(false)
+    const last = messages[messages.length - 1]
+    const self = new Set(selfEmails.map((e) => e.toLowerCase()))
+    const other = last
+      ? (last.direction === 'inbound' ? last.from_address : (last.to_addresses ?? []).find((e) => !self.has(e.toLowerCase())) ?? '')
+      : ''
+    const otherName = last && last.direction === 'inbound' ? last.from_name : null
+    const firstName = (otherName || active.contact_name || '').trim().split(/\s+/)[0] || null
+    const who = active.contact_name || otherName || active.account_name
+    setInvite({
+      to: other ? [other] : [],
+      title: who ? `Call with ${who}` : 'Video call',
+      greetingName: firstName && !firstName.includes('@') ? firstName : null,
+      contactId: active.contact_id ?? null,
+      accountId: active.account_id ?? null,
+    })
+  }
+
+  function openInviteDraft(draft: CallInviteDraft) {
+    const target = invite
+    setInvite(null)
+    setComposeConfig({
+      title: 'Call invite',
+      to: target?.to ?? [],
+      subject: draft.subject,
+      body: draft.bodyHtml,
+      attachments: draft.attachments,
+      accountId: target?.accountId ?? null,
+    })
+  }
+
   // Latest-ref pattern: the listener is attached once but always runs the freshest
   // closure, so shortcuts see current `active`/`reply`/selection without re-binding.
   keyHandlerRef.current = (e: KeyboardEvent) => {
@@ -820,7 +886,9 @@ export default function InboxClient({
       case '?': e.preventDefault(); setShowHelp((s) => !s); break
       case 'Escape':
         if (showHelp) setShowHelp(false)
-        else if (active) setActiveId(null)
+        else if (foldersOpen) setFoldersOpen(false)
+        else if (readerMenuOpen) setReaderMenuOpen(false)
+        else if (active) closeThread()
         else if (selected.size) setSelected(new Set())
         break
       default: break
@@ -866,6 +934,11 @@ export default function InboxClient({
                   <button role="menuitem" onClick={() => { setMoreOpen(false); void syncNow(true) }} disabled={busy}>
                     Backfill last 90 days
                   </button>
+                  {!seat ? (
+                    <button role="menuitem" onClick={() => { setMoreOpen(false); setInvite({ to: [], title: 'Video call', greetingName: null, contactId: null, accountId: null }) }}>
+                      Send a call invite
+                    </button>
+                  ) : null}
                   <button role="menuitem" onClick={() => { setMoreOpen(false); setShowHelp(true) }}>
                     Keyboard shortcuts
                   </button>
@@ -918,6 +991,17 @@ export default function InboxClient({
         />
       ) : null}
 
+      {invite ? (
+        <CallInviteDialog
+          defaultTitle={invite.title}
+          contactId={invite.contactId}
+          accountId={invite.accountId}
+          greetingName={invite.greetingName}
+          onClose={() => setInvite(null)}
+          onDraft={openInviteDraft}
+        />
+      ) : null}
+
       {/* `th-dark` remaps the working tokens for the navy undo toast, so its type reads white. */}
       {undoPayload ? (
         <div className="th-dark fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-control border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm text-[var(--text)] shadow-[var(--shadow-lg)]">
@@ -954,7 +1038,10 @@ export default function InboxClient({
         </div>
       </Modal>
 
-      <div className="inbox">
+      <div className="inbox-frame">
+      <div ref={inboxRef} className={`inbox ${active ? 'has-active' : ''} ${foldersOpen ? 'folders-open' : ''}`}>
+        {/* Narrow screens: tap outside the folder drawer to close it. */}
+        <button type="button" className="folders-scrim" aria-label="Close folders" tabIndex={-1} onClick={() => setFoldersOpen(false)} />
         {/* folders */}
         <nav className="folders" aria-label="Mail folders">
           {folderGroups.map((g) => (
@@ -968,7 +1055,7 @@ export default function InboxClient({
                     key={f.key}
                     className={`folder ${folder === f.key ? 'active' : ''}`}
                     aria-current={folder === f.key ? 'page' : undefined}
-                    onClick={() => { setFolder(f.key); setSelected(new Set()) }}
+                    onClick={() => pickFolder(f.key)}
                   >
                     {f.label}
                     {showCount && n > 0 ? <span className={`folder-count ${f.key === 'unmatched' ? 'warn' : ''}`}>{n}</span> : null}
@@ -988,6 +1075,17 @@ export default function InboxClient({
             </div>
           </div>
           <div className="threads-toolbar">
+            <button
+              type="button"
+              className="mail-folders-btn"
+              aria-label={`Folders (showing ${currentFolderLabel})`}
+              aria-expanded={foldersOpen}
+              onClick={() => setFoldersOpen((o) => !o)}
+            >
+              <span aria-hidden>☰</span>
+              {tabbed ? null : currentFolderLabel}
+              {counts.unmatched > 0 && !seat ? <span className="folder-count warn">{counts.unmatched}</span> : null}
+            </button>
             <input
               type="checkbox"
               aria-label="Select all visible threads"
@@ -1146,18 +1244,50 @@ export default function InboxClient({
             <>
               <div className="reader-header">
                 <div className="reader-top">
+                  <button type="button" className="reader-back" onClick={closeThread} aria-label="Back to the list">
+                    <span aria-hidden>‹</span> {currentFolderLabel}
+                  </button>
                   <div className="reader-actions">
                     {active.in_trash ? (
                       <button className="btn btn-ghost btn-sm" onClick={() => threadAction('untrash')}>Restore</button>
                     ) : (
-                      <button className="btn btn-ghost btn-sm" title="Archive (e)" onClick={() => threadAction(active.in_inbox ? 'archive' : 'unarchive')}>
+                      <button className="btn btn-ghost btn-sm" title="Archive (e)" onClick={() => { threadAction(active.in_inbox ? 'archive' : 'unarchive'); if (active.in_inbox) closeThread() }}>
                         {active.in_inbox ? 'Archive' : 'Move to inbox'}
                       </button>
                     )}
-                    <button className="btn btn-ghost btn-sm" title="Mark unread (Shift+U)" onClick={() => threadAction(active.is_unread ? 'read' : 'unread')}>{active.is_unread ? 'Mark read' : 'Mark unread'}</button>
-                    <button className={`btn btn-ghost btn-sm ${active.is_starred ? 'text-[var(--amber-strong)]!' : ''}`} title="Star (s)" aria-pressed={active.is_starred} onClick={() => threadAction(active.is_starred ? 'unstar' : 'star')}>★</button>
-                    <button className="btn btn-ghost btn-sm" title="Forward (f)" onClick={startForward} disabled={busy || messages.length === 0}>Forward</button>
-                    <button className="btn btn-ghost btn-sm text-[var(--red-strong)]!" title="Trash (#)" onClick={() => threadAction('trash')} disabled={active.in_trash}>Trash</button>
+                    <button className="btn btn-ghost btn-sm mail-hide-single" title="Mark unread (Shift+U)" onClick={() => threadAction(active.is_unread ? 'read' : 'unread')}>{active.is_unread ? 'Mark read' : 'Mark unread'}</button>
+                    <button className={`btn btn-ghost btn-sm ${active.is_starred ? 'text-[var(--amber-strong)]!' : ''}`} title="Star (s)" aria-label={active.is_starred ? 'Unstar' : 'Star'} aria-pressed={active.is_starred} onClick={() => threadAction(active.is_starred ? 'unstar' : 'star')}>★</button>
+                    <button className="btn btn-ghost btn-sm mail-hide-single" title="Forward (f)" onClick={startForward} disabled={busy || messages.length === 0}>Forward</button>
+                    {!seat ? (
+                      <button className="btn btn-ghost btn-sm mail-hide-single" title="Email a video call link" onClick={inviteFromThread}>📹 Call invite</button>
+                    ) : null}
+                    <button className="btn btn-ghost btn-sm text-[var(--red-strong)]!" title="Trash (#)" aria-label="Trash" onClick={() => { threadAction('trash'); closeThread() }} disabled={active.in_trash}>
+                      <span className="mail-hide-single">Trash</span><span className="mail-show-single" aria-hidden>🗑</span>
+                    </button>
+                    <div className="relative mail-show-single">
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        aria-haspopup="menu"
+                        aria-expanded={readerMenuOpen}
+                        aria-label="More actions"
+                        onClick={() => setReaderMenuOpen((o) => !o)}
+                      >
+                        ⋯
+                      </button>
+                      {readerMenuOpen ? (
+                        <div role="menu" className="mail-menu">
+                          <button role="menuitem" onClick={() => { setReaderMenuOpen(false); threadAction(active.is_unread ? 'read' : 'unread'); if (!active.is_unread) closeThread() }}>
+                            {active.is_unread ? 'Mark read' : 'Mark unread'}
+                          </button>
+                          <button role="menuitem" onClick={() => { setReaderMenuOpen(false); void startForward() }} disabled={busy || messages.length === 0}>
+                            Forward
+                          </button>
+                          {!seat ? (
+                            <button role="menuitem" onClick={inviteFromThread}>Send a call invite</button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
                 <div className="reader-subject">{active.subject}</div>
@@ -1275,17 +1405,18 @@ export default function InboxClient({
               </div>
 
               <div className="reader-reply">
-                <textarea ref={replyRef} className="reply-input" placeholder={replyAllMode ? 'Reply all…' : 'Reply…'} value={reply} onChange={(e) => setReply(e.target.value)} />
+                <textarea ref={replyRef} className={`reply-input ${reply ? 'has-text' : ''}`} placeholder={replyAllMode ? 'Reply all…' : 'Reply…'} value={reply} onChange={(e) => setReply(e.target.value)} />
                 <div className="reply-actions">
                   <span className="reply-from">From {selfEmail || 'your Workspace mailbox'}</span>
-                  <button className="btn btn-ghost btn-sm ml-auto" onClick={popOutReply} title="Rich-text compose" disabled={!active}>⤢ Pop out</button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => sendReply(true)} disabled={busy || !reply.trim()}>↗ Reply all</button>
-                  <button className="btn btn-primary btn-sm" onClick={() => sendReply(false)} disabled={busy || !reply.trim()}>↗ Send reply</button>
+                  <button className="btn btn-ghost btn-sm ml-auto" onClick={popOutReply} title="Rich-text compose" aria-label="Pop out" disabled={!active}>⤢<span className="mail-hide-single"> Pop out</span></button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => sendReply(true)} disabled={busy || !reply.trim()}>Reply all</button>
+                  <button className="btn btn-primary btn-sm" onClick={() => sendReply(false)} disabled={busy || !reply.trim()}>Send</button>
                 </div>
               </div>
             </>
           )}
         </div>
+      </div>
       </div>
     </div>
     </>
