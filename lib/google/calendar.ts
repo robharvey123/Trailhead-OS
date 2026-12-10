@@ -94,6 +94,8 @@ export async function pushEventToGoogle(event: CalendarEvent, opts: PushEventOpt
   // conferenceDataVersion=1 is MANDATORY when sending conferenceData — without it
   // Google silently drops the Meet creation with no error.
   const conferenceDataVersion = opts.addMeet ? 1 : undefined
+  // Without sendUpdates Google adds the guests silently and emails nobody.
+  const sendUpdates = opts.attendees?.length ? 'all' : undefined
 
   const { data: existing } = await supabaseService
     .from('gcal_sync')
@@ -107,6 +109,7 @@ export async function pushEventToGoogle(event: CalendarEvent, opts: PushEventOpt
       eventId: existing.gcal_event_id,
       requestBody: gcalEvent,
       conferenceDataVersion,
+      sendUpdates,
     })
 
     await supabaseService
@@ -128,6 +131,7 @@ export async function pushEventToGoogle(event: CalendarEvent, opts: PushEventOpt
     calendarId: 'primary',
     requestBody: gcalEvent,
     conferenceDataVersion,
+    sendUpdates,
   })
 
   const gcalEventId = response.data.id

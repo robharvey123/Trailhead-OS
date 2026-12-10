@@ -38,6 +38,11 @@ export function useCalls(): CallContextValue {
   return ctx
 }
 
+/** The call context, or null where calls are not available (seat pages). */
+export function useOptionalCalls(): CallContextValue | null {
+  return useContext(CallContext)
+}
+
 /** True when the dock takes the right-hand side, so the page should make room. */
 export function useCallDockSide(): boolean {
   const ctx = useContext(CallContext)

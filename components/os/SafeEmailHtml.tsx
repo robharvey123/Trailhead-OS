@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import sanitizeHtml from 'sanitize-html'
 import { BRAND } from '@/lib/brand'
 
@@ -31,7 +31,30 @@ export default function SafeEmailHtml({ html }: { html: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(220)
   const clean = sanitizeHtml(html, OPTIONS)
-  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font:14px/1.5 system-ui,-apple-system,sans-serif;color:${BRAND.body};word-break:break-word}img{max-width:100%;height:auto}a{color:${BRAND.blueInk}}</style></head><body>${clean}</body></html>`
+  // Re-measure when the pane changes width (phone rotate, fold, dock opening):
+  // a narrower column makes the email taller. The cap only guards runaway docs.
+  const measure = useCallback(() => {
+    try {
+      const doc = ref.current?.contentDocument
+      if (doc?.body) setHeight(Math.min(20000, doc.body.scrollHeight + 16))
+    } catch {
+      /* cross-origin guard — keep the current height */
+    }
+  }, [])
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let lastWidth = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== lastWidth) {
+        lastWidth = el.clientWidth
+        measure()
+      }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure])
+  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font:14px/1.5 system-ui,-apple-system,sans-serif;color:${BRAND.body};word-break:break-word}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap}a{color:${BRAND.blueInk}}</style></head><body>${clean}</body></html>`
 
   return (
     <iframe
@@ -41,14 +64,7 @@ export default function SafeEmailHtml({ html }: { html: string }) {
       srcDoc={srcDoc}
       className="w-full border-0"
       style={{ height }}
-      onLoad={() => {
-        try {
-          const doc = ref.current?.contentDocument
-          if (doc?.body) setHeight(Math.min(1400, doc.body.scrollHeight + 16))
-        } catch {
-          /* cross-origin guard — keep default height */
-        }
-      }}
+      onLoad={measure}
     />
   )
 }
