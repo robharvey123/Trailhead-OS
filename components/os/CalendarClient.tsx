@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
 import { getWorkstreamAccentHex } from '@/lib/os'
-import { formatDateTime, formatTaskSchedule } from '@/lib/os'
+import { formatTaskSchedule } from '@/lib/os'
 import { bulkUpdateTasks } from '@/app/(os)/my-work/actions'
 import type {
   CalendarEvent,
@@ -37,6 +37,8 @@ import StartCallButton from './calls/StartCallButton'
 import AddCallButton from './calls/AddCallButton'
 import EntityCombobox from './EntityCombobox'
 import AttendeePicker, { attendeeList } from './calendar/AttendeePicker'
+import CalendarRail, { type RailItem } from './calendar/CalendarRail'
+import { useCalls } from './calls/CallProvider'
 
 // The event colour picker. These values are data: the chosen hex is stored on
 // the event row and applied by FullCalendar, so they stay literal hex.
@@ -138,10 +140,12 @@ function formatDateRange(startAt: string, endAt: string, allDay: boolean) {
     }).format(inclusiveEnd)}`
   }
 
-  return `${formatDateTime(startAt)} - ${new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(end)}`
+  const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (formatLocalDate(start) === formatLocalDate(end)) {
+    return `${day.format(start)}, ${time.format(start)} to ${time.format(end)}`
+  }
+  return `${day.format(start)}, ${time.format(start)} to ${day.format(end)}, ${time.format(end)}`
 }
 
 function createDefaultFormState() {
@@ -325,6 +329,15 @@ function getContactById(contacts: Contact[], id?: string | null) {
   return contacts.find((entry) => entry.id === id) ?? null
 }
 
+/** A soft fill for an event chip: its colour mixed into the page background. */
+function tint(colour: string) {
+  return `color-mix(in srgb, ${colour} 16%, var(--bg))`
+}
+
+function eventColour(event: CalendarEvent) {
+  return event.colour || (event.source === 'feed' ? 'var(--amber)' : 'var(--accent-strong)')
+}
+
 function toEventInput(
   events: CalendarEvent[],
   tasks: TaskWithWorkstream[],
@@ -341,8 +354,10 @@ function toEventInput(
         date: hasTime ? undefined : task.due_date!,
         start: hasTime ? `${task.due_date}T${task.due_time}` : undefined,
         allDay: !hasTime,
-        backgroundColor: getTaskColour(task, workstreams),
+        backgroundColor: tint(getTaskColour(task, workstreams)),
         borderColor: getTaskColour(task, workstreams),
+        textColor: 'var(--text)',
+        classNames: ['cal-ev', 'cal-ev-task'],
         durationEditable: false,
         extendedProps: {
           type: 'task',
@@ -360,8 +375,10 @@ function toEventInput(
     end: event.all_day ? formatLocalDate(new Date(event.end_at)) : event.end_at,
     allDay: event.all_day,
     // No stored colour: blue ink, which carries FullCalendar's white event type.
-    backgroundColor: event.colour || 'var(--accent-strong)',
-    borderColor: event.colour || 'var(--accent-strong)',
+    backgroundColor: tint(eventColour(event)),
+    borderColor: eventColour(event),
+    textColor: 'var(--text)',
+    classNames: ['cal-ev', event.read_only ? 'cal-ev-readonly' : ''],
     editable: !event.read_only,
     extendedProps: {
       type: 'event',
@@ -374,14 +391,34 @@ function toEventInput(
   return [...taskInputs, ...eventInputs]
 }
 
-/** Left-icon + ellipsised title for event chips: ✅ task, 🎥 Meet, 📅 default. */
-function renderEventContent(arg: { event: { title: string; extendedProps: Record<string, unknown> } }) {
+/** Event chip: title first, then time on its own line in the time grid; small markers for calls. */
+const VIEWS = [
+  { key: 'listWeek', label: 'Schedule' },
+  { key: 'timeGridDay', label: 'Day' },
+  { key: 'timeGridWeek', label: 'Week' },
+  { key: 'dayGridMonth', label: 'Month' },
+] as const
+
+function renderEventContent(arg: { event: { title: string; extendedProps: Record<string, unknown> }; timeText: string; view: { type: string } }) {
   const props = arg.event.extendedProps
-  const icon = props.type === 'task' ? '✅' : props.meet ? '🎥' : '📅'
+  const data = props.data as CalendarEvent | undefined
+  const isTask = props.type === 'task'
+  const call = !isTask && (data?.call_room_id || data?.meet_link)
+  const grid = arg.view.type.startsWith('timeGrid')
+  const badge = call ? <span className="cal-chip-call">{data?.call_room_id ? 'Call' : 'Meet'}</span> : null
   return (
-    <span className="cal-chip" title={arg.event.title}>
-      <span className="cal-chip-icon">{icon}</span>
-      <span className="cal-chip-title">{arg.event.title}</span>
+    <span className={`cal-chip ${grid ? 'cal-chip-grid' : ''}`} title={arg.event.title}>
+      <span className="cal-chip-row">
+        {isTask ? <span className="cal-chip-task" aria-label="Task" /> : null}
+        <span className="cal-chip-title">{arg.event.title}</span>
+        {grid ? null : badge}
+      </span>
+      {grid && (arg.timeText || badge) ? (
+        <span className="cal-chip-row">
+          {arg.timeText ? <span className="cal-chip-time">{arg.timeText}</span> : null}
+          {badge}
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -453,11 +490,27 @@ export default function CalendarClient({
   // Which "calendars" are visible. Empty set = all shown. Keys: 'tasks',
   // 'events' (app/Google/Microsoft), and `feed:<id>` per subscribed feed.
   const [hiddenCalendars, setHiddenCalendars] = useState<Set<string>>(new Set())
-  const [calMenuOpen, setCalMenuOpen] = useState(false)
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced'>(
     'idle'
   )
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
+  const [initialView] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem('calendar:view')
+      if (stored && VIEWS.some((v) => v.key === stored)) return stored
+    } catch {}
+    return window.matchMedia('(max-width: 639px)').matches ? 'listWeek' : 'timeGridWeek'
+  })
+  const [view, setView] = useState(initialView)
+  const [rangeTitle, setRangeTitle] = useState('')
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null)
+  const calls = useCalls()
+  // Ticks each minute so "Now" and past items in the rail stay current.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
 
   const calendarOptions = [
     { key: 'tasks', label: 'Tasks', colour: 'var(--accent)' },
@@ -548,8 +601,32 @@ export default function CalendarClient({
   }
 
   async function handleDatesSet(arg: DatesSetArg) {
+    setView(arg.view.type)
+    setRangeTitle(arg.view.title)
+    setRange({ start: arg.start.getTime(), end: arg.end.getTime() })
     await loadCalendarRange(arg.start.toISOString(), arg.end.toISOString())
   }
+
+  function changeView(next: string) {
+    calendarRef.current?.getApi().changeView(next)
+    try {
+      window.localStorage.setItem('calendar:view', next)
+    } catch {}
+  }
+
+  const todayStart = new Date(nowMs)
+  todayStart.setHours(0, 0, 0, 0)
+  const todayEnd = addDays(todayStart, 1)
+  const todayVisible = !!range && range.start <= nowMs && range.end > nowMs
+  const todayKey = formatLocalDate(todayStart)
+  const todayItems: RailItem[] = [
+    ...filteredEvents
+      .filter((e) => new Date(e.start_at) < todayEnd && new Date(e.end_at) > todayStart)
+      .map((e): RailItem => ({ kind: 'event', at: new Date(e.start_at).getTime(), allDay: e.all_day, event: e, colour: eventColour(e) })),
+    ...filteredTasksForCalendar
+      .filter((t) => t.due_date === todayKey)
+      .map((t): RailItem => ({ kind: 'task', at: todayStart.getTime(), allDay: true, task: t, colour: getTaskColour(t, workstreams) })),
+  ].sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.at - b.at)
 
   function handleDateClick(arg: DateClickArg) {
     const start = arg.date
@@ -762,101 +839,23 @@ export default function CalendarClient({
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <PageHeader
-          eyebrow="Planning"
           title="Calendar"
-          description={
-            <>
-              Tasks with due dates and standalone events, together in one
-              calendar.
-              {googleConnected && lastSyncedAt ? (
-                <span className="mt-1 block text-xs text-[color:var(--text-3)]">
-                  Last synced {new Date(lastSyncedAt).toLocaleString('en-GB')}
-                </span>
-              ) : null}
-            </>
-          }
           actions={
-            <>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setCalMenuOpen((open) => !open)}
-                  className="btn btn-ghost"
-                >
-                  Calendars{hiddenCalendars.size ? ` (${calendarOptions.length - hiddenCalendars.size}/${calendarOptions.length})` : ''}
-                </button>
-                {calMenuOpen ? (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="Close calendars menu"
-                      className="fixed inset-0 z-40 cursor-default"
-                      onClick={() => setCalMenuOpen(false)}
-                    />
-                    <div className="absolute left-0 z-50 mt-2 w-60 rounded-card border border-[color:var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-lg)]">
-                      {calendarOptions.map((option) => {
-                        const visible = !hiddenCalendars.has(option.key)
-                        return (
-                          <label
-                            key={option.key}
-                            className="flex cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-sm text-[color:var(--text)] hover:bg-[var(--surface-2)]"
-                          >
-                            <input type="checkbox" checked={visible} onChange={() => toggleCalendar(option.key)} />
-                            <span className="h-2.5 w-2.5 flex-none rounded-pill" style={{ backgroundColor: option.colour }} />
-                            <span className="truncate">{option.label}</span>
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </>
-                ) : null}
-              </div>
-              <select
-                value={projectFilter}
-                onChange={(event) => setProjectFilter(event.target.value)}
-                className="os-select px-4 py-2.5 text-sm font-medium"
-              >
-                <option value="">All projects</option>
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => void handleGoogleSync()}
-                disabled={syncState === 'syncing'}
-                className="btn btn-ghost"
-              >
-                {syncState === 'syncing'
-                  ? 'Syncing...'
-                  : syncState === 'synced'
-                    ? 'Synced'
-                    : 'Sync all'}
-              </button>
-              <Link
-                href="/calendar/integrations"
-                className="btn btn-ghost"
-              >
-                Integrations
-              </Link>
-              <button
-                type="button"
-                onClick={() =>
-                  openCreateForm({
-                    start: new Date(),
-                    end: addHours(new Date(), 1),
-                    allDay: false,
-                  })
-                }
-                className="btn btn-primary"
-              >
-                New event
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() =>
+                openCreateForm({
+                  start: new Date(),
+                  end: addHours(new Date(), 1),
+                  allDay: false,
+                })
+              }
+              className="btn btn-primary btn-sm"
+            >
+              New event
+            </button>
           }
         />
 
@@ -866,79 +865,147 @@ export default function CalendarClient({
           </div>
         ) : null}
 
-        <section className="os-card p-4 md:p-6">
-          {loading ? (
-            <div className="rounded-card border border-dashed border-[color:var(--border)] px-4 py-16 text-center text-sm text-[color:var(--text-2)]">
-              Loading calendar...
+        <div className="@container">
+          <div className="grid grid-cols-1 items-start gap-4 @min-[1080px]:grid-cols-[17rem_minmax(0,1fr)]">
+            <div className="order-2 min-w-0 @min-[1080px]:order-none @min-[1080px]:sticky @min-[1080px]:top-4">
+              <CalendarRail
+                today={todayItems}
+                now={nowMs}
+                todayVisible={todayVisible}
+                onJumpToday={() => calendarRef.current?.getApi().today()}
+                onOpen={(item) =>
+                  setSelectedItem(item.kind === 'event' ? { type: 'event', data: item.event } : { type: 'task', data: item.task })
+                }
+                onJoinCall={(roomId) => void calls.join(roomId)}
+                options={calendarOptions}
+                hidden={hiddenCalendars}
+                onToggle={toggleCalendar}
+                projects={projects}
+                projectFilter={projectFilter}
+                onProjectFilter={setProjectFilter}
+                googleConnected={googleConnected}
+                lastSyncedAt={lastSyncedAt}
+                syncState={syncState}
+                onSync={() => void handleGoogleSync()}
+              />
             </div>
-          ) : null}
 
-          <div className={loading ? 'hidden' : 'block'}>
-            <FullCalendar
-              ref={calendarRef}
-              plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
-              initialView="timeGridWeek"
-              firstDay={1}
-              headerToolbar={{
-                left: 'prev,next today',
-                center: 'title',
-                right: 'listWeek,timeGridDay,timeGridWeek,dayGridMonth',
-              }}
-              buttonText={{ today: 'Today', month: 'Month', week: 'Week', day: 'Day', list: 'Schedule' }}
-              // Contained, internally-scrolling week grid; opens scrolled to ~now.
-              height={720}
-              expandRows
-              stickyHeaderDates
-              scrollTime={initialScrollTime}
-              slotDuration="00:30:00"
-              slotLabelInterval="01:00"
-              slotLabelFormat={{ hour: 'numeric', minute: '2-digit', omitZeroMinute: true, meridiem: 'short' }}
-              nowIndicator
-              dayMaxEvents={4}
-              editable
-              selectable
-              eventContent={renderEventContent}
-              events={fullCalendarEvents}
-              datesSet={handleDatesSet}
-              dateClick={handleDateClick}
-              eventClick={handleEventClick}
-              select={handleSelect}
-              eventDrop={handleReschedule}
-              eventResize={handleReschedule}
-            />
+            <section className="panel min-w-0 overflow-hidden">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border)] px-3 py-2.5 sm:px-4">
+                <div className="flex items-center gap-1">
+                  <button type="button" className="cal-nav" aria-label="Previous" onClick={() => calendarRef.current?.getApi().prev()}>
+                    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </button>
+                  <button type="button" className="cal-nav" aria-label="Next" onClick={() => calendarRef.current?.getApi().next()}>
+                    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm ml-1" disabled={todayVisible && view !== 'dayGridMonth'} onClick={() => calendarRef.current?.getApi().today()}>
+                    Today
+                  </button>
+                </div>
+                <h2 className="m-0 mr-auto min-w-0 truncate text-[17px] font-semibold tracking-[-0.01em]" aria-live="polite">{rangeTitle}</h2>
+                {loading ? <span className="text-xs text-[var(--text-3)]">Loading…</span> : null}
+                <div className="seg-toggle" role="group" aria-label="View">
+                  {VIEWS.map((v) => (
+                    <button key={v.key} type="button" className={view === v.key ? 'active' : ''} aria-pressed={view === v.key} onClick={() => changeView(v.key)}>
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cal-frame p-0">
+                <FullCalendar
+                  ref={calendarRef}
+                  plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+                  initialView={initialView}
+                  firstDay={1}
+                  headerToolbar={false}
+                  titleFormat={{ year: 'numeric', month: 'long', day: 'numeric' }}
+                  dayHeaderFormat={{ weekday: 'short', day: 'numeric' }}
+                  // Time grids scroll inside the panel and open at ~now; the schedule grows with its content.
+                  height={view.startsWith('list') ? 'auto' : 720}
+                  expandRows
+                  stickyHeaderDates
+                  scrollTime={initialScrollTime}
+                  slotDuration="00:30:00"
+                  slotLabelInterval="01:00"
+                  slotLabelFormat={{ hour: 'numeric', minute: '2-digit', omitZeroMinute: true, meridiem: 'short' }}
+                  eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+                  listDayFormat={{ weekday: 'long', day: 'numeric', month: 'long' }}
+                  listDaySideFormat={false}
+                  noEventsContent="Nothing booked this week."
+                  allDayText="All day"
+                  nowIndicator
+                  dayMaxEvents={3}
+                  editable
+                  selectable
+                  eventContent={renderEventContent}
+                  events={fullCalendarEvents}
+                  datesSet={handleDatesSet}
+                  dateClick={handleDateClick}
+                  eventClick={handleEventClick}
+                  select={handleSelect}
+                  eventDrop={handleReschedule}
+                  eventResize={handleReschedule}
+                />
+              </div>
+            </section>
           </div>
-        </section>
+        </div>
       </div>
 
       {selectedItem ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[var(--navy)]/45">
+        <div className="fixed inset-0 z-50 flex justify-end bg-[var(--navy)]/40">
           <button
             type="button"
             aria-label="Close detail panel"
             className="flex-1"
             onClick={() => setSelectedItem(null)}
           />
-          <div className="relative h-full w-full max-w-xl overflow-y-auto border-l border-[color:var(--border)] bg-[var(--bg)] p-6 shadow-[var(--shadow-lg)]">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="os-eyebrow">
-                  {selectedTask ? 'Task detail' : 'Calendar event'}
-                </p>
-                <h2 className="os-section-title mt-2">
+          <div
+            role="dialog"
+            aria-label={selectedTask?.title ?? selectedEvent?.title ?? 'Calendar item'}
+            className="relative flex h-full w-full max-w-md flex-col border-l border-[color:var(--border)] bg-[var(--bg)] shadow-[var(--shadow-lg)]"
+          >
+            <header className="flex items-start gap-3 border-b border-[var(--border)] px-5 py-4">
+              <span
+                aria-hidden="true"
+                className="mt-1 h-10 w-1 shrink-0 rounded-full"
+                style={{
+                  background: selectedTask
+                    ? getTaskColour(selectedTask, workstreams)
+                    : selectedEvent
+                      ? eventColour(selectedEvent)
+                      : 'var(--accent)',
+                }}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="os-eyebrow m-0">{selectedTask ? 'Task' : 'Event'}</p>
+                <h2 className="m-0 mt-1 text-lg font-semibold leading-snug tracking-[-0.01em]">
                   {selectedTask?.title ?? selectedEvent?.title}
                 </h2>
+                <p className="m-0 mt-1 text-sm text-[color:var(--text-2)]">
+                  {selectedTask
+                    ? `Due ${formatTaskSchedule(selectedTask.due_date, selectedTask.due_time)}`
+                    : selectedEvent
+                      ? formatDateRange(selectedEvent.start_at, selectedEvent.end_at, selectedEvent.all_day)
+                      : null}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedItem(null)}
-                className="btn btn-ghost btn-sm"
+                aria-label="Close"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
               >
-                Close
+                <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
               </button>
-            </div>
+            </header>
 
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {selectedTask ? (
-              <div className="mt-8 space-y-6">
+              <div className="space-y-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <PriorityBadge priority={selectedTask.priority} />
                   {selectedTask.workstream_label ? (
@@ -949,164 +1016,83 @@ export default function CalendarClient({
                     />
                   ) : null}
                 </div>
-
-                <dl className="space-y-4 text-sm">
-                  <div>
-                    <dt className="text-[color:var(--text-3)]">Due</dt>
-                    <dd className="mt-1 text-[color:var(--text-2)]">
-                      {formatTaskSchedule(
-                        selectedTask.due_date,
-                        selectedTask.due_time
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[color:var(--text-3)]">Description</dt>
-                    <dd className="mt-1 whitespace-pre-wrap text-[color:var(--text-2)]">
-                      {selectedTask.description || 'No description yet.'}
-                    </dd>
-                  </div>
-                </dl>
-
-                <Link
-                  href={`/my-work/${selectedTask.id}?from=/calendar`}
-                  className="btn btn-ghost"
-                >
-                  Open task →
+                <p className="m-0 whitespace-pre-wrap text-sm text-[color:var(--text-2)]">
+                  {selectedTask.description || 'No description yet.'}
+                </p>
+                <Link href={`/my-work/${selectedTask.id}?from=/calendar`} className="btn btn-primary btn-sm">
+                  Open task
                 </Link>
               </div>
             ) : selectedEvent ? (
-              <div className="mt-8 space-y-6">
-                <div className="flex flex-wrap items-center gap-2">
-                  {(() => {
-                    const workstream = getWorkstreamById(
-                      workstreams,
-                      selectedEvent.workstream_id
-                    )
-                    return workstream ? (
-                      <WorkstreamBadge
-                        label={workstream.label}
-                        slug={workstream.slug}
-                        colour={workstream.colour}
+              <div className="space-y-5">
+                {(selectedEvent.call_room_id || selectedEvent.meet_link || (!selectedEvent.read_only && !selectedEvent.all_day)) ? (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedEvent.call_room_id ? (
+                      <StartCallButton roomId={selectedEvent.call_room_id} label="Join call" className="btn btn-primary btn-sm" />
+                    ) : !selectedEvent.read_only && !selectedEvent.all_day ? (
+                      <AddCallButton
+                        eventId={selectedEvent.id}
+                        onAdded={(roomId, url) => {
+                          const next = { ...selectedEvent, call_room_id: roomId, location: url }
+                          setEvents((current) => current.map((e) => (e.id === next.id ? next : e)))
+                          setSelectedItem({ type: 'event', data: next })
+                        }}
                       />
+                    ) : null}
+                    {selectedEvent.meet_link ? (
+                      <a href={selectedEvent.meet_link} target="_blank" rel="noopener noreferrer" className={selectedEvent.call_room_id ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'}>
+                        Join Google Meet
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(() => {
+                    const workstream = getWorkstreamById(workstreams, selectedEvent.workstream_id)
+                    return workstream ? (
+                      <WorkstreamBadge label={workstream.label} slug={workstream.slug} colour={workstream.colour} />
                     ) : null
                   })()}
-                  {selectedEvent.colour ? (
-                    <span className="inline-flex items-center gap-2 rounded-pill border border-[color:var(--border)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)]">
-                      <span
-                        className="h-2.5 w-2.5 rounded-pill"
-                        style={{ backgroundColor: selectedEvent.colour }}
-                      />
-                      {selectedEvent.colour}
-                    </span>
-                  ) : null}
-                  {selectedEvent.source && selectedEvent.source !== 'manual' && (
-                    <span className="inline-flex items-center gap-1.5 rounded-pill border border-[color:var(--border)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)]">
-                      {selectedEvent.source === 'google' ? '↓ Google' : '↓ Feed'}
-                    </span>
-                  )}
-                  {selectedEvent.read_only && (
-                    <span className="inline-flex items-center rounded-pill border border-[color:var(--amber)] bg-[var(--amber-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--amber-strong)]">
-                      Read-only
-                    </span>
-                  )}
+                  {selectedEvent.source === 'google' ? <span className="tag-chip grey">From Google</span> : null}
+                  {selectedEvent.source === 'feed' ? <span className="tag-chip grey">Subscribed feed</span> : null}
+                  {selectedEvent.read_only ? <span className="tag-chip amber">Read-only</span> : null}
                 </div>
 
-                <dl className="space-y-4 text-sm">
-                  <div>
-                    <dt className="text-[color:var(--text-3)]">Date & time</dt>
-                    <dd className="mt-1 text-[color:var(--text-2)]">
-                      {formatDateRange(
-                        selectedEvent.start_at,
-                        selectedEvent.end_at,
-                        selectedEvent.all_day
-                      )}
-                    </dd>
-                  </div>
+                <dl className="m-0 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 text-sm">
                   {selectedEvent.location ? (
-                    <div>
-                      <dt className="text-[color:var(--text-3)]">Location</dt>
-                      <dd className="mt-1 text-[color:var(--text-2)]">
-                        {selectedEvent.location}
+                    <>
+                      <dt className="text-[color:var(--text-3)]">Where</dt>
+                      <dd className="m-0 break-words text-[color:var(--text)]">
+                        {/^https?:\/\//.test(selectedEvent.location) ? (
+                          <a href={selectedEvent.location} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{selectedEvent.location}</a>
+                        ) : selectedEvent.location}
                       </dd>
-                    </div>
+                    </>
                   ) : null}
                   {selectedEvent.contact_id ? (
-                    <div>
+                    <>
                       <dt className="text-[color:var(--text-3)]">Contact</dt>
-                      <dd className="mt-1 text-[color:var(--text-2)]">
-                        {getContactById(contacts, selectedEvent.contact_id)
-                          ?.name ?? 'Unknown contact'}
+                      <dd className="m-0">
+                        <Link href={`/crm/contacts/${selectedEvent.contact_id}`} className="hover:underline">
+                          {getContactById(contacts, selectedEvent.contact_id)?.name ?? 'Unknown contact'}
+                        </Link>
                       </dd>
-                    </div>
+                    </>
                   ) : null}
                   {selectedEvent.project_id ? (
-                    <div>
+                    <>
                       <dt className="text-[color:var(--text-3)]">Project</dt>
-                      <dd className="mt-1 text-[color:var(--text-2)]">
-                        {projects.find((project) => project.id === selectedEvent.project_id)?.name ?? 'Unknown project'}
-                      </dd>
-                    </div>
+                      <dd className="m-0">{projects.find((project) => project.id === selectedEvent.project_id)?.name ?? 'Unknown project'}</dd>
+                    </>
                   ) : null}
-                  <div>
-                    <dt className="text-[color:var(--text-3)]">Description</dt>
-                    <dd className="mt-1 whitespace-pre-wrap text-[color:var(--text-2)]">
-                      {selectedEvent.description || 'No description yet.'}
-                    </dd>
-                  </div>
+                  <dt className="text-[color:var(--text-3)]">Notes</dt>
+                  <dd className="m-0 whitespace-pre-wrap text-[color:var(--text-2)]">
+                    {selectedEvent.description || 'None'}
+                  </dd>
                 </dl>
 
-                <div className="flex flex-wrap gap-3">
-                  {selectedEvent.call_room_id ? (
-                    <StartCallButton roomId={selectedEvent.call_room_id} label="📹 Join call" className="btn btn-primary" />
-                  ) : !selectedEvent.read_only && !selectedEvent.all_day ? (
-                    <AddCallButton
-                      eventId={selectedEvent.id}
-                      onAdded={(roomId, url) => {
-                        const next = { ...selectedEvent, call_room_id: roomId, location: url }
-                        setEvents((current) => current.map((e) => (e.id === next.id ? next : e)))
-                        setSelectedItem({ type: 'event', data: next })
-                      }}
-                    />
-                  ) : null}
-                  {selectedEvent.meet_link ? (
-                    <a
-                      href={selectedEvent.meet_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-primary"
-                    >
-                      🎥 Join Meet
-                    </a>
-                  ) : null}
-                  {selectedEvent.html_link ? (
-                    <a
-                      href={selectedEvent.html_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-ghost"
-                    >
-                      Open in Google Calendar
-                    </a>
-                  ) : null}
-                  {!selectedEvent.read_only && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(selectedEvent)}
-                        className="btn btn-ghost"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEvent(selectedEvent)}
-                        className="btn btn-danger"
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
+                <div className="border-t border-[var(--border)] pt-4">
                   <LogToCrmForm
                     event={{
                       id: selectedEvent.id,
@@ -1121,6 +1107,27 @@ export default function CalendarClient({
                 </div>
               </div>
             ) : null}
+            </div>
+
+            {selectedEvent && (selectedEvent.html_link || !selectedEvent.read_only) ? (
+              <footer className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] px-5 py-3">
+                {!selectedEvent.read_only ? (
+                  <button type="button" onClick={() => openEditForm(selectedEvent)} className="btn btn-secondary btn-sm">
+                    Edit
+                  </button>
+                ) : null}
+                {selectedEvent.html_link ? (
+                  <a href={selectedEvent.html_link} target="_blank" rel="noopener noreferrer" className="btn btn-text btn-sm">
+                    Open in Google
+                  </a>
+                ) : null}
+                {!selectedEvent.read_only ? (
+                  <button type="button" onClick={() => handleDeleteEvent(selectedEvent)} className="btn btn-danger btn-sm ml-auto">
+                    Delete
+                  </button>
+                ) : null}
+              </footer>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -1133,28 +1140,20 @@ export default function CalendarClient({
             aria-label="Close event form"
             onClick={closeForm}
           />
-          <div className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-card border border-[color:var(--border)] bg-[var(--bg)] p-6 shadow-[var(--shadow-lg)]">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="os-eyebrow">
-                  {editingEventId ? 'Edit event' : 'New event'}
-                </p>
-                <h2 className="os-section-title mt-2">
-                  {editingEventId
-                    ? 'Update calendar event'
-                    : 'Create calendar event'}
-                </h2>
-              </div>
+          <div role="dialog" aria-label={editingEventId ? 'Edit event' : 'New event'} className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-[color:var(--border)] bg-[var(--bg)] shadow-[var(--shadow-lg)]">
+            <header className="flex items-center justify-between gap-4 border-b border-[var(--border)] px-5 py-3.5">
+              <h2 className="m-0 text-base font-semibold">{editingEventId ? 'Edit event' : 'New event'}</h2>
               <button
                 type="button"
                 onClick={closeForm}
-                className="btn btn-ghost btn-sm"
+                aria-label="Close"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
               >
-                Close
+                <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
               </button>
-            </div>
+            </header>
 
-            <div className="mt-8 space-y-5">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {formError ? (
                 <div className="rounded-card border border-[color:var(--red)] bg-[var(--red-dim)] px-4 py-3 text-sm text-[color:var(--red-strong)]">
                   {formError}
@@ -1167,6 +1166,7 @@ export default function CalendarClient({
                 </span>
                 <input
                   autoFocus
+                  placeholder="What's it for?"
                   value={form.title}
                   onChange={(event) =>
                     setForm((current) => ({
@@ -1435,11 +1435,11 @@ export default function CalendarClient({
               </label>
             </div>
 
-            <div className="mt-8 flex flex-wrap justify-end gap-3">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border)] px-5 py-3">
               <button
                 type="button"
                 onClick={closeForm}
-                className="btn btn-ghost"
+                className="btn btn-secondary btn-sm"
               >
                 Cancel
               </button>
@@ -1447,7 +1447,7 @@ export default function CalendarClient({
                 type="button"
                 disabled={formSaving}
                 onClick={handleSaveEvent}
-                className="btn btn-primary"
+                className="btn btn-primary btn-sm"
               >
                 {formSaving ? 'Saving...' : 'Save'}
               </button>
