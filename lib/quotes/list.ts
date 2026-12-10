@@ -7,6 +7,7 @@ import { formatInvoiceDate, daysBetween } from '@/lib/invoices/schedule'
 import { sortCurrencies, type CurrencyAmounts } from '@/lib/invoices/list'
 import { buildPublicItems } from '@/lib/quotes/projection'
 import { defaultSelection, selectionTotals } from '@/lib/quotes/selection'
+import { quoteDeleteHint } from '@/lib/quotes/remove'
 import { roundMoney, type Quote } from '@/lib/types'
 
 export type QuoteStage = 'draft' | 'open' | 'expired' | 'accepted' | 'declined'
@@ -45,6 +46,8 @@ export type QuoteForList = Pick<
   | 'view_count'
   | 'last_viewed_at'
   | 'first_viewed_at'
+  | 'archived_at'
+  | 'converted_invoice_id'
 >
 
 export interface QuoteRow {
@@ -75,6 +78,10 @@ export interface QuoteRow {
   views: number
   converted: boolean
   invoiceNumber: string | null
+  /** Filed away: only listed under the Archived tab, left out of the open numbers. */
+  archived: boolean
+  /** Why delete is not offered (accepted or invoiced), or null when it is. */
+  deleteBlocked: string | null
   sortKey: string
 }
 
@@ -238,6 +245,8 @@ export function buildQuoteRows(input: {
       views,
       converted,
       invoiceNumber,
+      archived: Boolean(quote.archived_at),
+      deleteBlocked: quoteDeleteHint(quote),
       sortKey: `${quote.issue_date}|${quote.quote_number}`,
     }
   })
@@ -259,7 +268,9 @@ export function buildQuoteKpis(rows: QuoteRow[], today: string): QuoteKpis {
   const since = cutoff.toISOString().slice(0, 10)
 
   for (const row of rows) {
-    if (row.stage === 'open') {
+    // An archived quote is filed away, so it is not "awaiting reply", but an
+    // archived win still counts towards the 90-day win numbers.
+    if (row.stage === 'open' && !row.archived) {
       addTo(open, row.currency, row.value)
       openCount += 1
       if (row.views > 0) openViewed += 1

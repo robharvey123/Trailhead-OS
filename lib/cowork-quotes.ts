@@ -1,3 +1,4 @@
+import { quoteDeleteBlock } from '@/lib/quotes/remove'
 import { supabaseService } from '@/lib/supabase/service'
 import type { createClient as createServerClient } from '@/lib/supabase/server'
 import {
@@ -679,11 +680,9 @@ export async function updateCoworkQuote(ref: string, body: Record<string, unknow
 
 export async function deleteCoworkQuote(ref: string): Promise<{ quote: FormattedQuote }> {
   const existing = await getQuoteByRef(ref) // 404 on unknown / already deleted
-  if (existing.status === 'accepted' || existing.status === 'converted' || existing.converted_invoice_id) {
-    throw new CoworkApiError(
-      `Quote ${existing.quote_number} is ${existing.converted_invoice_id && existing.status !== 'converted' ? 'linked to an invoice' : existing.status} and cannot be deleted; set its status to declined or expired instead.`,
-      409
-    )
+  const blocked = quoteDeleteBlock(existing)
+  if (blocked) {
+    throw new CoworkApiError(`${blocked} Archive it in the OS, or set its status to declined or expired.`, 409)
   }
   await softDeleteQuote(existing.id, db).catch((error: unknown) => db500(error, 'Failed to delete quote'))
   return { quote: formatQuote(existing) }

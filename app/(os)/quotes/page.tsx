@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 
 export const metadata = { title: 'Quotes' }
 
-const TABS = new Set(['all', 'draft', 'open', 'expired', 'accepted', 'declined'])
+const TABS = new Set(['all', 'draft', 'open', 'expired', 'accepted', 'declined', 'archived'])
 // Old ?status= links keep working.
 const LEGACY_TAB: Record<string, string> = { review: 'draft', sent: 'open', converted: 'accepted', rejected: 'declined' }
 

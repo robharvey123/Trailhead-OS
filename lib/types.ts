@@ -859,6 +859,8 @@ export interface Quote {
   created_at: string
   updated_at: string
   deleted_at?: string | null
+  /** Filed away: hidden from the default quote list, restorable. Null = live. */
+  archived_at?: string | null
   // Client page (proposal). Written only by the publish, revoke and view paths,
   // never through PATCH or MCP update.
   public_token?: string | null

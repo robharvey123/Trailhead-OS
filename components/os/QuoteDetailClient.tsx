@@ -231,6 +231,40 @@ export default function QuoteDetailClient({
     }
   }, [draftContent, isLocked, quoteState.id, router])
 
+  async function setArchived(next: boolean) {
+    setLoadingAction(next ? 'archive' : 'restore')
+    try {
+      await apiFetch(`/api/quotes/${quoteState.id}/archive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archived: next }),
+      })
+      setArchivedState(next)
+      toast.success(next ? `${quoteState.quote_number} archived` : `${quoteState.quote_number} restored`, {
+        action: { label: 'Undo', onClick: () => void setArchived(!next) },
+      })
+      router.refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update the quote')
+    } finally {
+      setLoadingAction(null)
+    }
+  }
+
+  async function deleteQuote() {
+    setLoadingAction('delete')
+    try {
+      await apiFetch(`/api/quotes/${quoteState.id}`, { method: 'DELETE' })
+      toast.success(`${quoteState.quote_number} deleted`)
+      router.push('/quotes')
+      router.refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete the quote')
+      setLoadingAction(null)
+      setDeleteOpen(false)
+    }
+  }
+
   async function duplicateQuote() {
     setLoadingAction('duplicate')
     setError(null)
@@ -330,6 +364,8 @@ export default function QuoteDetailClient({
   const [sendOpen, setSendOpen] = useState(openSend && stage === 'draft')
   const [resendOpen, setResendOpen] = useState(false)
   const [declineOpen, setDeclineOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [archived, setArchivedState] = useState(row.archived)
   const [copying, setCopying] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
@@ -489,6 +525,28 @@ export default function QuoteDetailClient({
                       Mark as declined
                     </button>
                   ) : null}
+                  <div className="border-t border-[color:var(--border)]">
+                    <button
+                      type="button"
+                      className={menuItem}
+                      disabled={loadingAction !== null}
+                      onClick={() => { setMenuOpen(false); void setArchived(!archived) }}
+                    >
+                      {archived ? 'Restore from archive' : 'Archive quote'}
+                    </button>
+                    {row.deleteBlocked ? (
+                      <p className="px-4 pb-2 pt-1 text-xs text-[color:var(--text-3)]">{row.deleteBlocked}</p>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`${menuItem} text-[color:var(--red-strong)]`}
+                        disabled={loadingAction !== null}
+                        onClick={() => { setMenuOpen(false); setDeleteOpen(true) }}
+                      >
+                        Delete quote
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -554,6 +612,15 @@ export default function QuoteDetailClient({
           onSent={() => router.refresh()}
         />
       )}
+
+      {archived ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] px-5 py-3 text-sm text-[color:var(--text-2)]">
+          <span className="flex-1">Archived. This quote is hidden from the quote list and the open totals. Nothing else has changed.</span>
+          <button type="button" onClick={() => void setArchived(false)} disabled={loadingAction !== null} className="btn btn-ghost btn-sm">
+            {loadingAction === 'restore' ? 'Restoring…' : 'Restore'}
+          </button>
+        </div>
+      ) : null}
 
       {warning === 'edit-blocked' ? (
         <div className="rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-5 py-3 text-sm text-[color:var(--amber-strong)]">
@@ -935,6 +1002,29 @@ export default function QuoteDetailClient({
         }}
         loading={loadingAction !== null}
         variant="warning"
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (loadingAction !== 'delete') setDeleteOpen(open)
+        }}
+        title={`Delete ${quoteState.quote_number}?`}
+        description={`${row.client ? `${row.client}: ` : ''}${quoteState.title}. It disappears from every list${clientPage.publicUrl ? ' and the client link stops working' : ''}. If you might want it later, archive it instead.`}
+        confirmLabel="Delete quote"
+        secondaryAction={
+          archived
+            ? undefined
+            : {
+                label: 'Archive instead',
+                onClick: () => {
+                  setDeleteOpen(false)
+                  void setArchived(true)
+                },
+              }
+        }
+        onConfirm={() => void deleteQuote()}
+        loading={loadingAction === 'delete'}
       />
     </div>
   )
