@@ -6,6 +6,8 @@ import Topbar from './Topbar'
 import CommandPalette from './CommandPalette'
 import TimerProvider from '@/components/time/TimerProvider'
 import PushPromptBanner from '@/components/notifications/PushPromptBanner'
+import CallProvider, { useCallDockSide } from './calls/CallProvider'
+import PhoneCallProvider from '@/components/calls/PhoneCallProvider'
 
 interface OsShellProps {
   // `null` = the count query failed. Rendered as a warning glyph, not a zero.
@@ -73,6 +75,7 @@ export default function OsShell({
 
   return (
     <TimerProvider>
+    <CallProvider>
     {/* `data-sidebar` drives --os-sidebar-w (globals.css), which both the sidebar
     // rail and <main>'s left padding read. Snapping it beats transitioning it:
         width/padding are layout properties, so the old 300ms transition reflowed
@@ -81,6 +84,7 @@ export default function OsShell({
       className="thmock os-shell min-h-screen bg-[var(--surface)]"
       data-sidebar={collapsed ? 'collapsed' : 'expanded'}
     >
+      <PhoneCallProvider>
       {/* First tab stop on every OS page: jump the ~40-item sidebar. */}
       <a
         href="#os-main"
@@ -96,19 +100,27 @@ export default function OsShell({
         collapsed={collapsed}
         onToggle={toggle}
       />
-      <main
-        id="os-main"
-        tabIndex={-1}
-        className="os-shell-main min-h-screen"
-      >
+      <OsMain>
         <div className="min-h-screen w-full min-w-0 bg-[var(--surface)]">
           <Topbar onOpenSearch={openSearch} />
           <div className="w-full min-w-0 px-3 pb-8 pt-4 sm:px-4 sm:pt-6 md:px-6 lg:px-8">{children}</div>
         </div>
-      </main>
+      </OsMain>
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       {userId ? <PushPromptBanner userId={userId} /> : null}
+    </PhoneCallProvider>
     </div>
+    </CallProvider>
     </TimerProvider>
+  )
+}
+
+/** The page column. Makes room on the right while a call is docked beside it. */
+function OsMain({ children }: { children: ReactNode }) {
+  const docked = useCallDockSide()
+  return (
+    <main id="os-main" tabIndex={-1} className={`os-shell-main min-h-screen ${docked ? 'lg:pr-[26rem]' : ''}`}>
+      {children}
+    </main>
   )
 }

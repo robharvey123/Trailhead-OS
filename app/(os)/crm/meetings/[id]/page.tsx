@@ -8,6 +8,7 @@ import MeetingSummary from '@/components/os/MeetingSummary'
 import MeetingLinksEditor, { type LinkItem } from '@/components/os/MeetingLinksEditor'
 import MeetingFilingCard from '@/components/os/meetings/MeetingFilingCard'
 import MeetingActionsPanel, { type ActionRow } from '@/components/os/meetings/MeetingActionsPanel'
+import MeetCard from '@/components/os/meetings/MeetCard'
 import PageHeader from '@/components/ui/PageHeader'
 
 export const metadata = { title: 'Meeting' }
@@ -47,6 +48,10 @@ export default async function MeetingDetailPage({
     supabase.from('people').select('id, full_name').eq('is_active', true).order('full_name'),
     listMeetingActions(id, supabase).catch(() => []),
   ])
+  const { data: calendarEvent } = meeting.calendar_event_id
+    ? await supabase.from('calendar_events').select('html_link').eq('id', meeting.calendar_event_id).maybeSingle()
+    : { data: null }
+  const isMeet = meeting.source === 'google_meet'
 
   const allAccounts: LinkItem[] = (allAccountRows ?? []).map((a) => ({ id: a.id, name: a.name }))
   const allContacts: LinkItem[] = (allContactRows ?? []).map((c) => ({
@@ -120,6 +125,19 @@ export default async function MeetingDetailPage({
           </div>
         ) : null}
 
+        {meeting.meet_link ? (
+          <MeetCard
+            meetingId={meeting.id}
+            meetLink={meeting.meet_link}
+            eventLink={(calendarEvent?.html_link as string | null | undefined) ?? null}
+            recordingUrl={meeting.recording_url}
+            notesDocUrl={meeting.notes_doc_url}
+            transcriptDocUrl={meeting.transcript_doc_url}
+            checkedAt={meeting.artifacts_checked_at}
+            final={meeting.artifacts_final}
+          />
+        ) : null}
+
         <MeetingFilingCard
           meetingId={meeting.id}
           engagementId={meeting.engagement_id}
@@ -139,16 +157,18 @@ export default async function MeetingDetailPage({
           allContacts={allContacts}
         />
 
-        {actionRows.length > 0 || meeting.source === 'trailhead_notes' ? (
+        {actionRows.length > 0 || meeting.source === 'trailhead_notes' || (isMeet && !!meeting.summary_md) ? (
           <MeetingActionsPanel meetingId={meeting.id} actions={actionRows} people={people} filedOn={filedOn} />
         ) : null}
 
-        <div className="os-card p-6">
-          <h2 className="os-label">Notes</h2>
-          <div className="mt-3">
-            <MeetingSummary markdown={meeting.summary_md} />
+        {isMeet && !meeting.summary_md ? null : (
+          <div className="os-card p-6">
+            <h2 className="os-label">{isMeet ? 'Gemini notes' : 'Notes'}</h2>
+            <div className="mt-3">
+              <MeetingSummary markdown={meeting.summary_md} />
+            </div>
           </div>
-        </div>
+        )}
 
         {meeting.raw_notes_md ? (
           <details className="os-card p-6">

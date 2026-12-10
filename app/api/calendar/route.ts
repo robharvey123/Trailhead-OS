@@ -5,6 +5,9 @@ import {
   type CreateCalendarEventInput,
 } from '@/lib/db/calendar-events'
 import { pushEventToGoogle } from '@/lib/google/calendar'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createCallRoom } from '@/lib/calls/rooms'
+import { dailyConfigured } from '@/lib/calls/daily'
 import type { TaskWithWorkstream } from '@/lib/types'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 import { getApiKeyAuth } from '@/lib/api/auth'
@@ -199,6 +202,18 @@ export async function POST(request: NextRequest) {
     }
 
     const event = await createCalendarEvent(input, auth.supabase)
+
+    // Trailhead video call: the room link becomes the event's location, so the
+    // Google invite carries it. A Daily failure must not fail the create.
+    if (body.add_call === true && dailyConfigured()) {
+      try {
+        const room = await createCallRoom(auth.supabase as unknown as SupabaseClient, { calendarEventId: event.id })
+        event.location = room.url
+        event.call_room_id = room.id
+      } catch (callErr) {
+        console.error('Calendar: video call room failed', callErr)
+      }
+    }
 
     // Google Meet + attendees, pushed to the shared Google Calendar.
     const addMeet = body.add_meet === true

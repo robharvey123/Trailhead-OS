@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSalesContactRecord } from '@/lib/sales/data'
 import EligibilityBadge from '@/components/sales/EligibilityBadge'
+import PhoneCallButton from '@/components/calls/PhoneCallButton'
 import PageHeader from '@/components/ui/PageHeader'
 import ContactActions from './ContactActions'
 import PipelinePanel from './PipelinePanel'
@@ -30,7 +31,12 @@ export default async function SalesContactPage({ params }: { params: Promise<{ i
         back={{ href: '/sales/contacts', label: 'Contacts' }}
         title={c.company ?? c.name}
         description={[c.name, c.role, c.sub_trade, c.city].filter(Boolean).join(' · ')}
-        actions={<EligibilityBadge eligibility={c.eligibility} />}
+        actions={
+          <>
+            <EligibilityBadge eligibility={c.eligibility} />
+            {c.phone && c.eligibility?.eligible ? <PhoneCallButton phone={c.phone} label={c.company ?? c.name} contactId={c.id} salesScope>Call</PhoneCallButton> : null}
+          </>
+        }
       />
 
       <div className="grid gap-4 md:grid-cols-[1fr_1fr]">
@@ -38,7 +44,7 @@ export default async function SalesContactPage({ params }: { params: Promise<{ i
           <h2 className="text-sm font-semibold">Details</h2>
           <dl className="mt-3 grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">
             <dt className="text-[color:var(--text-3)]">Phone</dt>
-            <dd>{c.phone && c.eligibility?.eligible ? <a href={`tel:${c.phone.replace(/\s+/g, '')}`} className="hover:underline">{c.phone}</a> : c.phone ?? ''}</dd>
+            <dd>{c.phone && c.eligibility?.eligible ? <PhoneCallButton phone={c.phone} label={c.company ?? c.name} contactId={c.id} salesScope className="hover:underline">{c.phone}</PhoneCallButton> : c.phone ?? ''}</dd>
             <dt className="text-[color:var(--text-3)]">Email</dt><dd className="break-all">{c.email ?? ''}</dd>
             <dt className="text-[color:var(--text-3)]">Website</dt><dd className="break-all">{c.website ?? ''}</dd>
             <dt className="text-[color:var(--text-3)]">Size signal</dt><dd>{c.size_signal ?? ''}</dd>

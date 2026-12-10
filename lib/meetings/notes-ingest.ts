@@ -108,7 +108,7 @@ export function parseNotesMeetingBody(body: unknown): NotesMeetingInput {
   }
 }
 
-type MeetingRow = {
+export type MeetingRow = {
   id: string
   account_id: string | null
   engagement_id: string | null
@@ -117,7 +117,7 @@ type MeetingRow = {
 }
 
 /** The calendar event that best overlaps the recording, if any. */
-async function overlappingEvent(startedAt: string, durationSeconds: number | null) {
+export async function overlappingEvent(startedAt: string, durationSeconds: number | null) {
   const start = new Date(startedAt)
   const end = new Date(start.getTime() + Math.max(durationSeconds ?? 0, 15 * 60) * 1000)
   const { data } = await supabaseService
@@ -245,53 +245,36 @@ export interface IngestResult {
   openActions: number
 }
 
-export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<IngestResult> {
-  const { data: existing } = await supabaseService
-    .from('meetings')
-    .select('id, account_id, engagement_id, project_id, product_slug')
-    .eq('source', TRAILHEAD_NOTES_SOURCE)
-    .eq('source_id', input.sourceId)
-    .maybeSingle()
-  const prior = existing as MeetingRow | null
+export interface AutoFileInput {
+  participants: NotesParticipant[]
+  accountId?: string | null
+  engagementId?: string | null
+  projectId?: string | null
+  productSlug?: string | null
+  /** The calendar event the meeting happened in, if known. */
+  event: { contact_id: string | null; engagement_id: string | null; project_id: string | null } | null
+}
 
-  const content = {
-    title: input.title,
-    summary_md: input.enhancedMd,
-    raw_notes_md: input.rawNotesMd,
-    transcript: input.transcript,
-    meeting_date: input.startedAt,
-    duration_seconds: input.durationSeconds,
-    attendees: input.participants,
-    source_updated_at: new Date().toISOString(),
-  }
+export interface AutoFileResult {
+  contactIds: string[]
+  accountIds: string[]
+  engagementId: string | null
+  projectId: string | null
+  productSlug: string | null
+}
 
-  let row: MeetingRow
-  if (prior) {
-    const { data, error } = await supabaseService
-      .from('meetings')
-      .update(content)
-      .eq('id', prior.id)
-      .select('id, account_id, engagement_id, project_id, product_slug')
-      .single()
-    if (error) throw new Error(error.message)
-    row = data as MeetingRow
-  } else {
-    const { data, error } = await supabaseService
-      .from('meetings')
-      .insert({ ...content, source: TRAILHEAD_NOTES_SOURCE, source_id: input.sourceId })
-      .select('id, account_id, engagement_id, project_id, product_slug')
-      .single()
-    if (error) throw new Error(error.message)
-    row = data as MeetingRow
-  }
-
-  // Explicit picks from the app win; automatic ones only fill gaps.
+/**
+ * File a meeting from what we know: explicit picks first, then the calendar
+ * event, then the project's area and engagement, then attendee emails →
+ * contacts → accounts. Only fills gaps; never overwrites a link set by hand.
+ */
+export async function autoFileMeeting(row: MeetingRow, input: AutoFileInput): Promise<AutoFileResult> {
   const next: Partial<MeetingRow> = {}
   if (input.engagementId) next.engagement_id = input.engagementId
   if (input.projectId) next.project_id = input.projectId
   if (input.productSlug) next.product_slug = input.productSlug
 
-  const event = input.startedAt ? await overlappingEvent(input.startedAt, input.durationSeconds) : null
+  const event = input.event
   if (event) {
     if (!row.engagement_id && !next.engagement_id && event.engagement_id) next.engagement_id = event.engagement_id
     if (!row.project_id && !next.project_id && event.project_id) next.project_id = event.project_id
@@ -336,6 +319,111 @@ export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<Inge
     if (error) throw new Error(error.message)
   }
 
+  return {
+    contactIds,
+    accountIds: [...accountIds],
+    engagementId: engagementId ?? null,
+    projectId: projectId ?? null,
+    productSlug: next.product_slug ?? row.product_slug ?? null,
+  }
+}
+
+const ROW_COLUMNS = 'id, account_id, engagement_id, project_id, product_slug'
+
+/**
+ * A meeting already logged for the same call from Google Meet or a Trailhead
+ * call: same calendar event, or (for a Trailhead call) started within 15
+ * minutes of the recording.
+ */
+async function callMeetingToTakeOver(eventId: string | null, startedAt: string | null): Promise<MeetingRow | null> {
+  if (eventId) {
+    const { data } = await supabaseService
+      .from('meetings')
+      .select(ROW_COLUMNS)
+      .in('source', ['google_meet', 'trailhead_call'])
+      .eq('calendar_event_id', eventId)
+      .limit(1)
+      .maybeSingle()
+    if (data) return data as MeetingRow
+  }
+  if (!startedAt) return null
+  const start = new Date(startedAt).getTime()
+  const { data } = await supabaseService
+    .from('meetings')
+    .select(ROW_COLUMNS)
+    .eq('source', 'trailhead_call')
+    .gte('meeting_date', new Date(start - 15 * 60 * 1000).toISOString())
+    .lte('meeting_date', new Date(start + 15 * 60 * 1000).toISOString())
+    .limit(1)
+    .maybeSingle()
+  return (data as MeetingRow | null) ?? null
+}
+
+export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<IngestResult> {
+  const { data: existing } = await supabaseService
+    .from('meetings')
+    .select(ROW_COLUMNS)
+    .eq('source', TRAILHEAD_NOTES_SOURCE)
+    .eq('source_id', input.sourceId)
+    .maybeSingle()
+  const prior = existing as MeetingRow | null
+
+  const content = {
+    title: input.title,
+    summary_md: input.enhancedMd,
+    raw_notes_md: input.rawNotesMd,
+    transcript: input.transcript,
+    meeting_date: input.startedAt,
+    duration_seconds: input.durationSeconds,
+    attendees: input.participants,
+    source_updated_at: new Date().toISOString(),
+  }
+
+  const event = input.startedAt ? await overlappingEvent(input.startedAt, input.durationSeconds) : null
+
+  let row: MeetingRow
+  if (prior) {
+    const { data, error } = await supabaseService
+      .from('meetings')
+      .update(content)
+      .eq('id', prior.id)
+      .select(ROW_COLUMNS)
+      .single()
+    if (error) throw new Error(error.message)
+    row = data as MeetingRow
+  } else {
+    // The same call may already be here from Google Meet. Take that meeting
+    // over (keeping its Meet links and filing) rather than making a second one.
+    const meetRow = await callMeetingToTakeOver(event?.id ?? null, input.startedAt)
+    if (meetRow) {
+      const { data, error } = await supabaseService
+        .from('meetings')
+        .update({ ...content, source: TRAILHEAD_NOTES_SOURCE, source_id: input.sourceId })
+        .eq('id', (meetRow as MeetingRow).id)
+        .select(ROW_COLUMNS)
+        .single()
+      if (error) throw new Error(error.message)
+      row = data as MeetingRow
+    } else {
+      const { data, error } = await supabaseService
+        .from('meetings')
+        .insert({ ...content, source: TRAILHEAD_NOTES_SOURCE, source_id: input.sourceId })
+        .select(ROW_COLUMNS)
+        .single()
+      if (error) throw new Error(error.message)
+      row = data as MeetingRow
+    }
+  }
+
+  const filed = await autoFileMeeting(row, {
+    participants: input.participants,
+    accountId: input.accountId,
+    engagementId: input.engagementId,
+    projectId: input.projectId,
+    productSlug: input.productSlug,
+    event,
+  })
+
   const { open } = await syncMeetingActions(
     row.id,
     input.enhancedMd,
@@ -346,11 +434,11 @@ export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<Inge
     id: row.id,
     created: !prior,
     links: {
-      accounts: accountIds.size,
-      contacts: contactIds.length,
-      engagement: !!engagementId,
-      project: !!projectId,
-      area: next.product_slug ?? row.product_slug ?? null,
+      accounts: filed.accountIds.length,
+      contacts: filed.contactIds.length,
+      engagement: !!filed.engagementId,
+      project: !!filed.projectId,
+      area: filed.productSlug,
     },
     openActions: open,
   }

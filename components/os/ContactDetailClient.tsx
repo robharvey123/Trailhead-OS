@@ -13,6 +13,9 @@ import MeetingsTimeline from './MeetingsTimeline'
 import WhatsAppTimeline from './WhatsAppTimeline'
 import WorkstreamBadge from './WorkstreamBadge'
 import PageHeader from '@/components/ui/PageHeader'
+import StartCallButton from '@/components/os/calls/StartCallButton'
+import PhoneCallButton from '@/components/calls/PhoneCallButton'
+import { blockedCallCopy, type PhoneCallPolicy } from '@/lib/calls/phone-policy'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
@@ -59,6 +62,7 @@ export default function ContactDetailClient({
   projects,
   linkedProjectIds = [],
   engagements = [],
+  phonePolicy = { salesScope: false, callable: true, reason: null },
 }: {
   initialContact: ContactWithRelations
   workstreams: Workstream[]
@@ -76,9 +80,11 @@ export default function ContactDetailClient({
   projects: ProjectListItem[]
   linkedProjectIds?: string[]
   engagements?: Array<{ id: string; name: string; status: string; code: string | null; end_client_name: string | null }>
+  phonePolicy?: PhoneCallPolicy
 }) {
   const router = useRouter()
   const [contact, setContact] = useState(initialContact)
+  const canPhone = phonePolicy.callable
   const [editing, setEditing] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
   const [projBusy, setProjBusy] = useState(false)
@@ -256,13 +262,30 @@ export default function ContactDetailClient({
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="btn btn-ghost"
-            >
-              Edit
-            </button>
+            <>
+              {canPhone && contact.phone ? (
+                <PhoneCallButton
+                  phone={contact.phone}
+                  label={contact.name}
+                  contactId={contact.id}
+                  salesScope={phonePolicy.salesScope}
+                  className="btn btn-primary"
+                >
+                  Phone
+                </PhoneCallButton>
+              ) : null}
+              <StartCallButton
+                input={{ contactId: contact.id, accountId: contact.account_id ?? null }}
+                className={canPhone && contact.phone ? 'btn' : 'btn btn-primary'}
+              />
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="btn btn-ghost"
+              >
+                Edit
+              </button>
+            </>
           )
         }
       />
@@ -418,7 +441,18 @@ export default function ContactDetailClient({
               </div>
               <div>
                 <p className="os-eyebrow">Phone</p>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">{contact.phone ?? '—'}</p>
+                <p className="mt-2 text-sm text-[color:var(--text-2)]">
+                  {contact.phone && canPhone ? (
+                    <PhoneCallButton phone={contact.phone} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="hover:underline">
+                      {contact.phone}
+                    </PhoneCallButton>
+                  ) : (
+                    contact.phone ?? '—'
+                  )}
+                </p>
+                {contact.phone && !canPhone ? (
+                  <p className="mt-1 text-xs text-[color:var(--amber-strong)]">{blockedCallCopy(phonePolicy.reason)}</p>
+                ) : null}
               </div>
               <div>
                 <p className="os-eyebrow">Role</p>
@@ -670,6 +704,7 @@ export default function ContactDetailClient({
       </div>
 
       <TouchpointTimeline
+        key={initialTouchpoints[0]?.id ?? 'none'}
         initialTouchpoints={initialTouchpoints}
         accountId={contact.account_id}
         contactId={contact.id}

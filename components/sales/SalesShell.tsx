@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
+import PhoneCallProvider from '@/components/calls/PhoneCallProvider'
 import {
   IconContacts,
   IconDashboard,
@@ -76,6 +77,7 @@ export default function SalesShell({
 
   return (
     <div className="sales-shell min-h-screen bg-[var(--surface)] text-[color:var(--text)]">
+    <PhoneCallProvider>
       <aside className="th-dark fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[var(--border)] bg-[linear-gradient(180deg,var(--navy),var(--navy-deep))] md:flex">
         <div className="px-5 pb-4 pt-5">
           <Link href="/sales/dashboard" aria-label="Trailhead: today" className={`inline-block rounded-control ${FOCUS_RING}`}>
@@ -170,6 +172,7 @@ export default function SalesShell({
           )
         })}
       </nav>
+    </PhoneCallProvider>
     </div>
   )
 }

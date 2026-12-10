@@ -1,233 +1,247 @@
-import { google, type docs_v1 } from 'googleapis'
-import { supabaseService } from '@/lib/supabase/service'
-import type { CalendarEvent, GoogleTokens } from '@/lib/types'
-import type { MeetingSummary, NormalisedMeeting } from '@/lib/meetings/types'
+import { google, type calendar_v3 } from 'googleapis'
+import type { GoogleTokens } from '@/lib/types'
+import { parseGeminiDoc, geminiTranscriptText, type GeminiDoc } from '@/lib/meetings/gemini-notes'
 import { getAuthenticatedClientForToken } from './oauth'
 
-// Google-specific fetcher. Resolves a Meet's transcript (Meet REST API v2) and the
-// Gemini "take notes for me" summary Doc (Drive + Docs APIs), and returns the
-// provider-neutral NormalisedMeeting. Every step is best-effort: a missing artifact,
-// an inaccessible Doc (you weren't the organiser), or a 403 (scope not yet granted)
-// degrades to null rather than throwing — so the polling cron never errors on a
-// meeting that simply has no notes.
+// Google Meet artifacts for one call: the conference record, the recording,
+// the transcript and the Gemini "Take notes for me" Doc.
+//
+// What Google hands over depends on the Workspace plan and on what was turned
+// on in the call. Recording and transcripts need Business Standard or above;
+// Gemini notes need Gemini in Meet. A call with none of them still has a
+// conference record (start, end, participants). Every lookup is best-effort:
+// a 403, 404 or missing artifact becomes null, never an error.
 
-// --- Meet REST API v2 (googleapis has no first-class Meet client wired here) -------
+type Auth = Awaited<ReturnType<typeof getAuthenticatedClientForToken>>
 
-interface MeetSpace { name?: string }
-interface MeetConferenceRecord { name?: string; startTime?: string; endTime?: string }
-interface MeetConferenceRecordList { conferenceRecords?: MeetConferenceRecord[] }
-interface MeetTranscript { name?: string }
-interface MeetTranscriptList { transcripts?: MeetTranscript[] }
-interface MeetTranscriptEntry { text?: string }
-interface MeetTranscriptEntryList { transcriptEntries?: MeetTranscriptEntry[]; nextPageToken?: string }
+interface ConferenceRecord { name?: string; startTime?: string; endTime?: string; space?: string }
+interface DocsDestination { document?: string; exportUri?: string }
+interface DriveDestination { file?: string; exportUri?: string }
+interface Recording { state?: string; driveDestination?: DriveDestination }
+interface Transcript { state?: string; docsDestination?: DocsDestination }
+interface SmartNote { state?: string; docsDestination?: DocsDestination }
+interface Participant {
+  signedinUser?: { user?: string; displayName?: string }
+  anonymousUser?: { displayName?: string }
+  phoneUser?: { displayName?: string }
+}
 
-async function meetGet<T>(token: string, path: string): Promise<T | null> {
+export interface MeetClient {
+  auth: Auth
+  token: string
+  tokenRow: GoogleTokens
+}
+
+export async function meetClientFor(tokenRow: GoogleTokens): Promise<MeetClient | null> {
+  try {
+    const auth = await getAuthenticatedClientForToken(tokenRow)
+    const token = (await auth.getAccessToken()).token ?? null
+    return token ? { auth, token, tokenRow } : null
+  } catch {
+    return null
+  }
+}
+
+async function meetGet<T>(client: MeetClient, path: string): Promise<T | null> {
   try {
     const res = await fetch(`https://meet.googleapis.com/v2/${path}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${client.token}` },
+      cache: 'no-store',
     })
-    if (!res.ok) return null // 403 (scope) / 404 (no record) → treated as "no artifact"
+    if (!res.ok) return null
     return (await res.json()) as T
   } catch {
     return null
   }
 }
 
-/** Pull the meeting code (abc-defg-hij) out of a Meet link. */
-function meetingCodeFromLink(link: string | null): string | null {
+/** abc-defg-hij from a Meet link. */
+export function meetingCodeFromLink(link: string | null | undefined): string | null {
   if (!link) return null
   const m = link.match(/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})/i)
   return m ? m[1].toLowerCase() : null
 }
 
-async function fetchTranscript(
-  token: string,
-  meetingCode: string | null,
-  occurredAtIso: string
-): Promise<string | null> {
-  if (!meetingCode) return null
-
-  const space = await meetGet<MeetSpace>(token, `spaces/${meetingCode}`)
-  if (!space?.name) return null
-
-  const filter = encodeURIComponent(`space.name="${space.name}"`)
-  const records = await meetGet<MeetConferenceRecordList>(token, `conferenceRecords?filter=${filter}`)
-  const list = records?.conferenceRecords ?? []
-  if (list.length === 0) return null
-
-  // A space can host many conferences; pick the record closest to the event end.
-  const target = Date.parse(occurredAtIso) || 0
-  const record = [...list].sort((a, b) => {
-    const ea = Date.parse(a.endTime ?? a.startTime ?? '') || 0
-    const eb = Date.parse(b.endTime ?? b.startTime ?? '') || 0
-    return Math.abs(ea - target) - Math.abs(eb - target)
-  })[0]
-  if (!record?.name) return null
-
-  const transcripts = (await meetGet<MeetTranscriptList>(token, `${record.name}/transcripts`))?.transcripts ?? []
-  if (transcripts.length === 0) return null
-
-  const lines: string[] = []
-  for (const t of transcripts) {
-    if (!t.name) continue
-    let pageToken: string | undefined
-    do {
-      const qs = pageToken ? `?pageSize=1000&pageToken=${encodeURIComponent(pageToken)}` : '?pageSize=1000'
-      const page = await meetGet<MeetTranscriptEntryList>(token, `${t.name}/entries${qs}`)
-      for (const e of page?.transcriptEntries ?? []) {
-        if (e.text) lines.push(e.text)
-      }
-      pageToken = page?.nextPageToken
-    } while (pageToken)
-  }
-
-  const text = lines.join('\n').trim()
-  return text || null
+/** The conference held in this Meet room nearest the given window, if Google has one. */
+export async function findConferenceRecord(
+  client: MeetClient,
+  meetingCode: string,
+  startIso: string,
+  endIso: string
+): Promise<ConferenceRecord | null> {
+  const filter = encodeURIComponent(`space.meeting_code = "${meetingCode}"`)
+  const list = await meetGet<{ conferenceRecords?: ConferenceRecord[] }>(client, `conferenceRecords?filter=${filter}&pageSize=25`)
+  const records = (list?.conferenceRecords ?? []).filter((r) => r.name)
+  if (records.length === 0) return null
+  const start = Date.parse(startIso)
+  const end = Date.parse(endIso)
+  // A room is reused by a recurring meeting, so keep only calls that started
+  // within an hour either side of the slot, then take the nearest.
+  const near = records
+    .map((r) => ({ r, gap: Math.abs((Date.parse(r.startTime ?? '') || 0) - start) }))
+    .filter(({ r, gap }) => gap <= 60 * 60 * 1000 || ((Date.parse(r.startTime ?? '') || 0) >= start && (Date.parse(r.startTime ?? '') || 0) <= end))
+    .sort((a, b) => a.gap - b.gap)
+  return near[0]?.r ?? null
 }
 
-// --- Gemini summary Doc (Drive search + Docs parse) --------------------------------
-
-/** Route a heading to a summary bucket; null = not a recognised section heading. */
-function routeHeading(text: string): keyof MeetingSummary | null {
-  const t = text.toLowerCase()
-  if (/decision/.test(t)) return 'decisions'
-  if (/next step|action item|action|follow.?up|to.?do/.test(t)) return 'nextSteps'
-  if (/summary|overview|tl;?dr/.test(t)) return 'summary'
-  if (/detail|note|discussion|recap/.test(t)) return 'details'
-  return null
+/** Calls this Google account joined since the given time, newest first. */
+export async function listRecentConferenceRecords(client: MeetClient, sinceIso: string): Promise<ConferenceRecord[]> {
+  const filter = encodeURIComponent(`start_time >= "${sinceIso}"`)
+  const list = await meetGet<{ conferenceRecords?: ConferenceRecord[] }>(client, `conferenceRecords?filter=${filter}&pageSize=50`)
+  return (list?.conferenceRecords ?? []).filter((r) => r.name)
 }
 
-function parseGeminiDoc(doc: docs_v1.Schema$Document): MeetingSummary {
-  const paras: { text: string; isHeading: boolean }[] = []
-  for (const el of doc.body?.content ?? []) {
-    const p = el.paragraph
-    if (!p) continue
-    const text = (p.elements ?? [])
-      .map((e) => e.textRun?.content ?? '')
-      .join('')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (!text) continue
-    const style = p.paragraphStyle?.namedStyleType ?? ''
-    paras.push({ text, isHeading: /HEADING|TITLE|SUBTITLE/.test(style) })
-  }
-
-  const buckets: Record<'summary' | 'decisions' | 'nextSteps' | 'details', string[]> = {
-    summary: [], decisions: [], nextSteps: [], details: [],
-  }
-  let current: keyof typeof buckets = 'summary'
-  for (const para of paras) {
-    if (para.isHeading) {
-      current = routeHeading(para.text) ?? 'details'
-      continue
-    }
-    buckets[current].push(para.text)
-  }
-
-  const summary = buckets.summary.join('\n').trim() || paras.find((p) => !p.isHeading)?.text || ''
-  return {
-    summary,
-    decisions: buckets.decisions.filter(Boolean),
-    nextSteps: buckets.nextSteps.filter(Boolean),
-    details: buckets.details.join('\n').trim(),
-  }
+export async function getConferenceRecord(client: MeetClient, name: string): Promise<ConferenceRecord | null> {
+  return meetGet<ConferenceRecord>(client, name)
 }
 
-async function fetchSummary(
-  auth: Awaited<ReturnType<typeof getAuthenticatedClientForToken>>,
-  calEvent: CalendarEvent
-): Promise<MeetingSummary | null> {
+export async function listParticipantNames(client: MeetClient, recordName: string): Promise<string[]> {
+  const list = await meetGet<{ participants?: Participant[] }>(client, `${recordName}/participants?pageSize=100`)
+  const names = (list?.participants ?? [])
+    .map((p) => p.signedinUser?.displayName ?? p.anonymousUser?.displayName ?? p.phoneUser?.displayName ?? '')
+    .map((n) => n.trim())
+    .filter(Boolean)
+  return [...new Set(names)]
+}
+
+/** Drive file id from a Docs/Drive URL or a bare id. */
+export function driveIdFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null
+  const m = url.match(/\/d\/([A-Za-z0-9_-]{20,})/) ?? url.match(/[?&]id=([A-Za-z0-9_-]{20,})/)
+  if (m) return m[1]
+  return /^[A-Za-z0-9_-]{20,}$/.test(url) ? url : null
+}
+
+async function readDoc(auth: Auth, documentId: string): Promise<GeminiDoc | null> {
   try {
-    const drive = google.drive({ version: 'v3', auth })
-    // Gemini notes Docs are created shortly after the call, owned by the organiser,
-    // and named like "<title> - Notes by Gemini". Window the search around the event.
-    const createdMin = new Date(calEvent.start_at).toISOString()
-    const createdMax = new Date(new Date(calEvent.end_at).getTime() + 2 * 24 * 60 * 60 * 1000).toISOString()
-    const q = [
-      "mimeType='application/vnd.google-apps.document'",
-      `createdTime > '${createdMin}'`,
-      `createdTime < '${createdMax}'`,
-      "(name contains 'Notes by Gemini' or name contains 'Notes' or name contains 'Meeting')",
-      'trashed = false',
-    ].join(' and ')
-
-    const files = await drive.files.list({
-      q,
-      orderBy: 'createdTime desc',
-      pageSize: 10,
-      fields: 'files(id,name,createdTime)',
-    })
-    const candidates = files.data.files ?? []
-    if (candidates.length === 0) return null
-
-    // Prefer a Doc whose name shares a meaningful token with the meeting title.
-    const titleTokens = (calEvent.title || '').toLowerCase().split(/\W+/).filter((t) => t.length > 3)
-    const best =
-      candidates.find((f) => titleTokens.some((t) => (f.name || '').toLowerCase().includes(t))) ??
-      candidates[0]
-    if (!best?.id) return null
-
     const docs = google.docs({ version: 'v1', auth })
-    const doc = await docs.documents.get({ documentId: best.id })
-    return parseGeminiDoc(doc.data)
+    const res = await docs.documents.get({ documentId, includeTabsContent: true })
+    return res.data as GeminiDoc
   } catch {
-    return null // Doc not in our Drive (not organiser) / scope not granted / parse error.
+    return null
   }
 }
 
-// --- Calendar event id resolution --------------------------------------------------
+export interface MeetArtifacts {
+  conferenceRecord: string | null
+  startTime: string | null
+  endTime: string | null
+  recordingUrl: string | null
+  transcriptDocUrl: string | null
+  notesDocUrl: string | null
+  /** Gemini notes as the OS's markdown (with an "## Actions" section). */
+  notesMd: string | null
+  transcript: string | null
+  /** True when Google says something is still being generated. */
+  pending: boolean
+}
 
-async function resolveGcalEventId(calendarEventId: string): Promise<string | null> {
-  const { data } = await supabaseService
-    .from('gcal_sync')
-    .select('gcal_event_id')
-    .eq('calendar_event_id', calendarEventId)
-    .maybeSingle()
-  return (data?.gcal_event_id as string | undefined) ?? null
+/** Gemini notes and recording attached to the calendar event (the organiser's copy). */
+function fromEventAttachments(attachments: calendar_v3.Schema$EventAttachment[] | undefined) {
+  let notesUrl: string | null = null
+  let recordingUrl: string | null = null
+  let transcriptUrl: string | null = null
+  for (const a of attachments ?? []) {
+    const title = a.title ?? ''
+    if (!a.fileUrl) continue
+    if (/notes by gemini/i.test(title)) notesUrl ??= a.fileUrl
+    else if (/transcript/i.test(title) && a.mimeType === 'application/vnd.google-apps.document') transcriptUrl ??= a.fileUrl
+    else if ((a.mimeType ?? '').startsWith('video/') || /recording/i.test(title)) recordingUrl ??= a.fileUrl
+  }
+  return { notesUrl, recordingUrl, transcriptUrl }
 }
 
 /**
- * Fetch a meeting's transcript + Gemini summary and return the source-neutral
- * NormalisedMeeting. Never throws on a missing artifact — returns nulls instead.
+ * Everything Google has for one call. Pass the conference record when known,
+ * and the calendar event's attachments as a fallback for the Gemini Doc.
  */
 export async function fetchMeetArtifacts(
-  calEvent: CalendarEvent,
-  tokenRow: GoogleTokens
-): Promise<NormalisedMeeting> {
-  const result: NormalisedMeeting = {
-    source: 'google-meet',
-    eventId: calEvent.id,
-    occurredAt: calEvent.end_at,
+  client: MeetClient,
+  record: ConferenceRecord | null,
+  eventAttachments?: calendar_v3.Schema$EventAttachment[]
+): Promise<MeetArtifacts> {
+  const out: MeetArtifacts = {
+    conferenceRecord: record?.name ?? null,
+    startTime: record?.startTime ?? null,
+    endTime: record?.endTime ?? null,
+    recordingUrl: null,
+    transcriptDocUrl: null,
+    notesDocUrl: null,
+    notesMd: null,
     transcript: null,
-    summary: null,
-    attendees: [],
+    pending: false,
   }
 
-  const auth = await getAuthenticatedClientForToken(tokenRow)
+  let notesDocId: string | null = null
+  let transcriptDocId: string | null = null
 
-  // Attendees come from the Google Calendar event (calendar_events stores none).
-  const gcalEventId = await resolveGcalEventId(calEvent.id)
-  if (gcalEventId) {
-    try {
-      const calendar = google.calendar({ version: 'v3', auth })
-      const ev = await calendar.events.get({ calendarId: 'primary', eventId: gcalEventId })
-      result.attendees = (ev.data.attendees ?? [])
-        .map((a) => a.email?.toLowerCase())
-        .filter((e): e is string => Boolean(e))
-    } catch {
-      /* attendees stay empty */
+  if (record?.name) {
+    const [recordings, transcripts, smartNotes] = await Promise.all([
+      meetGet<{ recordings?: Recording[] }>(client, `${record.name}/recordings`),
+      meetGet<{ transcripts?: Transcript[] }>(client, `${record.name}/transcripts`),
+      meetGet<{ smartNotes?: SmartNote[] }>(client, `${record.name}/smartNotes`),
+    ])
+    const rec = (recordings?.recordings ?? []).find((r) => r.driveDestination?.exportUri)
+    out.recordingUrl = rec?.driveDestination?.exportUri ?? null
+    const tr = (transcripts?.transcripts ?? []).find((t) => t.docsDestination?.document)
+    if (tr?.docsDestination) {
+      transcriptDocId = tr.docsDestination.document ?? null
+      out.transcriptDocUrl = tr.docsDestination.exportUri ?? (transcriptDocId ? `https://docs.google.com/document/d/${transcriptDocId}/edit` : null)
+    }
+    const sn = (smartNotes?.smartNotes ?? []).find((n) => n.docsDestination?.document)
+    if (sn?.docsDestination) {
+      notesDocId = sn.docsDestination.document ?? null
+      out.notesDocUrl = sn.docsDestination.exportUri ?? (notesDocId ? `https://docs.google.com/document/d/${notesDocId}/edit` : null)
+    }
+    const all = [
+      ...(recordings?.recordings ?? []),
+      ...(transcripts?.transcripts ?? []),
+      ...(smartNotes?.smartNotes ?? []),
+    ]
+    out.pending = all.some((a) => a.state && a.state !== 'FILE_GENERATED' && a.state !== 'ENDED')
+  }
+
+  const attached = fromEventAttachments(eventAttachments)
+  if (!notesDocId && attached.notesUrl) {
+    notesDocId = driveIdFromUrl(attached.notesUrl)
+    out.notesDocUrl = attached.notesUrl
+  }
+  if (!out.recordingUrl && attached.recordingUrl) out.recordingUrl = attached.recordingUrl
+  if (!transcriptDocId && attached.transcriptUrl) {
+    transcriptDocId = driveIdFromUrl(attached.transcriptUrl)
+    out.transcriptDocUrl = attached.transcriptUrl
+  }
+
+  if (notesDocId) {
+    const doc = await readDoc(client.auth, notesDocId)
+    if (doc) {
+      const parsed = parseGeminiDoc(doc)
+      out.notesMd = parsed.notesMd
+      out.transcript = parsed.transcript
+    }
+  }
+  if (!out.transcript && transcriptDocId) {
+    const doc = await readDoc(client.auth, transcriptDocId)
+    if (doc) {
+      const tabs = doc.tabs ?? []
+      out.transcript = geminiTranscriptText(tabs[0]?.documentTab?.body ?? doc.body)
     }
   }
 
-  let token: string | null = null
+  return out
+}
+
+/** The Google Calendar event, for its attendees and attachments. */
+export async function getGoogleEvent(
+  client: MeetClient,
+  calendarId: string,
+  eventId: string
+): Promise<calendar_v3.Schema$Event | null> {
   try {
-    token = (await auth.getAccessToken()).token ?? null
+    const calendar = google.calendar({ version: 'v3', auth: client.auth })
+    const res = await calendar.events.get({ calendarId, eventId })
+    return res.data
   } catch {
-    token = null
+    return null
   }
-
-  if (token) result.transcript = await fetchTranscript(token, meetingCodeFromLink(calEvent.meet_link), calEvent.end_at)
-  result.summary = await fetchSummary(auth, calEvent)
-
-  return result
 }

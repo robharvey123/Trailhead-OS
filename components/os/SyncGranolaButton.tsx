@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { syncGranolaNow } from '@/app/(os)/crm/actions'
+import { syncMeetingsNow } from '@/app/(os)/crm/actions'
 
-/** "Sync now" control on the Meetings page — invokes the shared Granola sync. */
+/** "Sync now" on the Meetings page: Granola and Google Meet. */
 export default function SyncGranolaButton() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -15,14 +15,14 @@ export default function SyncGranolaButton() {
     setBusy(true)
     setError(null)
     setMessage(null)
-    const res = await syncGranolaNow()
+    const res = await syncMeetingsNow()
     setBusy(false)
     if (res.error) {
       setError(res.error)
       return
     }
-    const parts = [`${res.synced ?? 0} synced`, `${res.linked ?? 0} linked`]
-    if (res.rateLimited) parts.push('rate limited — try again shortly')
+    const parts = [`${res.meet ?? 0} new from Meet`, `${res.granola ?? 0} from Granola`]
+    if (res.rateLimited) parts.push('Granola rate limited, try again shortly')
     setMessage(parts.join(' · '))
     router.refresh()
   }
