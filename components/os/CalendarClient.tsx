@@ -35,6 +35,8 @@ import WorkstreamBadge from './WorkstreamBadge'
 import LogToCrmForm from './LogToCrmForm'
 import StartCallButton from './calls/StartCallButton'
 import AddCallButton from './calls/AddCallButton'
+import EntityCombobox from './EntityCombobox'
+import AttendeePicker, { attendeeList } from './calendar/AttendeePicker'
 
 // The event colour picker. These values are data: the chosen hex is stored on
 // the event row and applied by FullCalendar, so they stay literal hex.
@@ -239,12 +241,6 @@ function createFormStateFromEvent(event: CalendarEvent): EventFormState {
   }
 }
 
-function parseAttendees(raw: string): string[] {
-  return raw
-    .split(/[\s,;]+/)
-    .map((s) => s.trim())
-    .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
-}
 
 function buildPayloadFromForm(form: EventFormState) {
   if (!form.title.trim()) {
@@ -453,7 +449,6 @@ export default function CalendarClient({
   const [formError, setFormError] = useState<string | null>(null)
   const [formSaving, setFormSaving] = useState(false)
   const [meetToast, setMeetToast] = useState<string | null>(null)
-  const [contactSearch, setContactSearch] = useState('')
   const [projectFilter, setProjectFilter] = useState('')
   // Which "calendars" are visible. Empty set = all shown. Keys: 'tasks',
   // 'events' (app/Google/Microsoft), and `feed:<id>` per subscribed feed.
@@ -494,17 +489,6 @@ export default function CalendarClient({
     selectedItem?.type === 'event' ? selectedItem.data : null
   const selectedTask = selectedItem?.type === 'task' ? selectedItem.data : null
 
-  const filteredContacts = contacts.filter((contact) => {
-    const query = contactSearch.trim().toLowerCase()
-    if (!query) {
-      return true
-    }
-
-    return [contact.name, contact.company ?? '']
-      .join(' ')
-      .toLowerCase()
-      .includes(query)
-  })
   const filteredProjects = projects.filter(
     (project) => !form.workstream_id || project.workstream_id === form.workstream_id
   )
@@ -541,7 +525,6 @@ export default function CalendarClient({
     setEditingEventId(null)
     setFormError(null)
     setForm(createDefaultFormState())
-    setContactSearch('')
     calendarRef.current?.getApi().unselect()
   }
 
@@ -553,16 +536,13 @@ export default function CalendarClient({
     setSelectedItem(null)
     setEditingEventId(null)
     setForm(createFormStateFromSelection(selection))
-    setContactSearch('')
     setFormError(null)
     setFormOpen(true)
   }
 
   function openEditForm(event: CalendarEvent) {
-    const contact = getContactById(contacts, event.contact_id)
     setEditingEventId(event.id)
     setForm(createFormStateFromEvent(event))
-    setContactSearch(contact?.name ?? '')
     setFormError(null)
     setFormOpen(true)
   }
@@ -690,7 +670,7 @@ export default function CalendarClient({
               ...payload,
               add_meet: form.add_meet,
               add_call: form.add_call,
-              attendees: parseAttendees(form.attendees),
+              attendees: attendeeList(form.attendees),
             }),
           }
         )
@@ -1347,27 +1327,11 @@ export default function CalendarClient({
                     <span>📹 Video call in Trailhead (link goes in the invite)</span>
                   </label>
                   <div>
-                    <span className="field-label block">Attendees</span>
-                    <input
+                    <AttendeePicker
                       value={form.attendees}
-                      onChange={(event) =>
-                        setForm((current) => ({ ...current, attendees: event.target.value }))
-                      }
-                      placeholder="comma-separated emails"
-                      className="os-input w-full px-4 py-3 text-sm"
+                      onChange={(next) => setForm((current) => ({ ...current, attendees: next }))}
+                      contacts={contacts}
                     />
-                    {form.attendees.trim() ? (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {parseAttendees(form.attendees).map((email) => (
-                          <span
-                            key={email}
-                            className="rounded-pill border border-[color:var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[color:var(--text-2)]"
-                          >
-                            {email}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
                     <p className="mt-2 text-xs text-[color:var(--text-3)]">
                       Adding attendees will send them a Google Calendar invite.
                     </p>
@@ -1398,41 +1362,27 @@ export default function CalendarClient({
                 </select>
               </label>
 
-              <div className="space-y-2">
-                <span className="field-label block">
-                  Contact
-                </span>
-                <input
-                  value={contactSearch}
-                  onChange={(event) => setContactSearch(event.target.value)}
-                  placeholder="Search contacts"
-                  className="os-input w-full px-4 py-3 text-sm"
-                />
-                <select
-                  value={form.contact_id}
-                  onChange={(event) => {
-                    const nextContactId = event.target.value
-                    const nextContact = contacts.find(
-                      (contact) => contact.id === nextContactId
-                    )
-                    setForm((current) => ({
-                      ...current,
-                      contact_id: nextContactId,
-                    }))
-                    setContactSearch(nextContact?.name ?? '')
-                  }}
-                  className="os-select w-full px-4 py-3 text-sm"
-                >
-                  <option value="">No contact selected</option>
-                  {filteredContacts.map((contact) => (
-                    <option key={contact.id} value={contact.id}>
-                      {contact.company
-                        ? `${contact.name} — ${contact.company}`
-                        : contact.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <EntityCombobox
+                label="Contact"
+                entity="contact"
+                value={form.contact_id}
+                selectedLabel={getContactById(contacts, form.contact_id)?.name}
+                allowCreate={false}
+                clearable
+                placeholder="Search contacts"
+                onChange={(opt) => {
+                  const picked = getContactById(contacts, opt.id)
+                  setForm((current) => {
+                    const next = { ...current, contact_id: opt.id }
+                    // New event: invite the contact too (shown in Attendees, removable).
+                    const email = picked?.email?.toLowerCase()
+                    if (!editingEventId && googleConnected && email && !attendeeList(current.attendees).includes(email)) {
+                      next.attendees = [...attendeeList(current.attendees), email].join(', ')
+                    }
+                    return next
+                  })
+                }}
+              />
 
               <div className="space-y-2">
                 <span className="field-label block">
