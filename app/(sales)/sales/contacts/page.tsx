@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { listSalesContacts } from '@/lib/sales/data'
 import EligibilityBadge from '@/components/sales/EligibilityBadge'
+import PhoneCallButton from '@/components/calls/PhoneCallButton'
 import PageHeader from '@/components/ui/PageHeader'
 
 export const metadata = { title: 'Contacts | Sales' }
@@ -30,7 +31,7 @@ export default async function SalesContactsPage() {
               <p className="mt-0.5 text-xs text-[color:var(--text-3)]">{[c.name, c.role, c.sub_trade, c.city].filter(Boolean).join(' · ')}</p>
               {c.phone ? (
                 c.eligibility?.eligible
-                  ? <a href={`tel:${c.phone.replace(/\s+/g, '')}`} className="mt-2 inline-block text-sm font-medium text-[color:var(--accent-strong)]">Call {c.phone}</a>
+                  ? <PhoneCallButton phone={c.phone} label={c.company ?? c.name} contactId={c.id} salesScope className="mt-2 inline-block text-sm font-medium text-[color:var(--accent-strong)]" />
                   : <p className="mt-2 text-sm text-[color:var(--text-3)]">{c.phone}</p>
               ) : null}
             </li>
@@ -50,7 +51,7 @@ export default async function SalesContactsPage() {
                   <td>{c.city ?? ''}</td>
                   <td className="whitespace-nowrap">
                     {/* Only offer the dial link when the shared rule says the number is callable. */}
-                    {c.phone && c.eligibility?.eligible ? <a href={`tel:${c.phone.replace(/\s+/g, '')}`} className="hover:underline">{c.phone}</a> : <span className="text-[color:var(--text-3)]">{c.phone ?? ''}</span>}
+                    {c.phone && c.eligibility?.eligible ? <PhoneCallButton phone={c.phone} label={c.company ?? c.name} contactId={c.id} salesScope className="hover:underline">{c.phone}</PhoneCallButton> : <span className="text-[color:var(--text-3)]">{c.phone ?? ''}</span>}
                   </td>
                   <td><EligibilityBadge eligibility={c.eligibility} /></td>
                 </tr>

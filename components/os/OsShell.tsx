@@ -7,6 +7,7 @@ import CommandPalette from './CommandPalette'
 import TimerProvider from '@/components/time/TimerProvider'
 import PushPromptBanner from '@/components/notifications/PushPromptBanner'
 import CallProvider, { useCallDockSide } from './calls/CallProvider'
+import PhoneCallProvider from '@/components/calls/PhoneCallProvider'
 
 interface OsShellProps {
   // `null` = the count query failed. Rendered as a warning glyph, not a zero.
@@ -83,6 +84,7 @@ export default function OsShell({
       className="thmock os-shell min-h-screen bg-[var(--surface)]"
       data-sidebar={collapsed ? 'collapsed' : 'expanded'}
     >
+      <PhoneCallProvider>
       {/* First tab stop on every OS page: jump the ~40-item sidebar. */}
       <a
         href="#os-main"
@@ -106,6 +108,7 @@ export default function OsShell({
       </OsMain>
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       {userId ? <PushPromptBanner userId={userId} /> : null}
+    </PhoneCallProvider>
     </div>
     </CallProvider>
     </TimerProvider>

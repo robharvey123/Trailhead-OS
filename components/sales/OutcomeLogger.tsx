@@ -33,10 +33,13 @@ export default function OutcomeLogger({
   contactId,
   onLogged,
   compact = false,
+  initialMinutes,
 }: {
   contactId: string
   onLogged?: (stageAfter: PipelineStage) => void
   compact?: boolean
+  /** Prefill the call length, e.g. from the time spent away on the phone. */
+  initialMinutes?: number | null
 }) {
   const uid = useId()
   const [code, setCode] = useState<OutcomeCode | null>(null)
@@ -44,7 +47,7 @@ export default function OutcomeLogger({
   const [nextAt, setNextAt] = useState('')
   const [reason, setReason] = useState('')
   const [channel, setChannel] = useState<(typeof CHANNEL_OPTIONS)[number]['value']>('call')
-  const [minutes, setMinutes] = useState('')
+  const [minutes, setMinutes] = useState(initialMinutes ? String(initialMinutes) : '')
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()

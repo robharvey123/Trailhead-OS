@@ -13,6 +13,8 @@ import { getQuotes } from '@/lib/db/quotes'
 import { listLinkedTasks } from '@/lib/db/engagement-tasks'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
+import { getPhoneCallPolicy } from '@/lib/calls/phone-policy'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Workstream } from '@/lib/types'
 
 export const metadata = { title: 'Contact' }
@@ -36,7 +38,7 @@ export default async function ContactDetailPage({
     .order('occurred_at', { ascending: false })
     .order('created_at', { ascending: false })
 
-  const [contact, workstreams, accounts, linkedTasks, enquiryResult, touchpointsResult, projects, quotes, meetingNotes, meetings, whatsappConversations, emailThreads, companySettings, userResult] = await Promise.all([
+  const [contact, workstreams, accounts, linkedTasks, enquiryResult, touchpointsResult, projects, quotes, meetingNotes, meetings, whatsappConversations, emailThreads, companySettings, userResult, phonePolicy] = await Promise.all([
     getContactById(id, supabase).catch(() => null),
     getWorkstreams(supabase).catch(() => []),
     getAccounts({}, supabase).catch(() => []),
@@ -51,6 +53,7 @@ export default async function ContactDetailPage({
     listThreads({ contactId: id }, supabase).catch(() => []),
     getCompanySettings(supabase).catch(() => null),
     supabase.auth.getUser(),
+    getPhoneCallPolicy(supabase as unknown as SupabaseClient, id),
   ])
 
   if (!contact) {
@@ -84,6 +87,7 @@ export default async function ContactDetailPage({
       linkedQuotes={quotes}
       sourceEnquiryId={enquiryResult.data?.id ?? null}
       initialTouchpoints={touchpointsResult.data ?? []}
+      phonePolicy={phonePolicy}
       meetingNotes={meetingNotes}
       meetings={meetings}
       whatsappConversations={whatsappConversations}

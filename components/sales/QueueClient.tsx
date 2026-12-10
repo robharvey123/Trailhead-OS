@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import OutcomeLogger from '@/components/sales/OutcomeLogger'
+import PhoneCallButton from '@/components/calls/PhoneCallButton'
 import { BUCKET_LABELS, OUTCOME_LABELS, STAGE_LABELS, type QueueBucket, type QueueRow } from '@/lib/sales/queue'
 
 function fmt(v: string | null) {
@@ -75,7 +76,7 @@ export default function QueueClient({
                       </button>
                       <div className="flex flex-col items-end gap-1 text-right">
                         {r.phone ? (
-                          <a href={`tel:${r.phone.replace(/\s+/g, '')}`} className="btn btn-primary btn-sm">Call {r.phone}</a>
+                          <PhoneCallButton phone={r.phone} label={r.company ?? r.name} contactId={r.id} salesScope prompt={false} onDial={() => setActiveId(r.id)} />
                         ) : null}
                         <span className="status-badge status-prospect">{STAGE_LABELS[r.pipeline_stage]}</span>
                         {r.owner_user_id && ownerNames[r.owner_user_id] ? (
