@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import PageHeader from '@/components/ui/PageHeader'
 import MeetingSummary from '@/components/os/MeetingSummary'
 import MeetingActionsPanel, { type ActionRow } from '@/components/os/meetings/MeetingActionsPanel'
+import MeetCard from '@/components/os/meetings/MeetCard'
 import { requireModule } from '@/lib/auth/seat-guard'
 import { getMeeting, listMeetingActions } from '@/lib/db/meetings'
 import { MEETING_SOURCE_LABELS, fmtDuration, fmtMeetingDate } from '@/lib/meetings/view'
@@ -52,16 +53,31 @@ export default async function SeatMeetingPage({ params }: { params: Promise<{ id
         </div>
       ) : null}
 
+      {meeting.meet_link ? (
+        <MeetCard
+          meetingId={meeting.id}
+          meetLink={meeting.meet_link}
+          eventLink={null}
+          recordingUrl={meeting.recording_url}
+          notesDocUrl={meeting.notes_doc_url}
+          transcriptDocUrl={meeting.transcript_doc_url}
+          checkedAt={meeting.artifacts_checked_at}
+          final={meeting.artifacts_final}
+          canCheck={false}
+        />
+      ) : null}
+
       {actionRows.length > 0 ? (
         <MeetingActionsPanel meetingId={meeting.id} actions={actionRows} people={people} readOnly filedOn={null} />
       ) : null}
 
       <div className="os-card p-6">
-        <h2 className="os-label">Notes</h2>
+        <h2 className="os-label">{meeting.source === 'google_meet' ? 'Gemini notes' : 'Notes'}</h2>
         <div className="mt-3">
           <MeetingSummary markdown={meeting.summary_md} />
         </div>
       </div>
+
     </div>
   )
 }

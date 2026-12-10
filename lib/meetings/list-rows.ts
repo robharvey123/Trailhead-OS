@@ -18,5 +18,8 @@ export function toMeetingListRows(meetings: MeetingWithRelations[], areaLabels: 
     engagement_id: m.engagement_id,
     project_id: m.project_id,
     product_slug: m.product_slug,
+    hasMeet: !!m.meet_link,
+    hasRecording: !!m.recording_url,
+    hasGeminiNotes: !!m.notes_doc_url,
   }))
 }

@@ -20,6 +20,10 @@ export type MeetingListRow = {
   engagement_id: string | null
   project_id: string | null
   product_slug: string | null
+  /** Happened on Google Meet (including Trailhead Notes recordings of a Meet call). */
+  hasMeet: boolean
+  hasRecording: boolean
+  hasGeminiNotes: boolean
 }
 
 type Tab = 'review' | 'all' | MeetingSourceKind
@@ -40,7 +44,13 @@ export default function MeetingsListClient({
 
   const rows = useMemo(() => {
     const base =
-      tab === 'review' ? needs : tab === 'all' ? meetings : meetings.filter((m) => m.source === tab)
+      tab === 'review'
+        ? needs
+        : tab === 'all'
+          ? meetings
+          : tab === 'google_meet'
+            ? meetings.filter((m) => m.source === 'google_meet' || m.hasMeet)
+            : meetings.filter((m) => m.source === tab)
     const q = query.trim().toLowerCase()
     if (!q) return base
     return base.filter((m) =>
@@ -55,11 +65,13 @@ export default function MeetingsListClient({
     all: meetings.length,
     trailhead_notes: meetings.filter((m) => m.source === 'trailhead_notes').length,
     granola: meetings.filter((m) => m.source === 'granola').length,
+    google_meet: meetings.filter((m) => m.source === 'google_meet' || m.hasMeet).length,
   }
   const tabs: Array<{ value: Tab; label: string }> = [
     ...(showReview ? [{ value: 'review' as Tab, label: 'Needs filing' }] : []),
     { value: 'all', label: 'All' },
     { value: 'trailhead_notes', label: 'Trailhead Notes' },
+    { value: 'google_meet', label: 'Google Meet' },
     { value: 'granola', label: 'Granola' },
   ]
 
@@ -133,6 +145,8 @@ export default function MeetingsListClient({
                       <span key={w} className="tag-chip accent">{w}</span>
                     ))}
                     {m.area ? <span className="tag-chip green">{m.area}</span> : null}
+                    {m.hasGeminiNotes ? <span className="tag-chip">Gemini notes</span> : null}
+                    {m.hasRecording ? <span className="tag-chip">Recording</span> : null}
                     {unfiled ? <span className="tag-chip amber">Not filed</span> : null}
                     {m.openActions > 0 ? (
                       <span className="tag-chip amber">

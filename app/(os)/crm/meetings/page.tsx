@@ -23,13 +23,13 @@ export default async function MeetingsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Meetings"
-          description="Notes from Trailhead Notes and Granola, filed to accounts, contacts, engagements and projects."
+          description="Calls from Google Meet, notes from Trailhead Notes and Granola, filed to accounts, contacts, engagements and projects."
           actions={<SyncGranolaButton />}
         />
 
         {meetings.length === 0 ? (
           <div className="rounded-card border border-dashed border-[var(--border)] px-6 py-16 text-center text-sm text-[var(--text-2)]">
-            No meetings yet. Enhance a note in Trailhead Notes and it lands here, or hit “Sync now” for Granola.
+            No meetings yet. Google Meet calls land here after they end, as do enhanced notes from Trailhead Notes. Hit “Sync now” to pull the last 30 days.
           </div>
         ) : (
           <MeetingsListClient meetings={toMeetingListRows(meetings, areaLabels)} />

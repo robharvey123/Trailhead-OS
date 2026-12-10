@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
-import { syncMeetings } from '@/lib/google/meet-sync'
+import { syncGoogleMeetMeetings } from '@/lib/meetings/meet-ingest'
 import { withCronMonitor } from '@/lib/monitoring/cron'
 
 export const maxDuration = 60
 
-// Polling trigger — ingests transcripts + Gemini summaries for recently-ended Meets.
+// Every 15 minutes: Google Meet calls into Meetings, then their recording,
+// transcript and Gemini notes as Google makes them.
 async function handler(request: Request): Promise<Response> {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -12,7 +13,7 @@ async function handler(request: Request): Promise<Response> {
   }
 
   try {
-    const result = await syncMeetings({ sinceHours: 6 })
+    const result = await syncGoogleMeetMeetings({ sinceDays: 3 })
     return NextResponse.json(result)
   } catch (error) {
     return NextResponse.json(

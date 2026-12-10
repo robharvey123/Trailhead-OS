@@ -32,6 +32,15 @@ export interface Meeting {
   project_id: string | null
   product_slug: string | null
   filed_at: string | null
+  calendar_event_id: string | null
+  meet_link: string | null
+  conference_record: string | null
+  recording_url: string | null
+  notes_doc_url: string | null
+  transcript_doc_url: string | null
+  artifacts_checked_at: string | null
+  artifacts_final: boolean
+  recorded_by: string | null
   created_at: string
   updated_at: string
 }
@@ -64,7 +73,7 @@ export interface MeetingAction {
 // (primary) embed must name its FK column or PostgREST errors on the ambiguity.
 // The list leaves out transcript and raw notes, which can be large.
 const LIST_COLUMNS =
-  'id, granola_note_id, source, source_id, title, summary_md, meeting_date, duration_seconds, attendees, account_id, engagement_id, project_id, product_slug, filed_at, created_at, updated_at'
+  'id, granola_note_id, source, source_id, title, summary_md, meeting_date, duration_seconds, attendees, account_id, engagement_id, project_id, product_slug, filed_at, calendar_event_id, meet_link, recording_url, notes_doc_url, transcript_doc_url, artifacts_final, created_at, updated_at'
 const RELATIONS =
   'account:accounts!account_id(id,name), meeting_contacts(contact_id), meeting_accounts(account:accounts(id,name)), engagement:engagements(id,name,code), project:projects(id,name,title), meeting_actions(id,status)'
 const LIST_SELECT = `${LIST_COLUMNS}, ${RELATIONS}`
@@ -90,6 +99,15 @@ function normalize(row: RawRow): MeetingWithRelations {
     ...base,
     raw_notes_md: base.raw_notes_md ?? null,
     transcript: base.transcript ?? null,
+    calendar_event_id: base.calendar_event_id ?? null,
+    meet_link: base.meet_link ?? null,
+    conference_record: base.conference_record ?? null,
+    recording_url: base.recording_url ?? null,
+    notes_doc_url: base.notes_doc_url ?? null,
+    transcript_doc_url: base.transcript_doc_url ?? null,
+    artifacts_checked_at: base.artifacts_checked_at ?? null,
+    artifacts_final: base.artifacts_final ?? false,
+    recorded_by: base.recorded_by ?? null,
     attendees: Array.isArray(base.attendees) ? base.attendees : [],
     account: account ?? null,
     accounts,
