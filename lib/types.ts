@@ -97,6 +97,7 @@ export interface Account {
   billing_email?: string | null
   payment_terms_days?: number | null
   po_required?: boolean
+  linkedin_url?: string | null
   tags: string[]
   created_at: string
   updated_at: string
@@ -127,6 +128,7 @@ export interface Contact {
   status: ContactStatus
   channel: string | null
   website: string | null
+  linkedin_url?: string | null
   notes: string | null
   tags: string[]
   email_greeting?: string | null

@@ -15,6 +15,7 @@ interface OsShellProps {
   activeQuoteCount: number | null
   unreadTaskCount?: number | null
   unreadMailCount?: number | null
+  newLeadCount?: number | null
   userId?: string
   children: ReactNode
 }
@@ -24,6 +25,7 @@ export default function OsShell({
   activeQuoteCount,
   unreadTaskCount = 0,
   unreadMailCount = 0,
+  newLeadCount = 0,
   userId,
   children,
 }: OsShellProps) {
@@ -97,6 +99,7 @@ export default function OsShell({
         activeQuoteCount={activeQuoteCount}
         unreadTaskCount={unreadTaskCount}
         unreadMailCount={unreadMailCount}
+        newLeadCount={newLeadCount}
         collapsed={collapsed}
         onToggle={toggle}
       />

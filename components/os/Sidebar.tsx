@@ -21,6 +21,7 @@ interface SidebarProps {
   activeQuoteCount: number | null
   unreadTaskCount?: number | null
   unreadMailCount?: number | null
+  newLeadCount?: number | null
   collapsed?: boolean
   onToggle?: () => void
 }
@@ -179,7 +180,7 @@ function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   )
 }
 
-type BadgeKey = 'enquiries' | 'quotes' | 'tasks' | 'mail'
+type BadgeKey = 'enquiries' | 'quotes' | 'tasks' | 'mail' | 'leads'
 type NavItem = {
   href: string
   label: string
@@ -206,6 +207,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/outreach/calls', label: 'Call queue', icon: <IconTasks className={ICON_CLASS} />, match: (p) => p === '/outreach/calls' || p.startsWith('/sales') },
       { href: '/outreach', label: 'Outreach', icon: <IconOutreach className={ICON_CLASS} />, match: (p) => p.startsWith('/outreach') && p !== '/outreach/calls' },
+      { href: '/crm/leads', label: 'Leads', icon: <IconContacts className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/leads'), badgeKey: 'leads' },
       { href: '/enquiries', label: 'Enquiries', icon: <IconEnquiries className={ICON_CLASS} />, match: (p) => p.startsWith('/enquiries'), badgeKey: 'enquiries' },
       { href: '/crm/accounts', label: 'Accounts', icon: <IconAccounts className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/accounts') },
       { href: '/crm/contacts', label: 'Contacts', icon: <IconContacts className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/contacts') },
@@ -246,6 +248,7 @@ export default function Sidebar({
   activeQuoteCount,
   unreadTaskCount = 0,
   unreadMailCount = 0,
+  newLeadCount = 0,
   collapsed = false,
   onToggle,
 }: SidebarProps) {
@@ -254,6 +257,7 @@ export default function Sidebar({
     quotes: activeQuoteCount,
     tasks: unreadTaskCount,
     mail: unreadMailCount,
+    leads: newLeadCount,
   }
   const pathname = usePathname()
   const router = useRouter()
