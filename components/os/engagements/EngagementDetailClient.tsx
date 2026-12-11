@@ -50,7 +50,17 @@ import {
 
 type Named = { id: string; name: string }
 type EngagementDoc = { id: string; type: string; title: string | null; week_start: string | null; created_at: string; file_path: string | null; file_name: string | null; mime_type: string | null; size_bytes: number | null; drive_file_id?: string | null }
-export type EngagementProjectRow = { id: string; name: string; status: string; end: string | null; tasks: number; done: number }
+export type EngagementProjectRow = {
+  id: string
+  name: string
+  status: string
+  end: string | null
+  tasks: number
+  done: number
+  /** Hours logged against the project, all time. */
+  hours: number
+  next: { title: string; date: string } | null
+}
 
 const APPROVAL_TONE: Record<string, string> = { Open: 'amber', Approved: 'green', Declined: 'red', Withdrawn: 'grey' }
 const PROJECT_TONE: Record<string, string> = { planning: 'grey', active: 'green', on_hold: 'amber', completed: 'accent', cancelled: 'grey' }
@@ -705,7 +715,7 @@ export default function EngagementDetailClient({
                   }
                 >
                   {projects.length === 0 ? (
-                    <p className="px-5 pb-5 text-sm text-[color:var(--text-3)]">No projects linked. Projects hold phases, milestones and a task board.</p>
+                    <p className="px-5 pb-5 text-sm text-[color:var(--text-3)]">No projects yet. The engagement holds the commercials; projects hold the delivery plan: phases, milestones and a task board.</p>
                   ) : (
                     <ul className="divide-y divide-[color:var(--border)] border-t border-[color:var(--border)]">
                       {projects.map((p) => {
@@ -715,7 +725,9 @@ export default function EngagementDetailClient({
                             <Link href={`/projects/records/${p.id}`} className="flex items-center gap-4 px-5 py-2.5 hover:bg-[var(--surface-2)]">
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm font-semibold text-[color:var(--text)]">{p.name}</span>
-                                <span className="block text-xs text-[color:var(--text-3)]">{p.end ? `Due ${shortDate(p.end)}` : 'No end date'}</span>
+                                <span className="block truncate text-xs text-[color:var(--text-3)]">
+                                  {[p.next ? `Next: ${p.next.title}, ${shortDate(p.next.date)}` : p.end ? `Due ${shortDate(p.end)}` : 'No end date', `${fmtHours(p.hours)}h logged`].join(' · ')}
+                                </span>
                               </span>
                               <span className="hidden w-32 sm:block">
                                 <span className="flex justify-between text-xs tabular-nums text-[color:var(--text-3)]">

@@ -7,7 +7,6 @@ import {
   isUuid,
   noRecognisedFieldsError,
   optionalDate,
-  optionalNumber,
   optionalString,
   parseProjectStatus,
   requiredString,
@@ -16,6 +15,7 @@ import {
 import { recordCoworkWrite } from '@/lib/cowork-audit'
 import { planProjectFromBrief } from '@/lib/project-planner'
 import { supabaseService } from '@/lib/supabase/service'
+import { applyProjectEngagementLink } from '@/lib/projects/engagement-link'
 
 /**
  * Shared project write logic for the Cowork REST API *and* the MCP server —
@@ -42,10 +42,11 @@ export const PROJECT_PATCH_FIELDS = [
   'estimated_end_date',
   'workstream',
   'tier',
-  'hourly_rate',
-  'currency',
   'colour',
 ]
+
+/** Commercial fields that live on the engagement, not the project. */
+const ENGAGEMENT_ONLY_FIELDS = ['hourly_rate', 'currency', 'day_rate', 'retainer_amount_monthly', 'included_hours_monthly']
 
 export const PHASE_FIELDS = ['name', 'description', 'sort_order', 'start_date', 'end_date']
 export const MILESTONE_FIELDS = ['name', 'description', 'date', 'completed']
@@ -225,13 +226,12 @@ export async function updateCoworkProject(id: string, body: Record<string, unkno
   if (body.tier !== undefined) {
     patch.pricing_tier_id = body.tier === null ? null : await getPricingTierId(requiredString(body.tier, 'tier'))
   }
-  if (body.hourly_rate !== undefined) patch.hourly_rate = optionalNumber(body.hourly_rate, 'hourly_rate')
-  if (body.currency !== undefined) {
-    const currency = optionalString(body.currency)
-    if (currency && !/^[A-Za-z]{3}$/.test(currency)) {
-      throw new CoworkApiError('currency must be a 3-letter code', 400)
-    }
-    patch.currency = currency ? currency.toUpperCase() : null
+  const commercial = ENGAGEMENT_ONLY_FIELDS.filter((k) => body[k] !== undefined)
+  if (commercial.length > 0) {
+    throw new CoworkApiError(
+      `${commercial.join(', ')} belong${commercial.length === 1 ? 's' : ''} to the engagement, not the project. Rates, hours and invoicing are set with update_engagement; a project only holds delivery (dates, phases, milestones, tasks).`,
+      400
+    )
   }
   if (body.colour !== undefined) patch.colour = optionalString(body.colour)
 
@@ -297,6 +297,21 @@ export async function updateCoworkProject(id: string, body: Record<string, unkno
     .single()
 
   if (error) throw new CoworkApiError(error.message || 'Failed to update project', 500)
+
+  // Tasks and loose time follow the project to its new engagement, and the
+  // project takes the engagement's end client.
+  let result = data
+  if (body.engagement_id !== undefined) {
+    const linked = await applyProjectEngagementLink(
+      supabaseService,
+      id,
+      (existing.engagement_id as string | null) ?? null,
+      (patch.engagement_id as string | null) ?? null
+    )
+    if (linked.error) throw new CoworkApiError(`Linked, but moving its tasks and time failed: ${linked.error}`, 500)
+    const { data: fresh } = await supabaseService.from('projects').select(PROJECT_SELECT).eq('id', id).single()
+    if (fresh) result = fresh
+  }
   if (Object.keys(patch).some((k) => ['name', 'title', 'account_id', 'engagement_id'].includes(k))) queueDriveFolder('project', id)
 
   void recordCoworkWrite({
@@ -310,7 +325,7 @@ export async function updateCoworkProject(id: string, body: Record<string, unkno
     payload: body,
   })
 
-  return data
+  return result
 }
 
 /**

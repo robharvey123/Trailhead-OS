@@ -184,10 +184,21 @@ export const listProjects = defineTool({
     getProjects({ status: input.status as ProjectStatus | undefined }, db),
 })
 
+/** The parent engagement of a project, for get_project. Null when standalone. */
+async function projectEngagementRef(engagementId: string | null) {
+  if (!engagementId) return null
+  const { data } = await db
+    .from('engagements')
+    .select('id, code, name, status, end_client:accounts!end_client_account_id(id,name)')
+    .eq('id', engagementId)
+    .maybeSingle()
+  return data ?? { id: engagementId }
+}
+
 export const getProject = defineTool({
   name: 'get_project',
   description:
-    'Get one project by id with its phases, milestones, and counts (tasks, completed tasks, contacts).',
+    'Get one project by id with its parent engagement (null for a standalone project), phases, milestones, and counts (tasks, completed tasks, contacts). Commercial terms (rates, hours, invoicing) are on the engagement: call get_engagement for those.',
   inputSchema: z.object({
     id: z.string().min(1).optional(),
     project_id: z.string().min(1).optional(),
@@ -205,6 +216,7 @@ export const getProject = defineTool({
         ? { slug: project.workstream.slug, label: project.workstream.label }
         : null,
       account: project.account ? { id: project.account.id, name: project.account.name } : null,
+      engagement: await projectEngagementRef(project.engagement_id ?? null),
       brief: project.brief,
       description: project.description,
       start_date: project.start_date,
@@ -239,7 +251,7 @@ export const getProject = defineTool({
 export const updateProjectTool = defineTool({
   name: 'update_project',
   description:
-    'Patch a project. Supply only the fields to change: name, description, brief, status, start_date, end_date, estimated_end_date, workstream (slug), tier (pricing tier slug), hourly_rate, currency, colour, account_id, engagement_id. Setting engagement_id links the project to an engagement (so bulk_create_engagement_tasks tickets inherit it and hours reconcile); null clears the link. Linking is refused (409) when the engagement’s end client differs from the project’s account.',
+    'Patch a project. A project is delivery only (dates, phases, milestones, tasks); rates, hours and invoicing live on its engagement (use update_engagement), so hourly_rate and currency are refused here. Supply only the fields to change: name, description, brief, status, start_date, end_date, estimated_end_date, workstream (slug), tier (pricing tier slug), colour, account_id, engagement_id. Setting engagement_id links the project to an engagement: the project takes the engagement’s end client, its tasks move under the engagement, and its time with no engagement is picked up (time already on an engagement is never moved). null makes it a standalone project. Linking is refused (409) when the engagement’s end client differs from the project’s account. account_id only matters for standalone projects or internal engagements with no end client.',
   inputSchema: z.object({
     id: z.string().min(1).optional(),
     project_id: z.string().min(1).optional(),
@@ -252,6 +264,7 @@ export const updateProjectTool = defineTool({
     estimated_end_date: isoDate.nullable().optional(),
     workstream: z.string().optional(),
     tier: z.string().nullable().optional(),
+    // Accepted only so the refusal can say where these live (the engagement).
     hourly_rate: z.number().nonnegative().nullable().optional(),
     currency: z.string().nullable().optional(),
     colour: z.string().nullable().optional(),
@@ -983,7 +996,7 @@ const taskPriority = z.enum(['low', 'normal', 'medium', 'high', 'urgent'])
 export const createProjectTool = defineTool({
   name: 'create_project',
   description:
-    'Create a project in a workstream (slug). plan defaults to true and runs the AI planner, which needs a brief and builds a generic phase/milestone/task template. Pass plan:false for a bare project and add phases, milestones and tasks yourself. Optional engagement_id is linked before any planning.',
+    'Create a project in a workstream (slug). plan defaults to true and runs the AI planner, which needs a brief and builds a generic phase/milestone/task template. Pass plan:false for a bare project and add phases, milestones and tasks yourself. Optional engagement_id is linked before any planning, and the project then takes the engagement’s end client. Leave it out for a standalone project (an internal build). Rates and hours are set on the engagement, never the project.',
   inputSchema: z.object({
     name: z.string().min(1),
     workstream: z.string().min(1),

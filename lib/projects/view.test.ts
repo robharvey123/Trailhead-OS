@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { milestoneState, nextMilestone, planAxis, projectTabFor, timelineState } from './view'
+import { milestoneState, nextMilestone, planAxis, projectClient, projectTabFor, timelineState } from './view'
 
 const m = (id: string, due_date: string, status = 'pending') => ({ id, title: id, due_date, status })
 
@@ -43,5 +43,18 @@ describe('project view helpers', () => {
     expect(axis!.milestones.m1).toBe(50)
     expect(axis!.today).toBe(50)
     expect(axis!.months.map((x) => x.label)).toEqual(['Dec', 'Jan'])
+  })
+})
+
+describe('projectClient', () => {
+  const qola = { id: 'q', name: 'Qola' }
+  const own = { id: 'o', name: 'Trailhead Holdings Ltd' }
+  it('takes the engagement end client when linked', () => {
+    expect(projectClient(own, { id: 'e', end_client: qola })).toEqual({ client: qola, fromEngagement: true })
+  })
+  it('falls back to the project account for internal engagements and standalone projects', () => {
+    expect(projectClient(own, { id: 'e', end_client: null })).toEqual({ client: own, fromEngagement: false })
+    expect(projectClient(own, null)).toEqual({ client: own, fromEngagement: false })
+    expect(projectClient(null, null)).toEqual({ client: null, fromEngagement: false })
   })
 })

@@ -44,8 +44,32 @@ export type ProjectHeader = {
   estimated_end_date: string | null
   ended_at: string | null
   ended_reason: string | null
-  hourly_rate: number | null
   client: { id: string; name: string } | null
+  /** The client comes from the linked engagement, not the project. */
+  clientFromEngagement: boolean
+}
+
+/** The commercial side of a linked engagement, shown read-only on the project. */
+export type ProjectEngagementInfo = {
+  id: string
+  code: string | null
+  name: string
+  status: string
+  engagement_type: string
+  included_hours_monthly: number | null
+  retainer_amount_monthly: number | null
+  day_rate: number | null
+  currency: string | null
+  end_client: { id: string; name: string } | null
+}
+
+function money(n: number | null, currency: string | null): string | null {
+  if (n == null) return null
+  try {
+    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency || 'GBP', maximumFractionDigits: 0 }).format(Number(n))
+  } catch {
+    return `${currency || 'GBP'} ${Math.round(Number(n))}`
+  }
 }
 
 function Card({ title, action, children, flush = false }: { title: ReactNode; action?: ReactNode; children: ReactNode; flush?: boolean }) {
@@ -78,6 +102,7 @@ export default function ProjectDetailClient({
   milestones,
   milestoneDependentCounts,
   engagement,
+  engagementInfo = null,
   engagements,
   tasks,
   minutesByTask,
@@ -96,6 +121,8 @@ export default function ProjectDetailClient({
   milestones: ProjectMilestone[]
   milestoneDependentCounts: Record<string, number>
   engagement: TimeLedgerEngagement | null
+  /** Read-only commercials of the linked engagement (null when standalone). */
+  engagementInfo?: ProjectEngagementInfo | null
   engagements: EngagementOption[]
   tasks: EngagementTaskWithRelations[]
   minutesByTask: Record<string, number>
@@ -225,7 +252,9 @@ export default function ProjectDetailClient({
                 {engagement.code ? <span className="os-mono text-xs">{engagement.code}</span> : engagement.name}
               </Link>
             ) : (
-              <span className="text-[color:var(--amber-strong)]">No engagement</span>
+              <span className="text-[color:var(--text-3)]" title="Not under an engagement. Time and tasks stay on the project.">
+                Standalone
+              </span>
             )}
             {p.client ? (
               <>
@@ -322,7 +351,7 @@ export default function ProjectDetailClient({
             </span>
           ) : null}
         </Stat>
-        <Stat label="Time logged" onClick={() => setTab('time')} sub={`${fmtHours(minutesThisMonth / 60)}h this month${p.hourly_rate ? ` · £${p.hourly_rate}/h` : ''}`}>
+        <Stat label="Time logged" onClick={() => setTab('time')} sub={`${fmtHours(minutesThisMonth / 60)}h this month${engagement ? '' : ' · not billed'}`}>
           <span className="text-2xl font-semibold tabular-nums tracking-tight text-[color:var(--text)]">{fmtHours(minutes / 60)}h</span>
         </Stat>
       </div>
@@ -539,25 +568,63 @@ export default function ProjectDetailClient({
               </div>
 
               <aside className="min-w-0 space-y-5">
-                <Card title="Engagement" action={isAdmin && !changingEng ? <button type="button" className={linkBtn} onClick={() => setChangingEng(true)}>{engagement ? 'Change' : 'Link'}</button> : null}>
+                <Card
+                  title="Engagement"
+                  action={isAdmin && !changingEng ? <button type="button" className={linkBtn} onClick={() => setChangingEng(true)}>{engagement ? 'Change' : 'Link'}</button> : null}
+                >
                   {changingEng ? (
                     <div className="space-y-2">
                       <EngagementPicker engagements={engagements} value={engPick} onChange={setEngPick} disabled={pending} />
-                      <div className="flex gap-2">
-                        <button className="btn btn-primary btn-sm" disabled={pending || !engPick} onClick={() => run(() => setProjectEngagement(p.id, engPick), () => setChangingEng(false))}>Save</button>
+                      <p className="text-xs text-[color:var(--text-3)]">The project takes the engagement&apos;s client, and its tasks and unlinked time move under it.</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button className="btn btn-primary btn-sm" disabled={pending || !engPick || engPick === engagement?.id} onClick={() => run(() => setProjectEngagement(p.id, engPick), () => setChangingEng(false))}>Save</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => { setChangingEng(false); setEngPick(engagement?.id ?? '') }}>Cancel</button>
+                        {engagement ? (
+                          <button
+                            className="btn btn-ghost btn-sm ml-auto text-[var(--red-strong)]!"
+                            disabled={pending}
+                            title="Make this a standalone project. Logged time stays on the engagement."
+                            onClick={() => run(() => setProjectEngagement(p.id, ''), () => { setChangingEng(false); setEngPick('') })}
+                          >
+                            Unlink
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   ) : engagement ? (
-                    <Link href={`/engagements/${engagement.id}`} className="block rounded-control border border-[color:var(--border)] px-3 py-2.5 hover:bg-[var(--surface-2)]">
-                      <span className="block text-sm font-semibold text-[color:var(--text)]">{engagement.name}</span>
-                      <span className="block text-xs text-[color:var(--text-3)]">
-                        {engagement.code ? <span className="os-mono">{engagement.code}</span> : null}
-                        {engagement.included_hours_monthly != null ? `${engagement.code ? ' · ' : ''}${fmtHours(engagement.included_hours_monthly)}h a month` : ''}
-                      </span>
-                    </Link>
+                    <div className="space-y-3">
+                      <Link href={`/engagements/${engagement.id}`} className="block rounded-control border border-[color:var(--border)] px-3 py-2.5 hover:bg-[var(--surface-2)]">
+                        <span className="block text-sm font-semibold text-[color:var(--text)]">{engagement.name}</span>
+                        <span className="block text-xs text-[color:var(--text-3)]">
+                          {[engagement.code, engagementInfo?.end_client?.name ?? null].filter(Boolean).join(' · ') || 'Internal'}
+                        </span>
+                      </Link>
+                      {engagementInfo ? (
+                        <dl className="space-y-1.5 text-sm">
+                          {engagementInfo.retainer_amount_monthly != null ? (
+                            <div className="flex justify-between gap-3">
+                              <dt className="text-[color:var(--text-3)]">Retainer</dt>
+                              <dd className="text-[color:var(--text)]">{money(engagementInfo.retainer_amount_monthly, engagementInfo.currency)} a month</dd>
+                            </div>
+                          ) : null}
+                          {engagementInfo.included_hours_monthly != null ? (
+                            <div className="flex justify-between gap-3">
+                              <dt className="text-[color:var(--text-3)]">Hours included</dt>
+                              <dd className="text-[color:var(--text)]">{fmtHours(engagementInfo.included_hours_monthly)}h a month</dd>
+                            </div>
+                          ) : null}
+                          {engagementInfo.day_rate != null ? (
+                            <div className="flex justify-between gap-3">
+                              <dt className="text-[color:var(--text-3)]">Day rate</dt>
+                              <dd className="text-[color:var(--text)]">{money(engagementInfo.day_rate, engagementInfo.currency)}</dd>
+                            </div>
+                          ) : null}
+                        </dl>
+                      ) : null}
+                      <p className="text-xs text-[color:var(--text-3)]">Rates, hours and invoicing live on the engagement. Time and tasks here roll up to it.</p>
+                    </div>
                   ) : (
-                    <p className="text-sm text-[color:var(--amber-strong)]">Not linked. Time here won’t count against an allowance, and tasks need an engagement.</p>
+                    <p className="text-sm text-[color:var(--text-3)]">Standalone project. Time and tasks stay here and don&apos;t count against any engagement allowance or invoice.</p>
                   )}
                 </Card>
 
@@ -572,7 +639,7 @@ export default function ProjectDetailClient({
                     </div>
                     <div className="flex justify-between gap-3">
                       <dt className="text-[color:var(--text-3)]">Client</dt>
-                      <dd className="text-right text-[color:var(--text)]">{p.client?.name ?? '-'}</dd>
+                      <dd className="text-right text-[color:var(--text)]" title={p.clientFromEngagement ? 'From the engagement' : undefined}>{p.client?.name ?? (engagement ? 'Internal' : '-')}</dd>
                     </div>
                     {p.estimated_end_date && p.estimated_end_date !== p.end_date ? (
                       <div className="flex justify-between gap-3">
@@ -588,25 +655,14 @@ export default function ProjectDetailClient({
 
           {/* TASKS */}
           {tab === 'tasks' ? (
-            engagement ? (
-              <EngagementTasksClient
-                engagementId={engagement.id}
-                projectId={p.id}
-                initialTasks={tasks}
-                minutesByTask={minutesByTask}
-                people={people}
-                backHref={`/projects/records/${p.id}?tab=tasks`}
-              />
-            ) : (
-              <div className="rounded-card border border-dashed border-[color:var(--border)] px-6 py-10 text-center">
-                <p className="text-sm font-medium text-[color:var(--text)]">Link an engagement to run a task board here.</p>
-                {isAdmin ? (
-                  <button className="btn btn-ghost btn-sm mt-3" onClick={() => { setTab('plan'); setChangingEng(true) }}>
-                    Link an engagement
-                  </button>
-                ) : null}
-              </div>
-            )
+            <EngagementTasksClient
+              engagementId={engagement?.id ?? null}
+              projectId={p.id}
+              initialTasks={tasks}
+              minutesByTask={minutesByTask}
+              people={people}
+              backHref={`/projects/records/${p.id}?tab=tasks`}
+            />
           ) : null}
 
           {/* TIME */}
@@ -615,7 +671,7 @@ export default function ProjectDetailClient({
               rows={timeEntries}
               scope={{ project_id: p.id, engagement_id: engagement?.id ?? undefined }}
               engagement={engagement}
-              noEngagementNote={engagement ? null : "Time on this project won't count against any engagement allowance. Link an engagement on the Plan tab."}
+              noEngagementNote={engagement ? null : "Standalone project: time here isn't billed or counted against an engagement allowance. Link an engagement on the Plan tab if it should be."}
             />
           ) : null}
 

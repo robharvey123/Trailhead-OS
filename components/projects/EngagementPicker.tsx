@@ -23,7 +23,7 @@ export default function EngagementPicker({
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
     >
-      <option value="">{includeNone ? '— none' : '— select an engagement'}</option>
+      <option value="">{includeNone ? 'None (standalone project)' : 'Select an engagement'}</option>
       {engagements.map((e) => (
         <option key={e.id} value={e.id}>
           {e.name}

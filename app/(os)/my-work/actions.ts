@@ -58,13 +58,20 @@ export async function createTask(input: CreateTaskInput): Promise<{ task?: Engag
   if (!personId) return { error: 'Your login has no linked person record — ask an admin to link one.' }
   if (!input.title?.trim()) return { error: 'Title is required' }
 
+  // A project task rolls up to the project's engagement when none is given.
+  let engagementId = input.engagementId || null
+  if (!engagementId && input.projectId) {
+    const { data: proj } = await supabase.from('projects').select('engagement_id').eq('id', input.projectId).maybeSingle()
+    engagementId = (proj?.engagement_id as string | null | undefined) ?? null
+  }
+
   // Reporter is always the current person — never trusted from client input.
   const { data, error } = await supabase
     .from('engagement_tasks')
     .insert({
       title: input.title.trim(),
       description: input.description?.trim() || null,
-      engagement_id: input.engagementId || null,
+      engagement_id: engagementId,
       project_id: input.projectId || null,
       assignee_person_id: input.assigneePersonId || null,
       reporter_person_id: personId,

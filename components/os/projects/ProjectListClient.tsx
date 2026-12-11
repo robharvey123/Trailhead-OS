@@ -198,7 +198,8 @@ export default function ProjectListClient({ rows, initialTab, initialQuery }: { 
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[color:var(--text-3)]">
                             {r.engagement?.code ? <span className="os-mono">{r.engagement.code}</span> : null}
                             {r.engagement?.code ? <span aria-hidden>·</span> : null}
-                            <span>{r.client ?? r.engagement?.name ?? 'No client'}</span>
+                            <span>{r.client ?? (r.engagement ? 'Internal' : 'No client')}</span>
+                            {!r.engagement ? <span className="rounded-pill bg-[var(--surface-3)] px-1.5 text-[11px]">Standalone</span> : null}
                             {r.owner ? (
                               <>
                                 <span aria-hidden>·</span>

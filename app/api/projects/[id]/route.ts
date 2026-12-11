@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
+import { applyProjectEngagementLink } from '@/lib/projects/engagement-link'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { archiveProject, deleteProject, getProjectById, updateProject } from '@/lib/db/projects'
 import type { ProjectStatus } from '@/lib/types'
@@ -122,6 +123,8 @@ export async function PATCH(
     revalidatePath(`/projects/records/${id}`)
     if (patch.engagement_id !== undefined) {
       const newEngagementId = (patch.engagement_id as string | null) ?? null
+      const linked = await applyProjectEngagementLink(auth.supabase, id, oldEngagementId, newEngagementId)
+      if (linked.error) return NextResponse.json({ error: linked.error }, { status: 500 })
       for (const eid of new Set([oldEngagementId, newEngagementId])) {
         if (eid) revalidatePath(`/engagements/${eid}`)
       }

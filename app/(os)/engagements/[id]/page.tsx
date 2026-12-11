@@ -11,6 +11,7 @@ import { getAccounts } from '@/lib/db/accounts'
 import { listEngagementTasks } from '@/lib/db/engagement-tasks'
 import { buildInvoiceRows, type ListPayment } from '@/lib/invoices/list'
 import { londonTodayIso } from '@/lib/engagements/periods'
+import { nextMilestone } from '@/lib/projects/view'
 import { mockupFontVars } from '@/lib/fonts'
 import type { Invoice } from '@/lib/types'
 import EngagementDetailClient, { type EngagementProjectRow } from '@/components/os/engagements/EngagementDetailClient'
@@ -72,11 +73,12 @@ export default async function EngagementDetailPage({ params }: { params: Promise
   const invoices = (invoicesRes.data ?? []) as Invoice[]
   const invoiceIds = invoices.map((i) => i.id)
 
-  const [minutesByTask, projectTaskRes, paymentsRes, meetings] = await Promise.all([
+  const [minutesByTask, projectTaskRes, paymentsRes, meetings, milestonesRes] = await Promise.all([
     getTasksTimeTotals(tasks.map((t) => t.id), supabase).catch(() => ({})),
     projectIds.length ? supabase.from('engagement_tasks').select('project_id, status').in('project_id', projectIds) : Promise.resolve({ data: [] }),
     invoiceIds.length ? supabase.from('invoice_payments').select('invoice_id, amount, currency, paid_on, method').in('invoice_id', invoiceIds) : Promise.resolve({ data: [] }),
     listMeetingsForEngagement(id, projectIds, supabase).catch(() => []),
+    projectIds.length ? supabase.from('project_milestones').select('project_id, title, due_date, status').in('project_id', projectIds) : Promise.resolve({ data: [] }),
   ])
 
   const taskTally = new Map<string, { total: number; done: number }>()
@@ -86,14 +88,25 @@ export default async function EngagementDetailPage({ params }: { params: Promise
     if (t.status === 'done') c.done += 1
     taskTally.set(t.project_id, c)
   }
-  const projects: EngagementProjectRow[] = projectRows.map((p) => ({
-    id: p.id,
-    name: p.title || p.name,
-    status: p.status,
-    end: p.end_date ?? p.estimated_end_date,
-    tasks: taskTally.get(p.id)?.total ?? 0,
-    done: taskTally.get(p.id)?.done ?? 0,
-  }))
+  // Time rolls up from each project to this engagement.
+  const projectMinutes = new Map<string, number>()
+  for (const t of timeEntries) {
+    if (t.project_id && !t.is_running) projectMinutes.set(t.project_id, (projectMinutes.get(t.project_id) ?? 0) + (t.duration_minutes ?? 0))
+  }
+  const milestoneRows = (milestonesRes.data ?? []) as Array<{ project_id: string; title: string; due_date: string; status: string }>
+  const projects: EngagementProjectRow[] = projectRows.map((p) => {
+    const next = nextMilestone(milestoneRows.filter((m) => m.project_id === p.id).map((m) => ({ ...m, id: m.title })))
+    return {
+      id: p.id,
+      name: p.title || p.name,
+      status: p.status,
+      end: p.end_date ?? p.estimated_end_date,
+      tasks: taskTally.get(p.id)?.total ?? 0,
+      done: taskTally.get(p.id)?.done ?? 0,
+      hours: (projectMinutes.get(p.id) ?? 0) / 60,
+      next: next ? { title: next.title, date: next.due_date } : null,
+    }
+  })
 
   const today = londonTodayIso()
   const payments = ((paymentsRes.data ?? []) as ListPayment[]).map((p) => ({ ...p, amount: Number(p.amount) }))

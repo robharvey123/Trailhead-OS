@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth/roles'
+import { applyProjectEngagementLink } from '@/lib/projects/engagement-link'
 
 function revalidateProject(projectId: string, ...engagementIds: Array<string | null | undefined>) {
   revalidatePath('/projects')
@@ -76,7 +77,10 @@ export async function reopenProject(id: string): Promise<{ error?: string }> {
   return {}
 }
 
-/** Set/change the project's engagement link. */
+/**
+ * Set, change or clear (engagementId '') the project's engagement. Clients,
+ * tasks and loose time then follow the engagement (see applyProjectEngagementLink).
+ */
 export async function setProjectEngagement(projectId: string, engagementId: string): Promise<{ error?: string }> {
   const supabase = await createClient()
   try {
@@ -84,23 +88,29 @@ export async function setProjectEngagement(projectId: string, engagementId: stri
   } catch {
     return { error: 'Not authorised' }
   }
-  if (!engagementId) return { error: 'Choose an engagement' }
+  const next = engagementId || null
 
   // Capture the previous engagement so we can revalidate both sides.
   const { data: before } = await supabase.from('projects').select('engagement_id').eq('id', projectId).maybeSingle()
-  const { error } = await supabase.from('projects').update({ engagement_id: engagementId }).eq('id', projectId)
+  const previous = (before?.engagement_id as string | null | undefined) ?? null
+  const { error } = await supabase.from('projects').update({ engagement_id: next }).eq('id', projectId)
   if (error) return { error: error.message }
 
   // Keep pending roadmap imports' snapshot in step (commit re-reads the project
   // anyway, but this keeps the audit row consistent). Committed imports are left
   // as the historical record of what they actually committed to.
-  await supabase
-    .from('roadmap_imports')
-    .update({ engagement_id: engagementId })
-    .eq('project_id', projectId)
-    .eq('status', 'pending')
+  if (next) {
+    await supabase
+      .from('roadmap_imports')
+      .update({ engagement_id: next })
+      .eq('project_id', projectId)
+      .eq('status', 'pending')
+  }
 
-  revalidateProject(projectId, before?.engagement_id, engagementId)
+  const linked = await applyProjectEngagementLink(supabase, projectId, previous, next)
+  revalidateProject(projectId, previous, next)
+  revalidatePath('/tasks')
+  if (linked.error) return { error: `Linked, but moving its tasks and time failed: ${linked.error}` }
   return {}
 }
 
@@ -181,7 +191,7 @@ const fdText = (fd: FormData, k: string) => {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** Saves one card of the project's Details tab (Settings-style: each card writes its own columns). */
-export async function saveProjectSection(id: string, section: 'basics' | 'dates' | 'billing', fd: FormData): Promise<{ error?: string }> {
+export async function saveProjectSection(id: string, section: 'basics' | 'dates' | 'client', fd: FormData): Promise<{ error?: string }> {
   const supabase = await createClient()
   try {
     await requireAdmin(supabase)
@@ -205,11 +215,17 @@ export async function saveProjectSection(id: string, section: 'basics' | 'dates'
     patch.start_date = start
     patch.end_date = end
     patch.estimated_end_date = est
-  } else if (section === 'billing') {
-    const raw = fdText(fd, 'hourly_rate')
-    const rate = raw === '' ? null : Number(raw)
-    if (rate !== null && (!Number.isFinite(rate) || rate < 0)) return { error: 'Hourly rate must be a positive number.' }
-    patch.hourly_rate = rate
+  } else if (section === 'client') {
+    // Only a standalone project (or one under an internal engagement with no
+    // end client) keeps its own client; otherwise the engagement's wins.
+    const { data: row } = await supabase
+      .from('projects')
+      .select('engagement:engagements(end_client_account_id)')
+      .eq('id', id)
+      .maybeSingle()
+    const eng = (row as { engagement?: { end_client_account_id: string | null } | null } | null)?.engagement
+    if (eng?.end_client_account_id) return { error: 'This project takes its client from its engagement. Change it on the engagement.' }
+    patch.account_id = fdText(fd, 'account_id') || null
   }
   const { error } = await supabase.from('projects').update(patch).eq('id', id)
   if (error) return { error: error.message }

@@ -126,3 +126,28 @@ export function planAxis(input: {
   }
   return { start, end, phases, milestones, today: t >= 0 && t <= 100 ? t : null, months }
 }
+
+// ── Engagement vs project ─────────────────────────────────────────────────
+// An engagement is the commercial relationship (client, contract, rates,
+// hours, tier 1 fees, invoicing). A project is a piece of delivery (phases,
+// milestones, plan, tasks). A project either sits under one engagement or
+// stands alone (internal builds). Commercial facts are read from the
+// engagement, never kept twice on the project.
+
+export type ClientRef = { id: string; name: string }
+
+/**
+ * The client a project is for. A linked project takes its engagement's end
+ * client; the project's own account only counts for a standalone project, or
+ * for an engagement with no end client (internal engagements).
+ */
+export function projectClient(
+  own: ClientRef | null,
+  engagement: { id: string; end_client: ClientRef | null } | null
+): { client: ClientRef | null; fromEngagement: boolean } {
+  if (engagement?.end_client) return { client: engagement.end_client, fromEngagement: true }
+  return { client: own, fromEngagement: false }
+}
+
+/** Short line for the project header and list when there is no engagement. */
+export const STANDALONE_NOTE = 'Standalone'
