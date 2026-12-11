@@ -111,7 +111,7 @@ export default function TaskForm({
         </div>
         <div className="grid grid-cols-[1fr_1fr] gap-2.5">
           <label className="block"><span className={label}>Due date</span><input type="date" className={input} value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
-          {!fixedEngagementId ? (
+          {!fixedEngagementId && !fixedProjectId ? (
             <label className="block"><span className={label}>Engagement</span>
               <select className={input} value={engagementId} onChange={(e) => setEngagementId(e.target.value)}>
                 <option value="">— none</option>

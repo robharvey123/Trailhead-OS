@@ -22,7 +22,8 @@ export default function EngagementTasksClient({
   people,
   backHref,
 }: {
-  engagementId: string
+  /** Null for a standalone project board (no engagement). */
+  engagementId: string | null
   /** When set, this is a project-scoped board: new tasks stamp project_id, no project filter shown. */
   projectId?: string
   initialTasks: EngagementTaskWithRelations[]
@@ -177,7 +178,7 @@ export default function EngagementTasksClient({
           people={people}
           engagements={[]}
           availableLabels={pickerLabels}
-          fixedEngagementId={engagementId}
+          fixedEngagementId={engagementId ?? undefined}
           fixedProjectId={projectId}
           onClose={() => setShowForm(false)}
         />

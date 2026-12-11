@@ -45,7 +45,6 @@ export default function ProjectForm({
     start_date: initialProject?.start_date ?? '',
     end_date: initialProject?.end_date ?? '',
     estimated_end_date: initialProject?.estimated_end_date ?? '',
-    hourly_rate: initialProject?.hourly_rate ?? '',
     description: initialProject?.description ?? initialValues?.description ?? '',
     brief: initialProject?.brief ?? initialValues?.brief ?? '',
   })
@@ -67,23 +66,18 @@ export default function ProjectForm({
   )
 
   async function handleSave() {
-    // Engagement is required when creating (mirrors the roadmap-import guard).
-    if (!initialProject && !form.engagement_id) {
-      setError('Select an engagement for this project.')
-      return
-    }
     setSaving(true)
     setError(null)
 
     try {
       const payload = {
         ...form,
-        account_id: form.account_id || null,
+        // A linked project takes its client from the engagement (set server-side).
+        account_id: form.engagement_id ? undefined : form.account_id || null,
         engagement_id: form.engagement_id || null,
         estimated_end_date: form.estimated_end_date || null,
         start_date: form.start_date || null,
         end_date: form.end_date || null,
-        hourly_rate: form.hourly_rate ? parseFloat(String(form.hourly_rate)) : null,
       }
 
       const response = initialProject?.id
@@ -165,23 +159,33 @@ export default function ProjectForm({
             />
           </label>
 
-          <EntityCombobox
-            label="Account"
-            entity="account"
-            value={form.account_id}
-            selectedLabel={accountOptions.find((o) => o.value === form.account_id)?.label}
-            onChange={(opt) => setForm({ ...form, account_id: opt.id })}
-            clearable
-          />
-
           <label className="space-y-2">
-            <span className="field-label">Engagement{!initialProject ? ' *' : ''}</span>
+            <span className="field-label">Engagement</span>
             <EngagementPicker
               engagements={engagements}
               value={form.engagement_id}
               onChange={(value) => setForm({ ...form, engagement_id: value })}
+              includeNone
             />
+            <span className="block text-xs text-[color:var(--text-3)]">
+              {form.engagement_id
+                ? 'Client, rates and invoicing come from the engagement. Time and tasks roll up to it.'
+                : 'Leave blank for a standalone project, such as an internal build. Nothing on it is billed.'}
+            </span>
           </label>
+
+          {!form.engagement_id ? (
+            <EntityCombobox
+              label="Client"
+              entity="account"
+              value={form.account_id}
+              selectedLabel={accountOptions.find((o) => o.value === form.account_id)?.label}
+              onChange={(opt) => setForm({ ...form, account_id: opt.id })}
+              clearable
+            />
+          ) : (
+            <div />
+          )}
 
           <label className="space-y-2">
             <span className="field-label">Status</span>
@@ -224,19 +228,6 @@ export default function ProjectForm({
               type="date"
               value={form.estimated_end_date}
               onChange={(event) => setForm({ ...form, estimated_end_date: event.target.value })}
-              className="os-input w-full px-4 py-3 text-sm"
-            />
-          </label>
-
-          <label className="space-y-2">
-            <span className="field-label">Hourly rate (£)</span>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={form.hourly_rate}
-              onChange={(event) => setForm({ ...form, hourly_rate: event.target.value })}
-              placeholder="e.g. 85.00"
               className="os-input w-full px-4 py-3 text-sm"
             />
           </label>

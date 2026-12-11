@@ -1,10 +1,26 @@
 import SettingsCard, { Field } from '@/components/os/settings/SettingsCard'
 import SettingsForm from '@/components/os/settings/SettingsForm'
 import { saveProjectSection } from '@/app/(os)/projects/records/[id]/actions'
+import Link from 'next/link'
 import type { ProjectDetail } from '@/lib/types'
+import type { ProjectEngagementInfo } from '@/components/os/projects/ProjectDetailClient'
 
-/** The project's Details tab: Settings-style cards, each saving its own fields. */
-export default function ProjectDetailsPanel({ project: p }: { project: ProjectDetail }) {
+/**
+ * The project's Details tab: Settings-style cards, each saving its own fields.
+ * Delivery fields only. Rates, hours and invoicing live on the engagement, and
+ * a linked project takes its client from the engagement too.
+ */
+export default function ProjectDetailsPanel({
+  project: p,
+  engagement = null,
+  clientFromEngagement = false,
+  accounts = [],
+}: {
+  project: ProjectDetail
+  engagement?: ProjectEngagementInfo | null
+  clientFromEngagement?: boolean
+  accounts?: Array<{ id: string; name: string }>
+}) {
   return (
     <div className="space-y-5">
       <SettingsCard title="Project" description="The name and summary show on the projects list and the engagement page.">
@@ -42,14 +58,40 @@ export default function ProjectDetailsPanel({ project: p }: { project: ProjectDe
         </SettingsForm>
       </SettingsCard>
 
-      <SettingsCard title="Billing" description="Used when time on this project isn't covered by an engagement's retainer.">
-        <SettingsForm save={saveProjectSection.bind(null, p.id, 'billing')}>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <Field label="Hourly rate (£)">
-              <input name="hourly_rate" type="number" step="0.01" min="0" defaultValue={p.hourly_rate != null ? String(p.hourly_rate) : ''} className="os-input w-full" />
-            </Field>
+      <SettingsCard
+        title="Client and engagement"
+        description={
+          engagement
+            ? 'This project sits under an engagement. Its client, rates, hours and invoicing come from there.'
+            : 'A standalone project: delivery only, nothing billed. Link an engagement on the Plan tab if the work is paid for.'
+        }
+      >
+        {clientFromEngagement && engagement ? (
+          <div className="space-y-1 text-sm">
+            <p className="text-[color:var(--text)]">
+              {engagement.end_client?.name} <span className="text-[color:var(--text-3)]">via</span>{' '}
+              <Link href={`/engagements/${engagement.id}?tab=details`} className="text-[color:var(--accent-strong)] hover:underline">
+                {engagement.code ?? engagement.name}
+              </Link>
+            </p>
+            <p className="text-xs text-[color:var(--text-3)]">Change the client on the engagement&apos;s Details tab.</p>
           </div>
-        </SettingsForm>
+        ) : (
+          <SettingsForm save={saveProjectSection.bind(null, p.id, 'client')}>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field label="Client" hint={engagement ? 'The engagement has no end client, so the project keeps its own.' : 'Who the work is for. Leave blank for internal work.'}>
+                <select name="account_id" defaultValue={p.account_id ?? ''} className="os-select w-full">
+                  <option value="">None (internal)</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </SettingsForm>
+        )}
       </SettingsCard>
     </div>
   )

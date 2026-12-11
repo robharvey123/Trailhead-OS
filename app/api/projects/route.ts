@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { applyProjectEngagementLink } from '@/lib/projects/engagement-link'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { createProject, getProjects } from '@/lib/db/projects'
 import type { ProjectStatus } from '@/lib/types'
@@ -72,10 +73,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'name is required' }, { status: 400 })
   }
 
-  if (!engagementId) {
-    return NextResponse.json({ error: 'engagement_id is required' }, { status: 400 })
-  }
-
   try {
     const project = await createProject(
       {
@@ -96,6 +93,12 @@ export async function POST(request: NextRequest) {
       },
       auth.supabase
     )
+
+    // A linked project takes the engagement's client; a standalone one keeps its own.
+    if (engagementId) {
+      const linked = await applyProjectEngagementLink(auth.supabase, project.id, null, engagementId)
+      if (linked.error) return NextResponse.json({ error: linked.error }, { status: 500 })
+    }
 
     return NextResponse.json({ project }, { status: 201 })
   } catch (error) {

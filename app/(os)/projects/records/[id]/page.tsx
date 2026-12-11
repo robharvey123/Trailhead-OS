@@ -2,6 +2,8 @@ import { driveConfigured } from '@/lib/google/drive'
 import { notFound } from 'next/navigation'
 import { getProjectById } from '@/lib/db/projects'
 import { listEngagements } from '@/lib/db/engagements'
+import { getAccounts } from '@/lib/db/accounts'
+import { projectClient } from '@/lib/projects/view'
 import { listProjectTasks } from '@/lib/db/engagement-tasks'
 import { getTasksTimeTotals, listTimeEntries } from '@/lib/db/timesheet'
 import { listPeople } from '@/lib/db/people'
@@ -10,7 +12,7 @@ import type { TimeLedgerEngagement } from '@/components/time/TimeLedger'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { mockupFontVars } from '@/lib/fonts'
-import ProjectDetailClient from '@/components/os/projects/ProjectDetailClient'
+import ProjectDetailClient, { type ProjectEngagementInfo } from '@/components/os/projects/ProjectDetailClient'
 import ProjectDetailsPanel from '@/components/os/projects/ProjectDetailsPanel'
 import MeetingsTimeline from '@/components/os/MeetingsTimeline'
 import { listMeetingsForProject } from '@/lib/db/meetings'
@@ -26,7 +28,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const profile = await getCurrentProfile(supabase).catch(() => null)
   const isAdmin = roleIsAdmin(profile?.role)
 
-  const [engagements, projectTasks, people, projectTime, importsRes, meetings] = await Promise.all([
+  const [engagements, projectTasks, people, projectTime, importsRes, meetings, accounts] = await Promise.all([
     listEngagements({ excludeTerminal: true }, supabase).catch(() => []),
     listProjectTasks(id, supabase).catch(() => []),
     listPeople({ activeOnly: true }, supabase).catch(() => []),
@@ -35,18 +37,45 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       ? supabase.from('roadmap_imports').select('id, source_filename, status, task_count_committed, created_at').eq('project_id', id).order('created_at', { ascending: false }).limit(10)
       : Promise.resolve({ data: [] }),
     listMeetingsForProject(id, supabase).catch(() => []),
+    isAdmin ? getAccounts({}, supabase).catch(() => []) : Promise.resolve([]),
   ])
 
   // The linked engagement: for the header chip, the ledger's billing months and the task board.
   let ledgerEngagement: TimeLedgerEngagement | null = null
+  let engagementInfo: ProjectEngagementInfo | null = null
   if (project.engagement_id) {
     const { data } = await supabase
       .from('engagements')
-      .select('id, code, name, included_hours_monthly, end_client_account_id, start_date, billing_month_start_day')
+      .select('id, code, name, status, engagement_type, included_hours_monthly, retainer_amount_monthly, day_rate, currency, end_client_account_id, start_date, billing_month_start_day, end_client:accounts!end_client_account_id(id,name)')
       .eq('id', project.engagement_id)
       .maybeSingle()
-    ledgerEngagement = (data as TimeLedgerEngagement | null) ?? null
+    const row = data as (TimeLedgerEngagement & Omit<ProjectEngagementInfo, 'id' | 'code' | 'name' | 'included_hours_monthly'>) | null
+    if (row) {
+      ledgerEngagement = {
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        included_hours_monthly: row.included_hours_monthly,
+        end_client_account_id: row.end_client_account_id,
+        start_date: row.start_date,
+        billing_month_start_day: row.billing_month_start_day,
+      }
+      engagementInfo = {
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        status: row.status,
+        engagement_type: row.engagement_type,
+        included_hours_monthly: row.included_hours_monthly,
+        retainer_amount_monthly: row.retainer_amount_monthly,
+        day_rate: row.day_rate,
+        currency: row.currency,
+        end_client: row.end_client,
+      }
+    }
   }
+  const own = project.account ? { id: project.account.id, name: project.account.name } : null
+  const { client, fromEngagement } = projectClient(own, engagementInfo)
 
   const minutesByTask = await getTasksTimeTotals(projectTasks.map((t) => t.id), supabase).catch(() => ({}))
 
@@ -72,13 +101,14 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           estimated_end_date: project.estimated_end_date,
           ended_at: project.ended_at ?? null,
           ended_reason: project.ended_reason ?? null,
-          hourly_rate: project.hourly_rate ?? null,
-          client: project.account ? { id: project.account.id, name: project.account.name } : null,
+          client,
+          clientFromEngagement: fromEngagement,
         }}
         phases={[...(project.phases ?? [])].sort((a, b) => a.sort_order - b.sort_order)}
         milestones={[...(project.milestones ?? [])].sort((a, b) => (a.due_date ?? a.date).localeCompare(b.due_date ?? b.date))}
         milestoneDependentCounts={milestoneDependentCounts}
         engagement={ledgerEngagement}
+        engagementInfo={engagementInfo}
         engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status }))}
         tasks={projectTasks}
         minutesByTask={minutesByTask}
@@ -88,7 +118,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         isAdmin={isAdmin}
         driveEnabled={driveConfigured()}
         today={londonTodayIso()}
-        detailsPanel={<ProjectDetailsPanel project={project} />}
+        detailsPanel={<ProjectDetailsPanel project={project} engagement={engagementInfo} clientFromEngagement={fromEngagement} accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} />}
         meetingCount={meetings.length}
         meetingsPanel={
           <MeetingsTimeline
