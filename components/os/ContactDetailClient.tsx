@@ -490,6 +490,16 @@ export default function ContactDetailClient({
                   ) : '—'}
                 </p>
               </div>
+              {contact.linkedin_url ? (
+                <div>
+                  <p className="os-eyebrow">LinkedIn</p>
+                  <p className="mt-2 truncate text-sm">
+                    <a href={contact.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
+                      {contact.linkedin_url.replace(/^https:\/\/(www\.)?/, '')}
+                    </a>
+                  </p>
+                </div>
+              ) : null}
               <div>
                 <p className="os-eyebrow">Address</p>
                 <div className="mt-2 whitespace-pre-wrap text-sm text-[color:var(--text-2)]">

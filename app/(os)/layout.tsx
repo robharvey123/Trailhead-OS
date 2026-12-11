@@ -45,6 +45,7 @@ export default async function OsLayout({
     mailResult,
     enquiryResult,
     quoteResult,
+    leadResult,
   ] = await Promise.allSettled([
     (async () => {
       const profile = await getCurrentProfile(supabase)
@@ -69,12 +70,22 @@ export default async function OsLayout({
       if (error) throw error
       return count ?? 0
     })(),
+    (async () => {
+      // Fails (and shows no badge) until the lead inbox SQL has been run.
+      const { count, error } = await supabase
+        .from('lead_candidates')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending')
+      if (error) return 0
+      return count ?? 0
+    })(),
   ])
 
   const unreadTaskCount = settled(taskResult)
   const unreadMailCount = settled(mailResult)
   const newEnquiryCount = settled(enquiryResult)
   const activeQuoteCount = settled(quoteResult)
+  const newLeadCount = settled(leadResult)
 
   return (
     <OsShell
@@ -82,6 +93,7 @@ export default async function OsLayout({
       activeQuoteCount={activeQuoteCount}
       unreadTaskCount={unreadTaskCount}
       unreadMailCount={unreadMailCount}
+      newLeadCount={newLeadCount}
       userId={user.id}
     >
       {children}

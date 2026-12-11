@@ -28,6 +28,8 @@ export default async function SalesLayout({ children }: { children: ReactNode })
   const access = await getAccessFor(supabase, profile.id, profile.role)
   const allowedHrefs = Object.entries(SALES_PAGE_MODULES)
     .filter(([, key]) => key === null || canUse(access.modules, key))
+    // Approving a lead writes contacts, so Leads needs Enquiries at edit level.
+    .filter(([href]) => href !== '/sales/leads' || canUse(access.modules, 'enquiries', 'edit'))
     .map(([href]) => href)
   // Meetings follow the seat's areas; any of these switches lets them read the ones filed there.
   if ((['projects', 'tasks', 'contacts'] as const).some((k) => canUse(access.modules, k))) allowedHrefs.push('/sales/meetings')

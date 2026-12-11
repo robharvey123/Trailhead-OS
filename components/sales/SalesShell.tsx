@@ -33,6 +33,7 @@ const ITEMS: Item[] = [
   { href: '/sales/queue', label: 'Call queue', short: 'Queue', icon: <IconPhone className={ICON} /> },
   { href: '/sales/pipeline', label: 'Pipeline', short: 'Pipeline', icon: <IconProjects className={ICON} /> },
   { href: '/sales/contacts', label: 'Contacts', short: 'Contacts', icon: <IconContacts className={ICON} /> },
+  { href: '/sales/leads', label: 'Leads', short: 'Leads', icon: <IconInbox className={ICON} /> },
   { href: '/sales/tasks', label: 'My tasks', short: 'Tasks', icon: <IconTasks className={ICON} /> },
   { href: '/sales/outreach', label: 'Outreach', short: 'Outreach', icon: <IconOutreach className={ICON} /> },
   { href: '/sales/projects', label: 'Projects', short: 'Projects', icon: <IconProjects className={ICON} /> },

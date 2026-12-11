@@ -160,6 +160,7 @@ export const SALES_PAGE_MODULES: Record<string, ModuleKey | null> = {
   '/sales/queue': 'call_queue',
   '/sales/pipeline': 'pipeline',
   '/sales/contacts': 'contacts',
+  '/sales/leads': 'enquiries',
   '/sales/tasks': 'tasks',
   '/sales/outreach': 'outreach',
   '/sales/projects': 'projects',
