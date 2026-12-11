@@ -662,6 +662,7 @@ export default function ProjectDetailClient({
               minutesByTask={minutesByTask}
               people={people}
               backHref={`/projects/records/${p.id}?tab=tasks`}
+              phases={phases.map((ph) => ({ id: ph.id, name: ph.name }))}
             />
           ) : null}
 

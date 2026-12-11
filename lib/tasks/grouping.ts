@@ -85,3 +85,53 @@ export function isMyMove(labels: string[], myFirstName: string): boolean {
 export function waitingLabel(name: string): string {
   return `${WAITING_PREFIX}${name.trim().toLowerCase().replace(/\s+/g, '-')}`
 }
+
+// ── Task board views (engagement and project Tasks tabs) ───────────────────
+
+export type TaskView = 'board' | 'list' | 'due' | 'phase'
+
+export const TASK_VIEW_LABELS: Record<TaskView, string> = {
+  board: 'Board',
+  list: 'List',
+  due: 'By due date',
+  phase: 'By phase',
+}
+
+export type TaskGroup<T> = { key: string; label: string; tasks: T[]; collapsed?: boolean }
+
+const STATUS_ORDER = ['in_progress', 'review', 'backlog', 'done', 'cancelled'] as const
+const STATUS_LABEL: Record<string, string> = {
+  in_progress: 'In progress',
+  review: 'Review',
+  backlog: 'Backlog',
+  done: 'Done',
+  cancelled: 'Cancelled',
+}
+
+/** List view: open work first (in progress, review, backlog), done and cancelled folded away. */
+export function groupByStatus<T extends EngagementTaskWithRelations>(tasks: T[]): TaskGroup<T>[] {
+  return STATUS_ORDER.flatMap((s) => {
+    const list = tasks.filter((t) => t.status === s)
+    if (!list.length) return []
+    return [{ key: s, label: STATUS_LABEL[s], tasks: list.sort(compareTasks), collapsed: !isOpen({ status: s }) }]
+  })
+}
+
+/**
+ * Project plan view: open tasks under each phase in plan order, then tasks
+ * with no phase. Phases with nothing open are left out.
+ */
+export function groupByPhase<T extends EngagementTaskWithRelations>(
+  tasks: T[],
+  phases: Array<{ id: string; name: string }>
+): TaskGroup<T>[] {
+  const open = tasks.filter(isOpen)
+  const known = new Set(phases.map((p) => p.id))
+  const groups: TaskGroup<T>[] = phases.flatMap((p) => {
+    const list = open.filter((t) => t.phase_id === p.id)
+    return list.length ? [{ key: p.id, label: p.name, tasks: list.sort(compareTasks) }] : []
+  })
+  const loose = open.filter((t) => !t.phase_id || !known.has(t.phase_id))
+  if (loose.length) groups.push({ key: 'none', label: 'No phase', tasks: loose.sort(compareTasks) })
+  return groups
+}

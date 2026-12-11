@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Board, { type BoardSortMode } from '@/components/kanban/Board'
 import TaskForm from '@/components/tasks/TaskForm'
+import TaskListView from '@/components/kanban/TaskListView'
+import { TASK_VIEW_LABELS, groupByBucket, groupByPhase, groupByStatus, isOpen, type TaskView } from '@/lib/tasks/grouping'
+import { londonTodayKey } from '@/lib/tasks/dates'
 import { labelColor } from '@/lib/tags'
 import type { EngagementTaskWithRelations } from '@/lib/types'
 
@@ -21,6 +24,7 @@ export default function EngagementTasksClient({
   minutesByTask,
   people,
   backHref,
+  phases,
 }: {
   /** Null for a standalone project board (no engagement). */
   engagementId: string | null
@@ -32,7 +36,21 @@ export default function EngagementTasksClient({
   people: Named[]
   /** Source path stamped onto opened tasks so the detail page can offer "Back". */
   backHref: string
+  /** Project phases in plan order: turns on the By phase view. */
+  phases?: Array<{ id: string; name: string }>
 }) {
+  const views: TaskView[] = phases && phases.length > 0 ? ['board', 'list', 'due', 'phase'] : ['board', 'list', 'due']
+  const [view, setViewState] = useState<TaskView>('board')
+  // Remember the last view across visits (one choice for every task board).
+  useEffect(() => {
+    const saved = window.localStorage.getItem('th.taskView') as TaskView | null
+    if (saved && views.includes(saved)) setViewState(saved)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  function setView(v: TaskView) {
+    setViewState(v)
+    window.localStorage.setItem('th.taskView', v)
+  }
   const [showForm, setShowForm] = useState(false)
   // Engagement view only: 'all' | 'none' (engagement-level) | <projectId>.
   const [scope, setScope] = useState<string>('all')
@@ -63,6 +81,22 @@ export default function EngagementTasksClient({
     return Array.from(set).sort((a, b) => a.localeCompare(b))
   }, [visible])
 
+  // The list views apply the same label and date filters the board does.
+  const filtered = useMemo(() => {
+    let list = visible
+    if (activeLabels.length > 0) list = list.filter((t) => activeLabels.every((l) => t.labels.includes(l)))
+    if (dueFrom) list = list.filter((t) => t.due_date != null && t.due_date >= dueFrom)
+    if (dueTo) list = list.filter((t) => t.due_date != null && t.due_date <= dueTo)
+    return list
+  }, [visible, activeLabels, dueFrom, dueTo])
+
+  const groups = useMemo(() => {
+    if (view === 'list') return groupByStatus([...filtered])
+    if (view === 'due') return groupByBucket(filtered.filter(isOpen), londonTodayKey())
+    if (view === 'phase') return groupByPhase([...filtered], phases ?? [])
+    return []
+  }, [view, filtered, phases])
+
   // Distinct labels across the whole board (scope-independent), offered when
   // creating a task so the picker isn't affected by the active filter.
   const pickerLabels = useMemo(() => {
@@ -91,6 +125,20 @@ export default function EngagementTasksClient({
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Task view" className="inline-flex rounded-control border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
+            {views.map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={`rounded-[calc(var(--radius-control)-2px)] px-2.5 py-1 text-xs font-semibold ${view === v ? 'bg-[var(--surface)] text-[color:var(--text)] shadow-sm' : 'text-[color:var(--text-3)] hover:text-[color:var(--text)]'}`}
+              >
+                {TASK_VIEW_LABELS[v]}
+              </button>
+            ))}
+          </div>
           {!projectId && projects.length > 0 ? (
             <select className="filter-select" value={scope} onChange={(e) => setScope(e.target.value)}>
               <option value="all">All tasks</option>
@@ -98,9 +146,9 @@ export default function EngagementTasksClient({
               {projects.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
             </select>
           ) : null}
-          <select className="filter-select" value={sortMode} onChange={(e) => setSortMode(e.target.value as BoardSortMode)}>
+          {view === 'board' ? <select className="filter-select" value={sortMode} onChange={(e) => setSortMode(e.target.value as BoardSortMode)}>
             {SORTS.map((s) => (<option key={s.key} value={s.key}>{s.label}</option>))}
-          </select>
+          </select> : null}
           <label className="filter-date">
             Due from
             <input type="date" className="filter-select" value={dueFrom} max={dueTo || undefined} onChange={(e) => setDueFrom(e.target.value)} />
@@ -161,8 +209,17 @@ export default function EngagementTasksClient({
         </div>
         <button className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>+ New task</button>
       </div>
+      {view !== 'board' ? (
+        <TaskListView
+          groups={groups}
+          minutesByTask={minutesByTask}
+          fromPath={backHref}
+          showProject={!projectId}
+          emptyText={view === 'list' ? 'No tasks match.' : 'Nothing open here.'}
+        />
+      ) : null}
       {/* Board keeps its tasks in local state; re-key so a scope change re-seeds it. */}
-      <Board
+      {view === 'board' ? <Board
         key={projectId ?? scope}
         initialTasks={visible}
         minutesByTask={minutesByTask}
@@ -172,7 +229,7 @@ export default function EngagementTasksClient({
         dueTo={dueTo}
         activeLabels={activeLabels}
         onToggleLabel={toggleLabel}
-      />
+      /> : null}
       {showForm ? (
         <TaskForm
           people={people}
