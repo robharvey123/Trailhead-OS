@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import OutcomeLogger from '@/components/sales/OutcomeLogger'
 import { logPhoneCall } from '@/lib/calls/phone-actions'
 import { callMinutes, type CallTimes } from '@/lib/calls/phone-timing'
+import { useRecorder } from '@/components/recorder/RecorderProvider'
+import { canCaptureCallAudio } from '@/lib/recorder/capture'
 
 // Phone calls go out through the user's own phone (tap on a phone, or an
 // iPhone ringing from a Mac). We can't see the call itself, so we time how
@@ -142,14 +144,19 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const canLog = Boolean(call.contactId || call.accountId)
+  const recorder = useRecorder()
+  const recordTitle = `Call with ${call.label}`
+  const recording = recorder?.session?.title === recordTitle
 
   function end() {
+    if (recording) void recorder?.stop()
     const ended = { ...call, endedAt: Date.now() }
     setMinutes(String(callMinutes(ended) || ''))
     onChange(ended)
   }
 
   function close(refresh: boolean) {
+    if (recording) void recorder?.stop()
     onChange(null)
     if (refresh) router.refresh()
   }
@@ -200,6 +207,31 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
           <p className="text-xs text-[color:var(--text-3)]">
             Nothing ringing? On a Mac, turn on Calls from iPhone in FaceTime settings, or dial the number by hand.
           </p>
+          {recorder && canCaptureCallAudio() && !recording ? (
+            <div className="rounded-control border border-[var(--border)] p-2.5">
+              <button
+                type="button"
+                className="btn btn-sm w-full"
+                disabled={recorder.busy || !!recorder.session}
+                onClick={() =>
+                  void recorder.start({
+                    mode: 'system',
+                    title: recordTitle,
+                    contactId: call.contactId ?? null,
+                    accountId: call.accountId ?? null,
+                  })
+                }
+              >
+                <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full bg-red-500" />
+                Record and write up this call
+              </button>
+              <p className="mt-1.5 text-[11px] leading-snug text-[color:var(--text-3)]">
+                Pick &ldquo;Entire screen&rdquo; and tick &ldquo;Also share system audio&rdquo;. The notes file on {call.label} when you end the call.
+              </p>
+            </div>
+          ) : recording ? (
+            <p className="text-xs font-semibold text-[color:var(--red-strong)]">Recording. The notes file themselves when the call ends.</p>
+          ) : null}
           <button type="button" className="btn btn-primary btn-sm w-full" onClick={end}>
             Call ended, log it
           </button>
