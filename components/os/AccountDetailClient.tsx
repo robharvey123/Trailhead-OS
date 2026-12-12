@@ -19,6 +19,7 @@ import {
   panelClass,
 } from './crm/RecordParts'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
+import { RemindMeButton } from './crm/Reminders'
 import ComposeModal from './inbox/ComposeModal'
 import StatusBadge from './StatusBadge'
 import StartCallButton from '@/components/os/calls/StartCallButton'
@@ -226,7 +227,7 @@ export default function AccountDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} accountId={account.id} />
+              <ActivityFeed items={feed} accountId={account.id} followUpTitle={`Follow up with ${account.name}`} />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
@@ -257,7 +258,7 @@ export default function AccountDetailClient({
               </div>
 
               <div className={panelClass(tab === 'tasks')}>
-                <RailCard title="Next up" count={openTasks}>
+                <RailCard title="Next up" count={openTasks} action={<RemindMeButton accountId={account.id} defaultTitle={`Follow up with ${account.name}`} />}>
                   <LinkedTasks tasks={account.recent_tasks} accountId={account.id} placeholder="Add a task, e.g. Chase reply fri !high" />
                 </RailCard>
               </div>

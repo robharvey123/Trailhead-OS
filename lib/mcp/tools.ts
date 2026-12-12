@@ -1109,7 +1109,7 @@ export const listTasksTool = defineTool({
 export const createTaskTool = defineTool({
   name: 'create_task',
   description:
-    'Create a task. Needs project_id (preferred, use list_projects), engagement_id, or a CRM link (account_id / contact_id); the engagement is taken from the project. Assigned to Rob unless assignee_person_id is given. status backlog|in_progress|review|done (default backlog), priority low|normal|high|urgent (default normal).',
+    'Create a task. Needs project_id (preferred, use list_projects), engagement_id, or a CRM link (account_id / contact_id); the engagement is taken from the project. Assigned to Rob unless assignee_person_id is given. status backlog|in_progress|review|done (default backlog), priority low|normal|high|urgent (default normal). For a follow-up reminder ("chase Lee in 2 weeks") link contact_id/account_id and set remind_at (ISO with offset, e.g. 09:00 Europe/London): a browser notification, bell notice and email fire at that time.',
   inputSchema: z.object({
     title: z.string().min(1),
     project_id: z.string().uuid().optional(),
@@ -1120,6 +1120,7 @@ export const createTaskTool = defineTool({
     status: engagementTaskStatus.optional(),
     priority: taskPriority.optional(),
     due_date: isoDate.optional(),
+    remind_at: z.string().datetime({ offset: true }).optional(),
     labels: z.array(z.string()).optional(),
     assignee_person_id: z.string().uuid().optional(),
   }),
@@ -1140,7 +1141,7 @@ export const createTaskTool = defineTool({
 export const updateTaskTool = defineTool({
   name: 'update_task',
   description:
-    'Patch a task. Any of: title, description, status (backlog|in_progress|review|done|cancelled; done stamps completed_at), priority (low|normal|high|urgent), due_date, labels, project_id (also moves it to that project\'s engagement), engagement_id, account_id, contact_id, assignee_person_id. null clears a nullable field.',
+    'Patch a task. Any of: title, description, status (backlog|in_progress|review|done|cancelled; done stamps completed_at), priority (low|normal|high|urgent), due_date, remind_at (snooze or set a follow-up reminder; null clears), labels, project_id (also moves it to that project\'s engagement), engagement_id, account_id, contact_id, assignee_person_id. null clears a nullable field.',
   inputSchema: z.object({
     id: z.string().min(1),
     title: z.string().optional(),
@@ -1148,6 +1149,7 @@ export const updateTaskTool = defineTool({
     status: engagementTaskStatus.optional(),
     priority: taskPriority.optional(),
     due_date: isoDate.nullable().optional(),
+    remind_at: z.string().datetime({ offset: true }).nullable().optional(),
     labels: z.array(z.string()).optional(),
     project_id: z.string().uuid().nullable().optional(),
     engagement_id: z.string().uuid().nullable().optional(),
