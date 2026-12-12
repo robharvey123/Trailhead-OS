@@ -497,6 +497,19 @@ export default function InboxClient({
     })()
   }
 
+  // Deep link from a contact or account activity feed: /inbox?thread=<id>.
+  const deepLinked = useRef(false)
+  useEffect(() => {
+    if (deepLinked.current) return
+    deepLinked.current = true
+    const id = new URLSearchParams(window.location.search).get('thread')
+    if (!id) return
+    const t = threads.find((x) => x.gmail_thread_id === id)
+    if (t) openThread(t)
+    // Runs once on mount; openThread and threads are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // --- Undo send + schedule + drafts + full search --------------------------
 
   function composePayloadToConfig(p: ComposePayload): ComposeConfig {
