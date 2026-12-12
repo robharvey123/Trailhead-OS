@@ -12,6 +12,9 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@/lib/supabase/service'
 import { getDriveStatus, type DriveStatus } from '@/lib/google/drive'
 import DriveSettingsActions from '@/components/os/settings/DriveSettingsActions'
+import MessagingSettings from '@/components/os/settings/MessagingSettings'
+import type { MessagingAccount, MessagingIdentity } from '@/lib/messaging/types'
+import { unipileConfigured } from '@/lib/messaging/unipile/client'
 
 export const metadata = { title: 'Integrations' }
 export const dynamic = 'force-dynamic'
@@ -27,10 +30,39 @@ async function stripeStatus(): Promise<Status> {
   }
 }
 
-export default async function IntegrationsSettingsPage() {
+export default async function IntegrationsSettingsPage({ searchParams }: { searchParams: Promise<{ messaging?: string }> }) {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase)
   const isAdmin = roleIsAdmin(profile?.role)
+  const isOwner = profile?.role === 'owner'
+  const { messaging: messagingFlash } = await searchParams
+
+  // WhatsApp bridge: owner only (Rob's own chats). RLS on both tables is owner only too.
+  let messagingAccounts: MessagingAccount[] = []
+  let unmatched: MessagingIdentity[] = []
+  if (isOwner) {
+    const [acc, ids] = await Promise.all([
+      supabase.from('messaging_accounts').select('*').order('created_at', { ascending: true }).then((r) => r.data ?? [], () => []),
+      supabase
+        .from('messaging_identities')
+        .select('*')
+        .is('contact_id', null)
+        .eq('ignored', false)
+        .order('last_seen_at', { ascending: false, nullsFirst: false })
+        .limit(15)
+        .then((r) => r.data ?? [], () => []),
+    ])
+    messagingAccounts = acc as MessagingAccount[]
+    unmatched = ids as MessagingIdentity[]
+  }
+  const liveWhatsApp = messagingAccounts.find((a) => a.channel === 'whatsapp' && a.status !== 'disconnected' && a.external_account_id)
+  const whatsappStatus: Status = !unipileConfigured()
+    ? { tone: 'grey', text: 'Not set up' }
+    : !liveWhatsApp
+      ? { tone: 'grey', text: 'Not connected' }
+      : liveWhatsApp.status === 'connected'
+        ? { tone: 'green', text: 'Live' }
+        : { tone: 'amber', text: 'Reconnect needed' }
 
   const [google, microsoft] = await Promise.all([
     supabase.from('google_tokens').select('email, needs_reconnect').then((r) => r.data ?? [], () => []),
@@ -96,6 +128,22 @@ export default async function IntegrationsSettingsPage() {
           </Link>
         }
       />
+
+      {isOwner ? (
+        <SettingsCard
+          id="whatsapp"
+          title="WhatsApp"
+          description="Your WhatsApp chats with CRM contacts file themselves into each contact's Activity, matched by phone number. Runs through Unipile as a linked device, like WhatsApp Web. Only you can see these messages."
+          status={<SettingsPill tone={whatsappStatus.tone}>{whatsappStatus.text}</SettingsPill>}
+        >
+          <MessagingSettings
+            configured={unipileConfigured()}
+            accounts={messagingAccounts}
+            unmatched={unmatched}
+            flash={messagingFlash === 'connected' || messagingFlash === 'failed' ? messagingFlash : null}
+          />
+        </SettingsCard>
+      ) : null}
 
       {isAdmin && drive ? (
         <SettingsCard

@@ -386,6 +386,7 @@ function Bubble({
             </>
           ) : null}
           {m.source === 'cowork_capture' && !m.is_draft ? <span title="Captured live by Cowork; a later export supersedes it">live</span> : null}
+          {m.source === 'live_bridge' ? <span title="Synced live from your WhatsApp. Only you can see it.">synced</span> : null}
           {m.edited_at ? <span className="rounded-pill border border-[var(--border)] px-1.5 py-px text-[color:var(--text-3)]">edited</span> : null}
           <span>{fmtTime(m)}</span>
         </div>

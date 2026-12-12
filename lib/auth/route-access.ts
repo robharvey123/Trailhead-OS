@@ -36,6 +36,8 @@ export const SALES_HOME = '/sales/dashboard'
 // /api/webhooks/engineer-os is HMAC-verified in the route (ENGINEER_OS_LEAD_WEBHOOK_SECRET).
 // /api/webhooks/revolut is HMAC-verified in the route (Revolut-Signature).
 // /api/webhooks/gocardless is HMAC-verified in the route (Webhook-Signature).
+// /api/webhooks/unipile checks the Unipile-Auth shared secret in the route (UNIPILE_WEBHOOK_SECRET);
+// its /account callback checks the same secret in the query string.
 // /api/direct-debit/* is the client Direct Debit setup page's API, gated by the retainer token.
 // /api/webhooks/resend is Svix-signature-verified in the route (RESEND_WEBHOOK_SECRET);
 // /api/outreach/unsubscribe is public by design (List-Unsubscribe one-click). Both
@@ -48,7 +50,7 @@ export const SALES_HOME = '/sales/dashboard'
 // looks the 256-bit token up before touching anything; /api/invoices is OS-only.
 // /api/rfi-link/* is the client information request page's API. Each handler
 // hashes the token and checks it before touching anything; /api/rfi is OS-only.
-export const publicApiPrefixes = ['/api/proposal', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/direct-debit', '/api/outreach/unsubscribe']
+export const publicApiPrefixes = ['/api/proposal', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/unipile', '/api/direct-debit', '/api/outreach/unsubscribe']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
