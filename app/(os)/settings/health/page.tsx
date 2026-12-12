@@ -29,8 +29,8 @@ type CheckRow = {
 const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : 'Never'
 
-const CRON_TONE: Record<CronStatus['state'], 'green' | 'amber' | 'red' | 'grey'> = { ok: 'green', late: 'amber', failing: 'red', never: 'grey' }
-const CRON_LABEL: Record<CronStatus['state'], string> = { ok: 'Healthy', late: 'Late', failing: 'Failing', never: 'No runs yet' }
+const CRON_TONE: Record<CronStatus['state'], 'green' | 'amber' | 'red' | 'grey'> = { ok: 'green', late: 'amber', failing: 'red', never: 'grey', paused: 'grey' }
+const CRON_LABEL: Record<CronStatus['state'], string> = { ok: 'Healthy', late: 'Late', failing: 'Failing', never: 'No runs yet', paused: 'Paused' }
 
 export default async function HealthSettingsPage() {
   const { supabase } = await requireSettingsAdmin()

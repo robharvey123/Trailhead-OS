@@ -25,6 +25,11 @@ async function readErrorText(response: Response): Promise<string> {
  */
 export function withCronMonitor(job: string, handler: CronHandler): CronHandler {
   return async (request: Request) => {
+    // Paused from the Build page: skip the work. Only a caller holding
+    // CRON_SECRET learns that; anyone else falls through to the handler's 401.
+    if (process.env.CRON_SECRET && request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}` && (await isPaused(job))) {
+      return Response.json({ skipped: 'paused', job })
+    }
     const started = Date.now()
     const startedAt = new Date(started).toISOString()
     let response: Response
@@ -44,6 +49,19 @@ export function withCronMonitor(job: string, handler: CronHandler): CronHandler 
       await record(job, startedAt, started, null)
     }
     return response
+  }
+}
+
+/** True when the job is paused on the Build page. Fails open: a read error never stops a job. */
+async function isPaused(job: string): Promise<boolean> {
+  try {
+    const supabase = client()
+    if (!supabase) return false
+    const { data, error } = await supabase.from('cron_runs').select('paused_at').eq('job', job).maybeSingle()
+    if (error) return false
+    return !!(data as { paused_at?: string | null } | null)?.paused_at
+  } catch {
+    return false
   }
 }
 

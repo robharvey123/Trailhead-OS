@@ -70,7 +70,7 @@ export async function runHealthCheck(now = new Date()): Promise<HealthReport> {
   const [backupResult, countsResult, runsResult, lastCheckResult, firstCheckResult, errorsResult] = await Promise.all([
     fetchBackups(),
     supabase.rpc('health_row_counts', { p_tables: [...WATCHED_TABLES] }),
-    supabase.from('cron_runs').select('job, last_started_at, last_ok_at, last_error_at, last_error'),
+    supabase.from('cron_runs').select('*'),
     supabase.from('health_checks').select('row_counts').order('checked_at', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('health_checks').select('checked_at').order('checked_at', { ascending: true }).limit(1).maybeSingle(),
     supabase.from('app_errors').select('id', { count: 'exact', head: true }).is('resolved_at', null).gte('last_seen_at', new Date(now.getTime() - 86_400_000).toISOString()),

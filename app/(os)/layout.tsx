@@ -40,6 +40,9 @@ export default async function OsLayout({
   const settled = (result: PromiseSettledResult<number>): number | null =>
     result.status === 'fulfilled' ? result.value : null
 
+  // Fetched once: the badge count below and the owner-only Build link both need it.
+  const profilePromise = getCurrentProfile(supabase)
+
   const [
     taskResult,
     mailResult,
@@ -48,7 +51,7 @@ export default async function OsLayout({
     leadResult,
   ] = await Promise.allSettled([
     (async () => {
-      const profile = await getCurrentProfile(supabase)
+      const profile = await profilePromise
       if (!profile?.person_id) return 0
       return getUnreadTaskCount(profile.person_id, supabase)
     })(),
@@ -81,6 +84,7 @@ export default async function OsLayout({
     })(),
   ])
 
+  const isOwner = (await profilePromise.catch(() => null))?.role === 'owner'
   const unreadTaskCount = settled(taskResult)
   const unreadMailCount = settled(mailResult)
   const newEnquiryCount = settled(enquiryResult)
@@ -95,6 +99,7 @@ export default async function OsLayout({
       unreadMailCount={unreadMailCount}
       newLeadCount={newLeadCount}
       userId={user.id}
+      isOwner={isOwner}
     >
       {children}
     </OsShell>
