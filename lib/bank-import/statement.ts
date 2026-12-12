@@ -181,7 +181,7 @@ export function parseStatementCsv(text: string, bankName: string): ParsedStateme
   const outCol = pick(headers, [/paid out/i, /money out/i, /^debit/i])
   const typeCol = pick(headers, [/transaction type/i, /^type$/i])
   const balanceCol = pick(headers, [/balance/i])
-  const textCols = headers.filter((h) => /description|details|reference|counterparty|merchant|payee|^to$|^from$|^name$/i.test(h.trim()))
+  const textCols = headers.filter((h) => /description|details|reference|counterparty|merchant|payee|memo|^to$|^from$|^name$/i.test(h.trim()))
   if (!dateCol || (!amountCol && !inCol && !outCol)) {
     throw new Error('This CSV needs a date column and an amount column, or paid in and paid out columns.')
   }

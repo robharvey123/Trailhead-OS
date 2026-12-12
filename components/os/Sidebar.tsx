@@ -9,7 +9,7 @@ import {
   IconEngagements, IconProjects, IconTimesheet, IconAccounts, IconContacts,
   IconOutreach, IconEnquiries, IconQuotes, IconRfi,
   IconInvoicing, IconExpenses, IconGrowth, IconReport,
-  IconSettings, IconSignOut, IconBuild,
+  IconSettings, IconSignOut, IconBuild, IconPersonal,
   IconMeetings,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
@@ -341,6 +341,16 @@ export default function Sidebar({
       </nav>
 
       <div className={`flex-shrink-0 space-y-1 border-t border-[var(--border)] ${collapsed ? 'p-2' : 'p-3'}`}>
+        {isOwner ? (
+          <NavLink
+            href="/personal"
+            label="Personal"
+            icon={<IconPersonal className={ICON_CLASS} />}
+            active={pathname.startsWith('/personal')}
+            onClick={() => setMobileOpen(false)}
+            collapsed={collapsed}
+          />
+        ) : null}
         {isOwner ? (
           <NavLink
             href="/build"
