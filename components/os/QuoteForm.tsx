@@ -185,6 +185,8 @@ interface QuoteFormProps {
   initialPricingTierId?: string
   initialProjectId?: string
   initialProjectScope?: QuoteScope[]
+  /** The quote's engagement (or the one a "New proposal" link came from), with its label. */
+  initialEngagement?: { id: string; label: string } | null
   /** For the live preview's From block. */
   companySettings?: CompanySettings | null
   /** The monthly package catalogue (SEO, hosting, maintenance). */
@@ -202,6 +204,7 @@ export default function QuoteForm({
   initialPricingTierId = '',
   initialProjectId = '',
   initialProjectScope = [],
+  initialEngagement = null,
   companySettings = null,
   packages = [],
 }: QuoteFormProps) {
@@ -213,6 +216,7 @@ export default function QuoteForm({
   const [pickedContact, setPickedContact] = useState<{ id: string; label: string } | null>(null)
   const [workstreamId, setWorkstreamId] = useState(initialQuote?.workstream_id ?? '')
   const [projectId, setProjectId] = useState(initialQuote?.project_id ?? initialProjectId)
+  const [engagement, setEngagement] = useState<{ id: string; label: string } | null>(initialEngagement)
   const [pricingType, setPricingType] = useState<PricingType>(initialQuote?.pricing_type ?? 'fixed')
   const [validUntil, setValidUntil] = useState(
     initialQuote?.valid_until ?? addDays(new Date(), 30)
@@ -412,6 +416,8 @@ export default function QuoteForm({
         contact_id: contactId || null,
         workstream_id: workstreamId || null,
         project_id: projectId || null,
+        // Sent only when set or changed, so quotes still save before the engagement link SQL is run.
+        ...(engagement || initialQuote?.engagement_id ? { engagement_id: engagement?.id ?? null } : {}),
         enquiry_id: quoteRecord?.enquiry_id || initialEnquiryId || null,
         pricing_tier_id: pricingTierId,
         pricing_type: pricingType,
@@ -546,6 +552,16 @@ export default function QuoteForm({
                   }
                 }}
                 clearable
+              />
+
+              <EntityCombobox
+                label="Engagement"
+                entity="engagement"
+                value={engagement?.id ?? ''}
+                selectedLabel={engagement?.label}
+                onChange={(opt) => setEngagement(opt.id ? { id: opt.id, label: opt.label } : null)}
+                clearable
+                placeholder="Leave blank to use the project's"
               />
 
               <label className="space-y-2">

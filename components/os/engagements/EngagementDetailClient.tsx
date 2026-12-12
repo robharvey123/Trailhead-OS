@@ -19,6 +19,8 @@ import {
 } from '@/lib/engagements/view'
 import { STAGE_PILL } from '@/components/os/invoices/stage'
 import type { InvoiceRow } from '@/lib/invoices/list'
+import type { RetainerLinkRow } from '@/lib/retainers/link-list'
+import RetainerLinkList from '@/components/os/RetainerLinkList'
 import DocumentPreviewDrawer from '@/components/os/engagements/DocumentPreviewDrawer'
 import DriveFilesPanel from '@/components/os/DriveFilesPanel'
 import { HoursBar, TONE_TEXT } from '@/components/os/engagements/EngagementsClient'
@@ -133,6 +135,7 @@ export default function EngagementDetailClient({
   tasks = [],
   minutesByTask = {},
   invoices = [],
+  retainers = [],
   detailsPanel,
   meetingsPanel = null,
   meetingCount = 0,
@@ -154,6 +157,8 @@ export default function EngagementDetailClient({
   tasks?: EngagementTaskWithRelations[]
   minutesByTask?: Record<string, number>
   invoices?: InvoiceRow[]
+  /** Retainers billing for this engagement, and proposals that will become one. */
+  retainers?: RetainerLinkRow[]
   detailsPanel: ReactNode
   /** Server-rendered list of meetings filed on this engagement or its projects. */
   meetingsPanel?: ReactNode
@@ -665,6 +670,28 @@ export default function EngagementDetailClient({
                     </ul>
                   )}
                 </Card>
+
+                {retainers.length > 0 || e.retainer_amount_monthly != null ? (
+                  <Card
+                    title="Retainers"
+                    flush
+                    action={
+                      <span className="flex gap-1">
+                        <Link href={`/quotes/new?engagement_id=${e.id}`} className="btn btn-ghost btn-sm" title="A proposal with monthly lines: the client accepts and sets up Direct Debit">
+                          New proposal
+                        </Link>
+                        <Link href={`/retainers/new?engagement_id=${e.id}`} className="btn btn-ghost btn-sm" title="Starts billing straight away">
+                          New retainer
+                        </Link>
+                      </span>
+                    }
+                  >
+                    <RetainerLinkList
+                      rows={retainers}
+                      empty="No retainer bills this engagement yet. Add a monthly line to a proposal on this engagement, or set one up by hand."
+                    />
+                  </Card>
+                ) : null}
 
                 <Card
                   title="Invoices"

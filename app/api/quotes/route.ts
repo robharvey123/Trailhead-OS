@@ -288,6 +288,8 @@ export async function POST(request: NextRequest) {
             : typeof body.project_id === 'string'
               ? body.project_id
               : undefined,
+        // Only sent when set, so quotes still save before the engagement link SQL is run.
+        ...(typeof body.engagement_id === 'string' && body.engagement_id ? { engagement_id: body.engagement_id } : {}),
         enquiry_id:
           body.enquiry_id === null || body.enquiry_id === undefined
             ? undefined

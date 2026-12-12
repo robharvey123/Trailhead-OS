@@ -24,6 +24,7 @@ import {
 } from '@/lib/db/quotes'
 import { formatMoney } from '@/lib/money'
 import { pickLineItemExtras, pickScopeLink } from '@/lib/quotes/line-item-fields'
+import { getEngagementRow } from '@/lib/cowork-engagements'
 import { ensureManualAcceptance, proposalUrl, publishQuote, revokeQuoteLink } from '@/lib/quotes/publish'
 import {
   roundMoney,
@@ -66,13 +67,13 @@ export const QUOTE_LINE_ITEM_TYPES: readonly QuoteLineItem['type'][] = ['fixed',
 
 /** Fields update accepts (plus the item lists). Quoted back on a no-recognised-fields 400. */
 export const QUOTE_PATCH_FIELDS = [
-  'title', 'account_name', 'contact_name', 'workstream', 'project_id', 'summary',
+  'title', 'account_name', 'contact_name', 'workstream', 'project_id', 'engagement', 'summary',
   'items', 'line_items', 'scope', 'pricing_type', 'vat_rate', 'issue_date', 'valid_until',
   'payment_terms', 'notes', 'internal_notes', 'estimated_timeline', 'status',
 ]
 /** Fields that accept null on update to clear them. */
 const CLEARABLE = new Set([
-  'account_name', 'contact_name', 'workstream', 'project_id', 'valid_until', 'summary', 'notes', 'internal_notes', 'estimated_timeline',
+  'account_name', 'contact_name', 'workstream', 'project_id', 'engagement', 'valid_until', 'summary', 'notes', 'internal_notes', 'estimated_timeline',
 ])
 
 // ── Output shapes ────────────────────────────────────────────────────────────
@@ -87,6 +88,9 @@ export interface FormattedQuoteLineItem {
   optional?: boolean
   default_selected?: boolean
   detail?: string
+  /** 'monthly' = billed every month on a retainer once accepted. */
+  billing?: 'monthly'
+  package_id?: string
 }
 
 export interface FormattedQuoteBase {
@@ -99,6 +103,8 @@ export interface FormattedQuoteBase {
   contact: { id: string; name: string } | null
   workstream: string | null
   project: { id: string; name: string } | null
+  /** The engagement's uuid; an accepted quote's retainer links to it. */
+  engagement_id: string | null
   summary: string | null
   issue_date: string
   valid_until: string | null
@@ -160,6 +166,7 @@ function formatBase(quote: QuoteListItem): FormattedQuoteBase {
     contact: quote.contact ? { id: quote.contact.id, name: quote.contact.name } : null,
     workstream: quote.workstream?.slug ?? null,
     project: quote.project ? { id: quote.project.id, name: quote.project.name } : null,
+    engagement_id: quote.engagement_id ?? null,
     summary: quote.summary ?? null,
     issue_date: quote.issue_date,
     valid_until: quote.valid_until ?? null,
@@ -453,6 +460,13 @@ export async function getQuoteByRef(ref: string): Promise<QuoteListItem> {
   return quote
 }
 
+/** Engagement code (e.g. ADDSH-SEO-27) or uuid → uuid. 404 when unknown. */
+async function resolveEngagementId(value: unknown): Promise<string | null> {
+  const ref = optionalString(value)
+  if (!ref) return null
+  return (await getEngagementRow(ref)).id
+}
+
 async function resolveAccount(name: string) {
   const account = await findAccountByExactName(name)
   if (!account) {
@@ -515,6 +529,7 @@ export async function createCoworkQuote(body: Record<string, unknown>): Promise<
   const workstreamSlug = optionalString(body.workstream)
   const workstream = workstreamSlug ? await getWorkstreamBySlug(workstreamSlug) : null
   const projectId = await optionalLinkedId(body.project_id, 'project_id', 'projects')
+  const engagementId = await resolveEngagementId(body.engagement)
 
   const input: Omit<Quote, 'id' | 'quote_number' | 'created_at' | 'updated_at'> = {
     title,
@@ -532,6 +547,7 @@ export async function createCoworkQuote(body: Record<string, unknown>): Promise<
   if (contact) input.contact_id = contact.id
   if (workstream) input.workstream_id = workstream.id
   if (projectId) input.project_id = projectId
+  if (engagementId) input.engagement_id = engagementId
   const summary = optionalString(body.summary)
   if (summary) input.summary = summary
   const validUntil = optionalDate(body.valid_until, 'valid_until')
@@ -615,6 +631,7 @@ export async function updateCoworkQuote(ref: string, body: Record<string, unknow
   }
   if (body.valid_until !== undefined) patch.valid_until = optionalDate(body.valid_until, 'valid_until')
   if (body.project_id !== undefined) patch.project_id = await optionalLinkedId(body.project_id, 'project_id', 'projects')
+  if (body.engagement !== undefined) patch.engagement_id = await resolveEngagementId(body.engagement)
   if (body.workstream !== undefined) {
     const slug = optionalString(body.workstream)
     patch.workstream_id = slug ? (await getWorkstreamBySlug(slug)).id : null

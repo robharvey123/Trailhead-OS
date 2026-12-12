@@ -2,10 +2,13 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import EntityCombobox from '@/components/os/EntityCombobox'
 import PageHeader from '@/components/ui/PageHeader'
 import { apiFetch } from '@/lib/api-fetch'
 import { formatMoney } from '@/lib/money'
 import { calculateTotals, type Account, type Contact, type Retainer, type RetainerLine, type ServicePackage, type Workstream } from '@/lib/types'
+
+type Picked = { id: string; label: string } | null
 
 type LineDraft = { key: string; package_id: string | null; description: string; qty: number; unit_price: number }
 
@@ -20,12 +23,17 @@ export default function RetainerForm({
   workstreams,
   packages,
   initial,
+  initialEngagement = null,
+  initialProject = null,
 }: {
   accounts: Pick<Account, 'id' | 'name'>[]
   contacts: Pick<Contact, 'id' | 'name' | 'company' | 'account_id'>[]
   workstreams: Pick<Workstream, 'id' | 'label'>[]
   packages: ServicePackage[]
   initial?: (Retainer & { lines: RetainerLine[] }) | null
+  /** The linked engagement (or the one a "New retainer" link came from). */
+  initialEngagement?: Picked
+  initialProject?: Picked
 }) {
   const router = useRouter()
   const today = new Date().toISOString().slice(0, 10)
@@ -33,6 +41,8 @@ export default function RetainerForm({
   const [accountId, setAccountId] = useState(initial?.account_id ?? '')
   const [contactId, setContactId] = useState(initial?.contact_id ?? '')
   const [workstreamId, setWorkstreamId] = useState(initial?.workstream_id ?? '')
+  const [engagement, setEngagement] = useState<Picked>(initialEngagement)
+  const [project, setProject] = useState<Picked>(initialProject)
   const [method, setMethod] = useState<Retainer['collection_method']>(initial?.collection_method ?? 'direct_debit')
   const [billingDay, setBillingDay] = useState(initial?.billing_day ?? 1)
   const [startDate, setStartDate] = useState(initial?.start_date ?? today)
@@ -70,6 +80,9 @@ export default function RetainerForm({
       account_id: accountId || null,
       contact_id: contactId || null,
       workstream_id: workstreamId || null,
+      // Sent only when set or changed, so saves still work before the link SQL is run.
+      ...(engagement || initial?.engagement_id ? { engagement_id: engagement?.id ?? null } : {}),
+      ...(project || initial?.project_id ? { project_id: project?.id ?? null } : {}),
       collection_method: method,
       billing_day: Number(billingDay),
       start_date: startDate,
@@ -148,6 +161,29 @@ export default function RetainerForm({
                 </select>
               </label>
             </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <EntityCombobox
+                label="Engagement"
+                entity="engagement"
+                value={engagement?.id ?? ''}
+                selectedLabel={engagement?.label}
+                onChange={(opt) => setEngagement(opt.id ? { id: opt.id, label: opt.label } : null)}
+                clearable
+                placeholder="The engagement this bills for"
+              />
+              <EntityCombobox
+                label="Project (optional)"
+                entity="project"
+                value={project?.id ?? ''}
+                selectedLabel={project?.label}
+                onChange={(opt) => setProject(opt.id ? { id: opt.id, label: opt.label } : null)}
+                clearable
+                placeholder="The project delivering it"
+              />
+            </div>
+            <p className="text-xs text-[color:var(--text-3)]">
+              Invoices from this retainer show on the engagement. Leave the engagement blank and a project under one fills it in.
+            </p>
           </section>
 
           <section className="os-card p-5">

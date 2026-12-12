@@ -6,6 +6,7 @@ import { gocardlessEnvironment } from '@/lib/gocardless/client'
 import { londonDate } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
 import { directDebitUrl, loadRetainer, MANDATE_LABEL, MANDATE_USABLE, monthlyTotals } from '@/lib/retainers/data'
+import { loadRetainerLinkNames } from '@/lib/retainers/links'
 import { longDate, ordinal } from '@/lib/retainers/schedule'
 import { createClient } from '@/lib/supabase/server'
 import { calculateTotals, roundMoney, type Invoice } from '@/lib/types'
@@ -41,11 +42,12 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
   const retainer = await loadRetainer(id, supabase).catch(() => null)
   if (!retainer) notFound()
 
-  const [{ data: invoiceRows }, { data: paymentRows }, accountRes, contactRes] = await Promise.all([
+  const [{ data: invoiceRows }, { data: paymentRows }, accountRes, contactRes, linked] = await Promise.all([
     supabase.from('invoices').select('*').eq('retainer_id', id).is('deleted_at', null).order('issue_date', { ascending: false }).limit(24),
     supabase.from('gocardless_payments').select('invoice_id, status, charge_date, failure_reason, retry_due_on, created_at').eq('retainer_id', id).order('created_at', { ascending: false }),
     retainer.account_id ? supabase.from('accounts').select('name').eq('id', retainer.account_id).maybeSingle() : Promise.resolve({ data: null }),
     retainer.contact_id ? supabase.from('contacts').select('email').eq('id', retainer.contact_id).maybeSingle() : Promise.resolve({ data: null }),
+    loadRetainerLinkNames(supabase, retainer).catch(() => ({ engagement: null, project: null })),
   ])
   const clientEmail = retainer.signer_email?.trim() || (contactRes.data as { email: string | null } | null)?.email?.trim() || null
   const invoices = (invoiceRows ?? []) as Invoice[]
@@ -188,6 +190,41 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
               <Row label="Sending" value={retainer.auto_send ? 'Emailed automatically' : 'Draft for you to send'} />
               {!dd ? <Row label="Payment terms" value={`${retainer.payment_terms_days} days`} /> : null}
             </dl>
+          </section>
+
+          <section className="os-card space-y-3 p-5 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-[color:var(--text)]">Linked to</h2>
+              <Link href={`/retainers/${retainer.id}/edit`} className="text-xs text-[color:var(--accent-strong)] hover:underline">
+                Change
+              </Link>
+            </div>
+            {linked.engagement || linked.project ? (
+              <dl className="space-y-2">
+                {linked.engagement ? (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="text-[color:var(--text-3)]">Engagement</dt>
+                    <dd className="text-right font-medium">
+                      <Link href={`/engagements/${linked.engagement.id}`} className="text-[color:var(--accent-strong)] hover:underline">
+                        {linked.engagement.label}
+                      </Link>
+                    </dd>
+                  </div>
+                ) : null}
+                {linked.project ? (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="text-[color:var(--text-3)]">Project</dt>
+                    <dd className="text-right font-medium">
+                      <Link href={`/projects/records/${linked.project.id}`} className="text-[color:var(--accent-strong)] hover:underline">
+                        {linked.project.label}
+                      </Link>
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : (
+              <p className="text-[color:var(--text-3)]">Not linked to an engagement yet. Link one so its invoices show there.</p>
+            )}
           </section>
 
           <section className="os-card space-y-3 p-5 text-sm">
