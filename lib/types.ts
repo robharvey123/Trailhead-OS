@@ -336,6 +336,8 @@ export interface NotificationSettings {
   push_mention: boolean
   push_task_assigned: boolean
   push_new_email: boolean
+  push_reminders: boolean
+  email_reminders: boolean
 }
 
 export interface Profile {
@@ -395,6 +397,9 @@ export interface EngagementTask {
   contact_id?: string | null
   /** Project plan phase, set by the AI planner. */
   phase_id?: string | null
+  /** Follow-up reminder (20261213090000_crm_reminders): when to nudge, and when the nudge went out. */
+  remind_at?: string | null
+  reminded_at?: string | null
   title: string
   description: string | null
   status: EngagementTaskStatus

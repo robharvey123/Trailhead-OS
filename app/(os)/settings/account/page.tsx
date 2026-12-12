@@ -17,6 +17,8 @@ const NOTIFICATION_DEFAULTS: NotificationSettings = {
   push_mention: true,
   push_task_assigned: true,
   push_new_email: true,
+  push_reminders: true,
+  email_reminders: true,
 }
 
 export default async function AccountSettingsPage() {

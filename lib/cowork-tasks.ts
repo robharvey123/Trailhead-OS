@@ -12,6 +12,7 @@ import {
 } from '@/lib/cowork-api'
 import { supabaseService } from '@/lib/supabase/service'
 import type { EngagementTaskPriority, EngagementTaskStatus } from '@/lib/types'
+import { FOLLOW_UP_LABEL, londonKeyOf } from '@/lib/tasks/reminders'
 
 /**
  * Shared task logic for the Cowork REST API (`/api/cowork/tasks`) and the MCP
@@ -110,6 +111,15 @@ function nullableUuid(value: unknown, field: string): string | null {
     throw new CoworkApiError(`${field} must be a uuid or null`, 400)
   }
   return value
+}
+
+/** remind_at for a follow-up reminder: an ISO date-time, or null to clear. */
+function optionalRemindAt(value: unknown): string | null {
+  if (value === null || value === '') return null
+  if (typeof value !== 'string') throw new CoworkApiError('remind_at must be an ISO date-time', 400)
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) throw new CoworkApiError('remind_at must be an ISO date-time', 400)
+  return d.toISOString()
 }
 
 export async function ownerPersonId(): Promise<string | null> {
@@ -287,6 +297,7 @@ export async function createCoworkTask(body: Record<string, unknown>) {
     position = Number(last?.position ?? 0) + 1
   }
 
+  const remindAt = body.remind_at !== undefined ? optionalRemindAt(body.remind_at) : null
   const { data, error } = await supabaseService
     .from('engagement_tasks')
     .insert({
@@ -294,8 +305,9 @@ export async function createCoworkTask(body: Record<string, unknown>) {
       description: optionalString(body.description),
       status: statusValue !== undefined && statusValue !== null ? parseTaskStatus(statusValue) : 'backlog',
       priority: body.priority !== undefined && body.priority !== null ? parseTaskPriority(body.priority) : 'normal',
-      due_date: optionalDate(body.due_date, 'due_date'),
-      labels,
+      due_date: optionalDate(body.due_date, 'due_date') ?? (remindAt ? londonKeyOf(remindAt) : null),
+      labels: remindAt && !labels.includes(FOLLOW_UP_LABEL) ? [...labels, FOLLOW_UP_LABEL] : labels,
+      ...(remindAt ? { remind_at: remindAt } : {}),
       project_id: projectId,
       engagement_id: engagementId,
       account_id: accountId,
@@ -330,6 +342,12 @@ export async function updateCoworkTask(id: string, body: Record<string, unknown>
   if (body.description !== undefined) patch.description = optionalString(body.description)
   if (body.priority !== undefined) patch.priority = parseTaskPriority(body.priority)
   if (body.due_date !== undefined) patch.due_date = optionalDate(body.due_date, 'due_date')
+  if (body.remind_at !== undefined) {
+    const remindAt = optionalRemindAt(body.remind_at)
+    patch.remind_at = remindAt
+    patch.reminded_at = null
+    if (remindAt && body.due_date === undefined) patch.due_date = londonKeyOf(remindAt)
+  }
 
   const statusValue = body.status !== undefined ? body.status : body.column
   if (statusValue !== undefined) {

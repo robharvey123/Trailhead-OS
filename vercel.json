@@ -77,6 +77,10 @@
       "schedule": "40 6 * * *"
     },
     {
+      "path": "/api/cron/reminders",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/personal-sync",
       "schedule": "10 */8 * * *"
     }

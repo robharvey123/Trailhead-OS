@@ -9,6 +9,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import CashPosition from '@/components/os/CashPosition'
 import { getCashPosition } from '@/lib/db/bank'
+import FollowUpsCard from '@/components/os/FollowUpsCard'
+import { listUpcomingReminders } from '@/lib/db/engagement-tasks'
 
 export const metadata = { title: 'Dashboard' }
 
@@ -33,11 +35,12 @@ export default async function DashboardPage() {
   today.setHours(0, 0, 0, 0)
   const todayLabel = formatDate(today)
   const profile = await getCurrentProfile(supabase)
-  const [dailyBrief, portfolio, cash] = await Promise.all([
+  const [dailyBrief, portfolio, cash, reminders] = await Promise.all([
     getDailyBriefData(user.id, profile?.person_id ?? null, today, supabase),
     getPortfolioOverview(supabase).catch(() => null),
     // Bank data is owner/admin only; null until Revolut has synced once.
     roleIsAdmin(profile?.role) ? getCashPosition(supabase).catch(() => null) : Promise.resolve(null),
+    listUpcomingReminders(profile?.person_id ?? null, 7, supabase).catch(() => []),
   ])
 
   // How many changes Claude made today, for the activity strip.
@@ -68,6 +71,7 @@ export default async function DashboardPage() {
       lead={cash ? <CashPosition data={cash} /> : null}
       aside={
         <>
+          {reminders.length ? <FollowUpsCard reminders={reminders} now={new Date().toISOString()} /> : null}
           {portfolio ? <PortfolioOverview data={portfolio} /> : null}
           <ActiveProjectTasks />
         </>

@@ -27,6 +27,7 @@ import { blockedCallCopy, type PhoneCallPolicy } from '@/lib/calls/phone-policy'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
+import { RemindMeButton } from './crm/Reminders'
 import CallInviteDialog from './calls/CallInviteDialog'
 import type { CallInviteDraft } from '@/app/(os)/calls/actions'
 import { buildFeed, relativeAgo } from '@/lib/crm/activity'
@@ -224,6 +225,7 @@ export default function ContactDetailClient({
   ].filter(Boolean).join(' · ')
   const address = [contact.address_line1, contact.address_line2, contact.city, contact.postcode, contact.country].filter(Boolean).join(', ')
   const phoneHere = canPhone && contact.phone
+  const firstName = contact.name.split(/\s+/)[0] || contact.name
 
   return (
     <div className="@container space-y-4">
@@ -477,12 +479,12 @@ export default function ContactDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} contactId={contact.id} accountId={contact.account_id} emailLabel={contact.name.split(/\s+/)[0] || 'Email'} />
+              <ActivityFeed items={feed} contactId={contact.id} accountId={contact.account_id} emailLabel={firstName || 'Email'} followUpTitle={`Follow up with ${firstName || contact.name}`} />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
               <div className={panelClass(tab === 'tasks')}>
-                <RailCard title="Next up" count={openTasks}>
+                <RailCard title="Next up" count={openTasks} action={<RemindMeButton contactId={contact.id} accountId={contact.account_id} defaultTitle={`Follow up with ${firstName}`} />}>
                   <LinkedTasks tasks={linkedTasks} contactId={contact.id} placeholder="Add a task, e.g. Call back fri" />
                 </RailCard>
               </div>
