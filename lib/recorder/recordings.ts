@@ -199,7 +199,7 @@ export async function finishRecording(recordingId: string, endedAt?: unknown): P
   try {
     const { data: rows, error } = await supabaseService
       .from('meeting_recording_chunks')
-      .select('stream, seq, offset_ms, text')
+      .select('stream, seq, offset_ms, text, error')
       .eq('recording_id', recordingId)
       .order('offset_ms', { ascending: true })
     if (error) throw new Error(error.message)
@@ -215,6 +215,10 @@ export async function finishRecording(recordingId: string, endedAt?: unknown): P
       1,
       Math.round((Date.parse(recording.ended_at ?? ended) - Date.parse(recording.started_at)) / 1000)
     )
+
+    // Nothing heard because nothing could be transcribed is a failure, not a quiet call.
+    const failed = (rows ?? []).find((r) => r.error && !r.text)
+    if (!transcript.trim() && failed) throw new Error(`The call could not be transcribed: ${failed.error as string}`)
 
     if (wordCount(transcript) < MIN_WORDS) {
       await supabaseService
