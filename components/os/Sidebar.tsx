@@ -9,7 +9,7 @@ import {
   IconEngagements, IconProjects, IconTimesheet, IconAccounts, IconContacts,
   IconOutreach, IconEnquiries, IconQuotes, IconRfi,
   IconInvoicing, IconExpenses, IconGrowth, IconReport,
-  IconSettings, IconSignOut,
+  IconSettings, IconSignOut, IconBuild,
   IconMeetings,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
@@ -22,6 +22,7 @@ interface SidebarProps {
   unreadTaskCount?: number | null
   unreadMailCount?: number | null
   newLeadCount?: number | null
+  isOwner?: boolean
   collapsed?: boolean
   onToggle?: () => void
 }
@@ -249,6 +250,7 @@ export default function Sidebar({
   unreadTaskCount = 0,
   unreadMailCount = 0,
   newLeadCount = 0,
+  isOwner = false,
   collapsed = false,
   onToggle,
 }: SidebarProps) {
@@ -339,6 +341,16 @@ export default function Sidebar({
       </nav>
 
       <div className={`flex-shrink-0 space-y-1 border-t border-[var(--border)] ${collapsed ? 'p-2' : 'p-3'}`}>
+        {isOwner ? (
+          <NavLink
+            href="/build"
+            label="Build"
+            icon={<IconBuild className={ICON_CLASS} />}
+            active={pathname.startsWith('/build')}
+            onClick={() => setMobileOpen(false)}
+            collapsed={collapsed}
+          />
+        ) : null}
         <NavLink
           href="/settings"
           label="Settings"

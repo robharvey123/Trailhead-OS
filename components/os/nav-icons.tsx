@@ -92,3 +92,8 @@ export const IconPhone = (p: IconProps) => (
 export const IconMeetings = (p: IconProps) => (
   <Base {...p}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /><circle cx="17" cy="16" r="0.6" fill="currentColor" /></Base>
 )
+
+/** Stacked layers: the Build page (the stack the OS runs on). */
+export const IconBuild = (p: IconProps) => (
+  <Base {...p}><path d="M12 3.5 3.5 8 12 12.5 20.5 8z" /><path d="m3.5 12 8.5 4.5 8.5-4.5" /><path d="m3.5 16 8.5 4.5 8.5-4.5" /></Base>
+)

@@ -17,6 +17,8 @@ interface OsShellProps {
   unreadMailCount?: number | null
   newLeadCount?: number | null
   userId?: string
+  /** Shows the owner-only Build link. */
+  isOwner?: boolean
   children: ReactNode
 }
 
@@ -27,6 +29,7 @@ export default function OsShell({
   unreadMailCount = 0,
   newLeadCount = 0,
   userId,
+  isOwner = false,
   children,
 }: OsShellProps) {
   const [collapsed, setCollapsed] = useState(false)
@@ -100,6 +103,7 @@ export default function OsShell({
         unreadTaskCount={unreadTaskCount}
         unreadMailCount={unreadMailCount}
         newLeadCount={newLeadCount}
+        isOwner={isOwner}
         collapsed={collapsed}
         onToggle={toggle}
       />

@@ -58,7 +58,7 @@ describe('seatRouteDecision (Sales Lead and Team member)', () => {
   })
 
   it('keeps a seat out of every finance and owner page', () => {
-    for (const p of ['/books', '/books/vat', '/invoices', '/quotes', '/expenses', '/bank', '/payroll', '/settings/team', '/settings/health', '/engagements', '/dashboard', '/admin']) {
+    for (const p of ['/books', '/books/vat', '/invoices', '/quotes', '/expenses', '/bank', '/payroll', '/settings/team', '/settings/health', '/build', '/engagements', '/dashboard', '/admin']) {
       expect(seatRouteDecision(p), p).toBe('redirect-home')
     }
   })

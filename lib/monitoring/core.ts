@@ -154,12 +154,14 @@ export interface CronRunRow {
   last_ok_at: string | null
   last_error_at: string | null
   last_error: string | null
+  /** Set when the job is paused on the Build page (column added by the build controls SQL). */
+  paused_at?: string | null
 }
 
 export interface CronStatus {
   job: string
   schedule: string
-  state: 'ok' | 'late' | 'failing' | 'never'
+  state: 'ok' | 'late' | 'failing' | 'never' | 'paused'
   lastOkAt: string | null
   lastError: string | null
 }
@@ -176,6 +178,8 @@ export function evaluateCrons(expected: CronExpectation[], runs: CronRunRow[], n
     const run = byJob.get(e.job)
     const grace = cronGraceMinutes(e.intervalMinutes)
     const base = { job: e.job, schedule: e.schedule, lastOkAt: run?.last_ok_at ?? null, lastError: run?.last_error ?? null }
+    // Paused on purpose: never late or never-run, and never emailed about.
+    if (run?.paused_at) return { ...base, state: 'paused' }
     if (!run || (!run.last_ok_at && !run.last_error_at)) {
       const waitedLongEnough = monitoringSince ? minutesBetween(now, monitoringSince) > grace : false
       return { ...base, state: waitedLongEnough ? 'never' : 'ok' }

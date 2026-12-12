@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const upserts: Record<string, unknown>[] = []
+let pausedAt: string | null = null
 const reported: { message: string; route: string | null | undefined }[] = []
 
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { runs: 4, failures: 1 } }) }) }),
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { runs: 4, failures: 1, paused_at: pausedAt } }) }) }),
       upsert: async (row: Record<string, unknown>) => {
         upserts.push(row)
         return { error: null }
@@ -29,6 +30,7 @@ describe('withCronMonitor', () => {
   beforeEach(() => {
     upserts.length = 0
     reported.length = 0
+    pausedAt = null
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co'
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'
   })
@@ -60,5 +62,26 @@ describe('withCronMonitor', () => {
     expect(res.status).toBe(401)
     expect(upserts).toEqual([])
     expect(reported).toEqual([])
+  })
+
+  it('skips a paused job for Vercel, without a heartbeat', async () => {
+    process.env.CRON_SECRET = 's3cret'
+    pausedAt = '2026-12-12T00:00:00Z'
+    let ran = false
+    const authed = new Request('https://app.test/api/cron/x', { headers: { authorization: 'Bearer s3cret' } })
+    const res = await withCronMonitor('job-p', async () => {
+      ran = true
+      return Response.json({ ok: true })
+    })(authed)
+    expect(await res.json()).toEqual({ skipped: 'paused', job: 'job-p' })
+    expect(ran).toBe(false)
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('does not reveal a pause to a caller without the secret', async () => {
+    process.env.CRON_SECRET = 's3cret'
+    pausedAt = '2026-12-12T00:00:00Z'
+    const res = await withCronMonitor('job-p', async () => new Response('no', { status: 401 }))(req())
+    expect(res.status).toBe(401)
   })
 })
