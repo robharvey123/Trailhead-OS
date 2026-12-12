@@ -22,7 +22,7 @@ Every control is written to `build_actions` and shown under Recent controls.
 
 1. **Run the SQL**: `supabase/migrations/20261212100000_build_controls.sql` in the Supabase SQL editor. Idempotent.
 2. **`VERCEL_API_TOKEN`**: vercel.com/account/settings/tokens, create `trailhead-os-build`, scope **Trailhead Holdings** team. Vercel tokens are not finer-grained than team scope, so set an expiry (1 year) and keep it in Production only.
-3. **`SUPABASE_ACCESS_TOKEN`**: the existing token only has Backups read. Edit it (or make a new one) for project `kmeyrtasfffubdwceaop` with read access to: Project (status and health), Advisors, Database backups. Read only, nothing else.
+3. **`SUPABASE_ACCESS_TOKEN`**: the existing `trailhead-os-health` token (brand-opps project, read only) already covers Projects, Project settings, Advisors and Database. No change needed, but it expires 15 Dec 2026: replace it with a new read-only brand-opps token with a longer expiry.
 4. **`GITHUB_TOKEN`**: github.com/settings/personal-access-tokens, fine-grained, repository `robharvey123/Trailhead-OS` only, read-only permissions: Pull requests, Actions, Checks (Metadata is automatic).
 5. **Optional `RESEND_READ_API_KEY`**: only if `RESEND_API_KEY` is sending-only. A full-access key lets the page list domains.
 6. **Optional `BUILD_USD_TO_GBP` / `BUILD_EUR_TO_GBP`**: FX for the running-costs headline (defaults 0.79 and 0.86).
