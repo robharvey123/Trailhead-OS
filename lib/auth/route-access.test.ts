@@ -58,13 +58,13 @@ describe('seatRouteDecision (Sales Lead and Team member)', () => {
   })
 
   it('keeps a seat out of every finance and owner page', () => {
-    for (const p of ['/books', '/books/vat', '/invoices', '/quotes', '/expenses', '/bank', '/payroll', '/settings/team', '/settings/health', '/build', '/engagements', '/dashboard', '/admin']) {
+    for (const p of ['/books', '/books/vat', '/invoices', '/quotes', '/expenses', '/bank', '/payroll', '/settings/team', '/settings/health', '/build', '/personal', '/personal/accounts', '/personal/transactions', '/engagements', '/dashboard', '/admin']) {
       expect(seatRouteDecision(p), p).toBe('redirect-home')
     }
   })
 
   it('403s a seat on OS APIs instead of redirecting', () => {
-    for (const p of ['/api/invoices', '/api/books/journals', '/api/bank/rules', '/api/expenses', '/api/contacts', '/api/people', '/api/retainers/1']) {
+    for (const p of ['/api/invoices', '/api/books/journals', '/api/bank/rules', '/api/expenses', '/api/contacts', '/api/people', '/api/retainers/1', '/api/personal/banks/callback']) {
       expect(seatRouteDecision(p), p).toBe('forbidden')
     }
   })
