@@ -334,7 +334,7 @@ function RecorderStatus({
 }) {
   const elapsed = useElapsed(session?.startedAt ?? null)
   const box =
-    'fixed bottom-4 left-4 z-[66] flex max-w-[min(26rem,calc(100vw-2rem))] items-center gap-3 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-sm shadow-lg'
+    'fixed bottom-4 left-1/2 -translate-x-1/2 z-[66] flex max-w-[min(26rem,calc(100vw-2rem))] items-center gap-3 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-sm shadow-lg'
 
   if (session) {
     return (
