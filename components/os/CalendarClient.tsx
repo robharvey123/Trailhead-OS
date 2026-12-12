@@ -465,6 +465,30 @@ export default function CalendarClient({
   feeds?: Array<{ id: string; name: string; colour: string | null }>
 }) {
   const calendarRef = useRef<FullCalendar | null>(null)
+  const calendarFrameRef = useRef<HTMLDivElement | null>(null)
+
+  // FullCalendar sizes its grid tables only on window resize. The panel can
+  // change width without one (sidebar collapse, rail stacking, fonts loading),
+  // which left an empty strip on the right of the grid. Re-measure whenever
+  // the frame itself changes width.
+  useEffect(() => {
+    const frame = calendarFrameRef.current
+    if (!frame || typeof ResizeObserver === 'undefined') return
+    let lastWidth = frame.clientWidth
+    let raf = 0
+    const observer = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0]?.contentRect.width ?? 0)
+      if (width === lastWidth) return
+      lastWidth = width
+      window.cancelAnimationFrame(raf)
+      raf = window.requestAnimationFrame(() => calendarRef.current?.getApi().updateSize())
+    })
+    observer.observe(frame)
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(raf)
+    }
+  }, [])
 
   // Open the time grid scrolled to ~now, so the current time is on screen (the
   // nowIndicator red line sits just below the top).
@@ -914,7 +938,7 @@ export default function CalendarClient({
                 </div>
               </div>
 
-              <div className="cal-frame p-0">
+              <div ref={calendarFrameRef} className="cal-frame p-0">
                 <FullCalendar
                   ref={calendarRef}
                   plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
