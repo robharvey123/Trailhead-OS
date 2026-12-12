@@ -4,17 +4,27 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import AccountForm from './AccountForm'
-import ActivityTimeline from './ActivityTimeline'
-import MeetingNotesTimeline from './MeetingNotesTimeline'
-import MeetingsTimeline from './MeetingsTimeline'
-import WhatsAppTimeline from './WhatsAppTimeline'
-import SyncMailButton from './SyncMailButton'
-import ProjectsSection from './ProjectsSection'
+import ActivityFeed from './crm/ActivityFeed'
+import {
+  Avatar,
+  BackgroundNotes,
+  FactChip,
+  FactRow,
+  Icons,
+  MobileTabs,
+  MoreMenu,
+  RailCard,
+  RailLabel,
+  RailRow,
+  panelClass,
+} from './crm/RecordParts'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
-import TouchpointTimeline from './TouchpointTimeline'
 import ComposeModal from './inbox/ComposeModal'
-import PageHeader from '@/components/ui/PageHeader'
+import StatusBadge from './StatusBadge'
 import StartCallButton from '@/components/os/calls/StartCallButton'
+import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
+import { buildFeed, relativeAgo } from '@/lib/crm/activity'
+import { isOpen } from '@/lib/tasks/grouping'
 import { formatCurrency } from '@/lib/format'
 import type {
   Activity,
@@ -28,24 +38,18 @@ import type {
 import type { AccountDetail } from '@/lib/db/accounts'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { MeetingWithRelations } from '@/lib/db/meetings'
-import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
-
-const TABS = [
-  'Overview',
-  'Emails',
-  'Tasks',
-  'Projects',
-  'Time',
-  'Files',
-  'Information requests',
-  'Activity',
-] as const
-type TabName = (typeof TABS)[number]
 
 const STATUS_LABEL: Record<string, string> = {
   prospect: 'Prospect', contacted: 'Contacted', active: 'Active', listed: 'Listed',
-  declined: 'Declined', on_hold: 'On Hold', inactive: 'Inactive', archived: 'Archived',
+  declined: 'Declined', on_hold: 'On hold', inactive: 'Inactive', archived: 'Archived',
 }
+
+const ENG_STATUS_CLASS: Record<string, string> = {
+  Active: 'status-active', Draft: 'status-on_hold', Paused: 'status-contacted',
+  Completed: 'status-listed', Terminated: 'status-declined',
+}
+
+type Tab = 'activity' | 'people' | 'tasks' | 'work' | 'details'
 
 function fmtMinutes(min: number) {
   const h = Math.floor(min / 60)
@@ -54,9 +58,17 @@ function fmtMinutes(min: number) {
 }
 function fmtDate(value: string | null) {
   if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+function webHref(url: string) {
+  return url.startsWith('http') ? url : `https://${url}`
 }
 
+/**
+ * Account page, same shape as the contact page: header with the key facts and
+ * actions, one activity feed across every contact at the account, and a rail
+ * for people, next tasks, the work and the details. Tabs on a phone.
+ */
 export default function AccountDetailClient({
   initialAccount,
   workstreams,
@@ -68,6 +80,7 @@ export default function AccountDetailClient({
   meetingNotes = [],
   meetings = [],
   whatsappConversations = [],
+  engagements = [],
   selfEmail = '',
   signature = '',
 }: {
@@ -81,16 +94,34 @@ export default function AccountDetailClient({
   meetingNotes?: MeetingNoteWithRelations[]
   meetings?: MeetingWithRelations[]
   whatsappConversations?: WhatsAppConversationWithMessages[]
+  engagements?: Array<{ id: string; name: string; status: string; code: string | null }>
   selfEmail?: string
   signature?: string
 }) {
-  const [composeOpen, setComposeOpen] = useState(false)
   const router = useRouter()
   const [account, setAccount] = useState(initialAccount)
-  const [tab, setTab] = useState<TabName>('Overview')
+  const [tab, setTab] = useState<Tab>('activity')
   const [editing, setEditing] = useState(false)
-  const [notes, setNotes] = useState(initialAccount.notes ?? '')
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [showTime, setShowTime] = useState(false)
+  const [showRfis, setShowRfis] = useState(false)
 
+  const contacts = account.contacts ?? []
+  const feed = useMemo(
+    () => buildFeed({
+      touchpoints: initialAccount.touchpoints,
+      activities: initialActivities,
+      meetings,
+      meetingNotes,
+      emailThreads,
+      whatsapp: whatsappConversations,
+    }),
+    [initialAccount.touchpoints, initialActivities, meetings, meetingNotes, emailThreads, whatsappConversations],
+  )
+  const lastTouch = relativeAgo(feed[0]?.at)
+  const openTasks = account.recent_tasks.filter(isOpen).length
+  const quotes = account.recent_quotes ?? []
+  const workCount = engagements.length + projects.length + quotes.length
 
   const timeTotals = useMemo(() => {
     let minutes = 0
@@ -102,276 +133,272 @@ export default function AccountDetailClient({
     return { minutes, amount }
   }, [timeEntries])
 
-  async function saveNotesOnBlur() {
-    if ((account.notes ?? '') === notes) return
-    try {
-      const res = await fetch(`/api/accounts/${account.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to save notes')
-      setAccount((c) => ({ ...c, notes }))
-    } catch {
-      /* surfaced inline via field if needed */
-    }
+  async function saveNotes(notes: string) {
+    const res = await fetch(`/api/accounts/${account.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Failed to save notes')
+    setAccount((c) => ({ ...c, notes }))
   }
 
+  const sub = [account.industry, account.city].filter(Boolean).join(' · ')
+  const address =
+    account.hq_address ||
+    [account.address_line1, account.address_line2, account.city, account.postcode, account.country].filter(Boolean).join(', ')
+
   return (
-    <>
-      <PageHeader
-        back={{ href: '/crm/accounts', label: 'CRM' }}
-        title={account.name}
-        actions={
-          !editing ? (
-            <>
-              <StartCallButton input={{ accountId: account.id }} className="btn btn-primary btn-sm" />
-              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>
-            </>
-          ) : null
-        }
-      />
-      <div className="panel overflow-hidden">
-        {/* status and channel */}
-        <div className="topbar">
-          <span className={`status-badge status-${account.status}`}>{STATUS_LABEL[account.status] ?? account.status}</span>
-          {account.channel ? <span className="channel-tag">{account.channel}</span> : null}
+    <div className="@container space-y-4">
+      <Link href="/crm/accounts" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-3)] no-underline hover:text-[var(--accent-strong)]">
+        <span aria-hidden="true">‹</span> Accounts
+      </Link>
+
+      <header className="os-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 @min-[700px]:flex-row @min-[700px]:items-start @min-[700px]:justify-between">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+            <Avatar name={account.name} square />
+            <div className="min-w-0">
+              <h1 className="os-page-title break-words">{account.name}</h1>
+              {sub ? <p className="mt-0.5 text-sm text-[color:var(--text-2)]">{sub}</p> : null}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className={`status-badge status-${account.status}`}>{STATUS_LABEL[account.status] ?? account.status}</span>
+                {account.channel ? <span className="channel-tag">{account.channel}</span> : null}
+                {tags.map((t) => (<span key={t.id} className={`tag-chip ${t.color}`}>{t.name}</span>))}
+                <span className="text-xs text-[color:var(--text-3)]">
+                  {lastTouch ? `Last contact ${lastTouch}` : 'No contact logged yet'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 @min-[700px]:shrink-0 @min-[700px]:justify-end">
+            <StartCallButton input={{ accountId: account.id }} className="btn btn-primary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!" />
+            <button type="button" className="btn btn-secondary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!" onClick={() => setComposeOpen(true)}>Email</button>
+            <MoreMenu
+              items={[
+                { label: 'Add a contact', href: `/crm/contacts/new?account_id=${account.id}` },
+                { label: 'New project', href: `/projects/new?account_id=${account.id}` },
+                { label: 'New quote', href: `/quotes/new?account_id=${account.id}` },
+                { label: 'New information request', href: `/rfi/new?account_id=${account.id}` },
+                { label: 'Edit details', onClick: () => setEditing(true) },
+              ]}
+            />
+          </div>
         </div>
 
-        {/* tags row */}
-        {tags.length > 0 ? (
-          <div className="flex flex-wrap gap-1 border-b border-[var(--border)] px-6 py-2.5">
-            {tags.map((t) => (<span key={t.id} className={`tag-chip ${t.color}`}>{t.name}</span>))}
+        {account.email_contact || account.website || account.linkedin_url ? (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+            {account.email_contact ? <FactChip href={`mailto:${account.email_contact}`} icon={Icons.mail}>{account.email_contact}</FactChip> : null}
+            {account.website ? <FactChip href={webHref(account.website)} external icon={Icons.web}>{account.website.replace(/^https?:\/\/(www\.)?/, '')}</FactChip> : null}
+            {account.linkedin_url ? <FactChip href={account.linkedin_url} external icon={Icons.linkedin}>LinkedIn</FactChip> : null}
           </div>
         ) : null}
+      </header>
 
-        {/* tabs */}
-        <div className="tabbar">
-          {TABS.map((t) => (
-            <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
-              {t}
-              {t === 'Time' && timeEntries.length ? ` (${timeEntries.length})` : ''}
-            </button>
-          ))}
-        </div>
-
-        <div className="p-6">
-          {/* OVERVIEW */}
-          {tab === 'Overview' ? (
-            editing ? (
-              <AccountForm
-                workstreams={workstreams}
-                initialAccount={account}
-                onSaved={(updated) => {
-                  setAccount((c) => ({ ...c, ...updated }))
-                  setNotes(updated.notes ?? '')
-                  setEditing(false)
-                  router.refresh()
-                }}
-                onCancel={() => setEditing(false)}
-              />
-            ) : (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-                <div className="card">
-                  <div className="panel-section-title">Account info</div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="Channel" value={account.channel} />
-                    <Field label="Source" value={account.source} />
-                    <Field label="Email" value={account.email_contact} />
-                    <Field label="Industry" value={account.industry} />
-                    <Field label="Website" value={account.website} />
-                    <Field label="Size" value={account.size} />
-                    <div className="col-span-full">
-                      <div className="field-label">HQ / Address</div>
-                      <div className="field-value whitespace-pre-wrap">
-                        {account.hq_address ||
-                          [account.address_line1, account.address_line2, account.city, account.postcode, account.country].filter(Boolean).join('\n') ||
-                          '—'}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="panel-section-title mt-5">Notes</div>
-                  <textarea
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    onBlur={saveNotesOnBlur}
-                    rows={6}
-                    className="os-textarea w-full resize-y px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div className="card">
-                  <div className="panel-section-title">
-                    Contacts
-                    <Link href={`/crm/contacts/new?account_id=${account.id}`} className="btn btn-ghost btn-sm">Add</Link>
-                  </div>
-                  {account.contacts?.length ? (
-                    <div className="flex flex-col gap-2">
-                      {account.contacts.map((c) => (
-                        <Link key={c.id} href={`/crm/contacts/${c.id}`} className="card block no-underline">
-                          <div className="td-name">{c.name}</div>
-                          <div className="td-sub">{c.role ?? 'No role'}</div>
-                          {c.email ? <div className="mt-1 text-xs font-medium text-[var(--accent-strong)]">{c.email}</div> : null}
-                        </Link>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-[var(--text-3)]">No contacts linked.</p>
-                  )}
-                </div>
-              </div>
-            )
-          ) : null}
-
-          {/* EMAILS */}
-          {tab === 'Emails' ? (
-            <div>
-              <div className="mb-3 flex justify-end gap-2">
-                <SyncMailButton />
-                <button className="btn btn-primary btn-sm" onClick={() => setComposeOpen(true)}>+ New email</button>
-              </div>
-              {emailThreads.length === 0 ? (
-                <div className="empty">
-                  No email threads linked to this account yet. New mail auto-links by contact/domain;
-                  you can also link threads from the <Link href="/inbox" className="acct-chip">Inbox</Link>.
-                  <div className="mt-3 flex justify-center">
-                    <SyncMailButton />
-                  </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                <table className="data-table">
-                  <thead>
-                    <tr><th>From</th><th>Subject</th><th>When</th><th></th></tr>
-                  </thead>
-                  <tbody>
-                    {emailThreads.map((t) => (
-                      <tr key={t.gmail_thread_id} className="cursor-pointer" onClick={() => router.push('/inbox')}>
-                        <td className="td-name">{t.from_name}</td>
-                        <td>
-                          <div>{t.subject}</div>
-                          <div className="td-sub">{t.snippet}</div>
-                        </td>
-                        <td className="td-num">{fmtDate(t.last_at)}</td>
-                        <td>{t.is_unread ? <span className="pill timer">unread</span> : null}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {/* TASKS */}
-          {tab === 'Tasks' ? (
-            <div>
-              <LinkedTasks
-                tasks={account.recent_tasks}
-                accountId={account.id}
-                placeholder="Add a task for this account, e.g. Chase reply fri !high"
-              />
-            </div>
-          ) : null}
-
-          {/* PROJECTS (reuses existing component) */}
-          {tab === 'Projects' ? (
-            <ProjectsSection
-              title="Projects"
-              description="Delivery work linked to this account."
-              projects={projects}
-              emptyMessage="No projects linked to this account yet."
-              actionHref={`/projects/new?account_id=${account.id}`}
-              actionLabel="New project"
-            />
-          ) : null}
-
-          {/* TIME */}
-          {tab === 'Time' ? (
-            <div>
-              {timeEntries.length === 0 ? (
-                <div className="empty">No time logged against this account yet.</div>
-              ) : (
-                <div className="overflow-x-auto">
-                <table className="data-table">
-                  <thead>
-                    <tr><th>Date</th><th>Description</th><th className="text-right!">Duration</th><th className="text-right!">Rate</th><th className="text-right!">Amount</th><th></th></tr>
-                  </thead>
-                  <tbody>
-                    {timeEntries.map((e) => (
-                      <tr key={e.id}>
-                        <td className="td-num">{fmtDate(e.entry_date)}</td>
-                        <td>{e.description ?? '—'}</td>
-                        <td className="td-num text-right">{fmtMinutes(e.duration_minutes)}</td>
-                        <td className="td-num text-right">{e.rate_snapshot ? formatCurrency(e.rate_snapshot, e.currency_snapshot || 'GBP') + '/h' : '—'}</td>
-                        <td className="td-num text-right">{e.billable ? formatCurrency((e.duration_minutes / 60) * e.rate_snapshot, e.currency_snapshot || 'GBP') : '—'}</td>
-                        <td><span className={`pill ${e.billable ? 'billable' : 'nonbill'}`}>{e.billable ? 'Billable' : 'Non-bill'}</span></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td className="total-label" colSpan={2}>Total</td>
-                      <td className="total-val text-right">{fmtMinutes(timeTotals.minutes)}</td>
-                      <td></td>
-                      <td className="total-amount text-right">{formatCurrency(timeTotals.amount, 'GBP')}</td>
-                      <td></td>
-                    </tr>
-                  </tfoot>
-                </table>
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {/* FILES (placeholder) */}
-          {tab === 'Files' ? (
-            <div className="empty">
-              File attachments (uploads + email attachments) will appear here once the Files/Gmail slice lands.
-            </div>
-          ) : null}
-
-          {tab === 'Information requests' ? <LinkedRfis scope="account" id={account.id} /> : null}
-
-          {/* ACTIVITY (reuses existing components) */}
-          {tab === 'Activity' ? (
-            <div className="flex flex-col gap-5">
-              <TouchpointTimeline
-                initialTouchpoints={account.touchpoints}
-                accountId={account.id}
-                title="Touchpoints"
-                description="Log calls, emails, messages, meetings, and notes."
-              />
-              <MeetingNotesTimeline notes={meetingNotes} />
-              <MeetingsTimeline meetings={meetings} />
-              <WhatsAppTimeline conversations={whatsappConversations} accountId={account.id} />
-              <ActivityTimeline initialActivities={initialActivities} accountId={account.id} />
-            </div>
-          ) : null}
-        </div>
-
-        {composeOpen ? (
-          <ComposeModal
-            contacts={(account.contacts ?? []).map((c) => ({ id: c.id, name: c.name, email: c.email ?? null, account_id: account.id }))}
-            accounts={[{ id: account.id, name: account.name }]}
-            initialTo={(account.contacts ?? []).filter((c) => c.email).slice(0, 1).map((c) => c.email!) as string[]}
-            initialCc={selfEmail ? [selfEmail] : []}
-            signature={signature}
-            onClose={() => setComposeOpen(false)}
-            onSent={() => router.refresh()}
+      {editing ? (
+        <section className="os-card p-4 sm:p-6">
+          <AccountForm
+            workstreams={workstreams}
+            initialAccount={account}
+            onSaved={(updated) => {
+              setAccount((c) => ({ ...c, ...updated }))
+              setEditing(false)
+              router.refresh()
+            }}
+            onCancel={() => setEditing(false)}
           />
-        ) : null}
-      </div>
-    </>
-  )
-}
+        </section>
+      ) : (
+        <>
+          <MobileTabs
+            tabs={[
+              { id: 'activity', label: 'Activity', count: feed.length },
+              { id: 'people', label: 'People', count: contacts.length },
+              { id: 'tasks', label: 'Tasks', count: openTasks },
+              { id: 'work', label: 'Work', count: workCount },
+              { id: 'details', label: 'Details' },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
 
-function Field({ label, value, mono }: { label: string; value?: string | null; mono?: boolean }) {
-  return (
-    <div>
-      <div className="field-label">{label}</div>
-      <div className={`field-value ${mono ? 'mono' : ''}`}>{value || '—'}</div>
+          <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
+            <div className={panelClass(tab === 'activity')}>
+              <ActivityFeed items={feed} accountId={account.id} />
+            </div>
+
+            <aside className="grid min-w-0 grid-cols-1 gap-4">
+              <div className={panelClass(tab === 'people')}>
+                <RailCard
+                  title="People"
+                  count={contacts.length}
+                  action={<Link href={`/crm/contacts/new?account_id=${account.id}`} className="btn btn-ghost btn-sm">Add</Link>}
+                >
+                  {contacts.length ? (
+                    <ul className="m-0 list-none p-0">
+                      {contacts.map((c) => (
+                        <li key={c.id}>
+                          <Link href={`/crm/contacts/${c.id}`} className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2 no-underline transition hover:bg-[var(--surface)]">
+                            <Avatar name={c.name} size="sm" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-[color:var(--text)]">{c.name}</span>
+                              <span className="block truncate text-xs text-[color:var(--text-3)]">{[c.role, c.email].filter(Boolean).join(' · ') || 'No role'}</span>
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-[color:var(--text-3)]">No one linked yet.</p>
+                  )}
+                </RailCard>
+              </div>
+
+              <div className={panelClass(tab === 'tasks')}>
+                <RailCard title="Next up" count={openTasks}>
+                  <LinkedTasks tasks={account.recent_tasks} accountId={account.id} placeholder="Add a task, e.g. Chase reply fri !high" />
+                </RailCard>
+              </div>
+
+              <div className={panelClass(tab === 'work')}>
+                <RailCard
+                  title="Work"
+                  count={workCount}
+                  action={<Link href={`/projects/new?account_id=${account.id}`} className="btn btn-ghost btn-sm">New project</Link>}
+                >
+                  {workCount === 0 ? <p className="text-sm text-[color:var(--text-3)]">No engagements, projects or quotes yet.</p> : null}
+
+                  {engagements.length ? (
+                    <>
+                      <RailLabel>Engagements</RailLabel>
+                      {engagements.map((e) => (
+                        <RailRow
+                          key={e.id}
+                          href={`/engagements/${e.id}`}
+                          title={e.name}
+                          sub={e.code ?? undefined}
+                          right={<span className={`status-badge ${ENG_STATUS_CLASS[e.status] ?? 'status-on_hold'}`}>{e.status}</span>}
+                        />
+                      ))}
+                    </>
+                  ) : null}
+
+                  {projects.length ? (
+                    <>
+                      <RailLabel>Projects</RailLabel>
+                      {projects.map((p) => (
+                        <RailRow
+                          key={p.id}
+                          href={`/projects/records/${p.id}`}
+                          title={p.name}
+                          right={<span className="text-xs capitalize text-[color:var(--text-3)]">{p.status.replace(/_/g, ' ')}</span>}
+                        />
+                      ))}
+                    </>
+                  ) : null}
+
+                  {quotes.length ? (
+                    <>
+                      <RailLabel action={<Link href={`/quotes/new?account_id=${account.id}`} className="text-xs font-semibold text-[color:var(--accent-strong)] no-underline">+ New</Link>}>
+                        Quotes
+                      </RailLabel>
+                      {quotes.map((q) => (
+                        <RailRow
+                          key={q.id}
+                          href={`/quotes/${q.id}`}
+                          title={q.title || q.quote_number}
+                          sub={q.quote_number}
+                          right={
+                            <>
+                              <span className="text-sm font-medium tabular-nums text-[color:var(--text)]">{formatCurrency(q.totals.total, 'GBP')}</span>
+                              <StatusBadge status={q.status} kind="quote" />
+                            </>
+                          }
+                        />
+                      ))}
+                    </>
+                  ) : null}
+
+                  <RailLabel>Time</RailLabel>
+                  {timeEntries.length ? (
+                    <>
+                      <button type="button" className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-control px-2 py-2 text-left transition hover:bg-[var(--surface)]" aria-expanded={showTime} onClick={() => setShowTime((v) => !v)}>
+                        <span className="text-sm text-[color:var(--text)]">
+                          <span className="font-semibold tabular-nums">{fmtMinutes(timeTotals.minutes)}</span>
+                          <span className="text-[color:var(--text-3)]"> logged · </span>
+                          <span className="font-semibold tabular-nums">{formatCurrency(timeTotals.amount, 'GBP')}</span>
+                          <span className="text-[color:var(--text-3)]"> billable</span>
+                        </span>
+                        <span className="text-xs text-[color:var(--text-3)]">{showTime ? 'Hide' : 'Entries'}</span>
+                      </button>
+                      {showTime ? (
+                        <ul className="m-0 mt-1 list-none divide-y divide-[var(--border)] p-0">
+                          {timeEntries.slice(0, 30).map((e) => (
+                            <li key={e.id} className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
+                              <span className="min-w-0 truncate text-[color:var(--text-2)]">
+                                <span className="text-[color:var(--text-3)]">{fmtDate(e.entry_date)} · </span>
+                                {e.description ?? '—'}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-[color:var(--text)]">{fmtMinutes(e.duration_minutes)}</span>
+                            </li>
+                          ))}
+                          {timeEntries.length > 30 ? (
+                            <li className="py-1.5 text-xs">
+                              <Link href="/timesheet" className="text-[color:var(--accent-strong)]">All {timeEntries.length} entries on Timesheet</Link>
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="text-sm text-[color:var(--text-3)]">No time logged yet.</p>
+                  )}
+
+                  <RailLabel
+                    action={
+                      <button type="button" className="text-xs font-semibold text-[color:var(--accent-strong)]" onClick={() => setShowRfis((v) => !v)}>
+                        {showRfis ? 'Hide' : 'Show'}
+                      </button>
+                    }
+                  >
+                    Information requests
+                  </RailLabel>
+                  {showRfis ? <LinkedRfis scope="account" id={account.id} /> : null}
+                </RailCard>
+              </div>
+
+              <div className={panelClass(tab === 'details')}>
+                <RailCard title="Details" action={<button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>}>
+                  <FactRow label="Channel">{account.channel || '—'}</FactRow>
+                  <FactRow label="Industry">{account.industry || '—'}</FactRow>
+                  <FactRow label="Size">{account.size || '—'}</FactRow>
+                  <FactRow label="Source">{account.source || '—'}</FactRow>
+                  <FactRow label="Email">{account.email_contact || '—'}</FactRow>
+                  {address ? <FactRow label="Address">{address}</FactRow> : null}
+                  {account.workstream ? <FactRow label="Workstream">{account.workstream.label}</FactRow> : null}
+
+                  <RailLabel>Background</RailLabel>
+                  <BackgroundNotes initial={account.notes ?? ''} onSave={saveNotes} placeholder="What they do, how you work with them, anything to remember" />
+                </RailCard>
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
+
+      {composeOpen ? (
+        <ComposeModal
+          contacts={contacts.map((c) => ({ id: c.id, name: c.name, email: c.email ?? null, account_id: account.id }))}
+          accounts={[{ id: account.id, name: account.name }]}
+          initialTo={contacts.filter((c) => c.email).slice(0, 1).map((c) => c.email!) as string[]}
+          initialCc={selfEmail ? [selfEmail] : []}
+          signature={signature}
+          onClose={() => setComposeOpen(false)}
+          onSent={() => router.refresh()}
+        />
+      ) : null}
     </div>
   )
 }

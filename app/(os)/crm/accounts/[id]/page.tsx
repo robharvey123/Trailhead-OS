@@ -3,6 +3,7 @@ import AccountDetailClient from '@/components/os/AccountDetailClient'
 import { getAccountById } from '@/lib/db/accounts'
 import { getActivities } from '@/lib/db/activities'
 import { listProjectsByAccount } from '@/lib/db/projects'
+import { listEngagements } from '@/lib/db/engagements'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { listMeetingNotesForAccount } from '@/lib/db/meeting-notes'
 import { listMeetingsForAccount } from '@/lib/db/meetings'
@@ -24,7 +25,7 @@ export default async function AccountDetailPage({
   const { id } = await params
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  const [account, workstreams, projects, activities, timeEntries, tags, emailThreads, meetingNotes, meetings, whatsappConversations] =
+  const [account, workstreams, projects, activities, timeEntries, tags, emailThreads, meetingNotes, meetings, whatsappConversations, engagements] =
     await Promise.all([
       getAccountById(id, supabase).catch(() => null),
       getWorkstreams(supabase).catch(() => []),
@@ -36,6 +37,7 @@ export default async function AccountDetailPage({
       listMeetingNotesForAccount(id, supabase).catch(() => []),
       listMeetingsForAccount(id, supabase).catch(() => []),
       listConversationsForAccount(id, supabase).then((c) => withMessages(c, { includeDrafts: true, limit: 500 }, supabase)).catch(() => []),
+      listEngagements({ accountId: id }, supabase).catch(() => []),
     ])
   const settings = await getCompanySettings(supabase).catch(() => null)
 
@@ -56,6 +58,7 @@ export default async function AccountDetailPage({
         meetingNotes={meetingNotes}
         meetings={meetings}
         whatsappConversations={whatsappConversations}
+        engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status, code: e.code ?? null }))}
         selfEmail={user?.email ?? ''}
         signature={settings?.email_signature ?? ''}
       />

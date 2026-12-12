@@ -95,7 +95,7 @@ export default function WhatsAppTimeline({ conversations, contactId, accountId, 
   )
 }
 
-function ConversationPanel({ conversation, defaultExpanded, onChanged }: { conversation: WhatsAppConversationWithMessages; defaultExpanded: boolean; onChanged: () => void }) {
+export function ConversationPanel({ conversation, defaultExpanded, onChanged }: { conversation: WhatsAppConversationWithMessages; defaultExpanded: boolean; onChanged: () => void }) {
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [showAll, setShowAll] = useState(false)
   // Scroll region. Opens at the newest message; "Load earlier" keeps the reader

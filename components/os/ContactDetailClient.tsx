@@ -2,17 +2,25 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import ComposeModal from './inbox/ComposeModal'
-import SyncMailButton from './SyncMailButton'
 import EntityCombobox from './EntityCombobox'
 import StatusBadge from './StatusBadge'
-import TouchpointTimeline from './TouchpointTimeline'
-import MeetingNotesTimeline from './MeetingNotesTimeline'
-import MeetingsTimeline from './MeetingsTimeline'
-import WhatsAppTimeline from './WhatsAppTimeline'
 import WorkstreamBadge from './WorkstreamBadge'
-import PageHeader from '@/components/ui/PageHeader'
+import ActivityFeed from './crm/ActivityFeed'
+import {
+  Avatar,
+  BackgroundNotes,
+  FactChip,
+  FactRow,
+  Icons,
+  MobileTabs,
+  MoreMenu,
+  RailCard,
+  RailLabel,
+  RailRow,
+  panelClass,
+} from './crm/RecordParts'
 import StartCallButton from '@/components/os/calls/StartCallButton'
 import PhoneCallButton from '@/components/calls/PhoneCallButton'
 import { blockedCallCopy, type PhoneCallPolicy } from '@/lib/calls/phone-policy'
@@ -21,6 +29,8 @@ import type { MeetingWithRelations } from '@/lib/db/meetings'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
 import CallInviteDialog from './calls/CallInviteDialog'
 import type { CallInviteDraft } from '@/app/(os)/calls/actions'
+import { buildFeed, relativeAgo } from '@/lib/crm/activity'
+import { isOpen } from '@/lib/tasks/grouping'
 import { calculateTotals } from '@/lib/types'
 import type {
   Account,
@@ -35,18 +45,50 @@ import type {
   Workstream,
 } from '@/lib/types'
 
-function fmtThreadDate(value: string | null) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+const CONTACT_STATUSES: ContactStatus[] = ['lead', 'active', 'inactive', 'archived']
+
+const ENG_STATUS_CLASS: Record<string, string> = {
+  Active: 'status-active', Draft: 'status-on_hold', Paused: 'status-contacted',
+  Completed: 'status-listed', Terminated: 'status-declined',
 }
 
-const CONTACT_STATUSES: ContactStatus[] = ['lead', 'active', 'inactive', 'archived']
+type Tab = 'activity' | 'tasks' | 'work' | 'details'
 
 type ContactWithRelations = Contact & {
   workstream?: Workstream | null
   account?: Account | null
 }
 
+function formFrom(c: ContactWithRelations) {
+  return {
+    name: c.name,
+    company: c.company ?? '',
+    email: c.email ?? '',
+    phone: c.phone ?? '',
+    role: c.role ?? '',
+    channel: c.channel ?? '',
+    website: c.website ?? '',
+    address_line1: c.address_line1 ?? '',
+    address_line2: c.address_line2 ?? '',
+    city: c.city ?? '',
+    postcode: c.postcode ?? '',
+    country: c.country ?? 'UK',
+    workstream_id: c.workstream_id ?? '',
+    account_id: c.account_id ?? '',
+    status: c.status,
+  }
+}
+
+function webHref(url: string) {
+  return url.startsWith('http') ? url : `https://${url}`
+}
+
+/**
+ * Contact page. One header with who they are and the ways to reach them, one
+ * activity feed for everything that has happened, and a side rail for what is
+ * next (tasks), the work linked to them and their details. On a phone the
+ * rail becomes tabs.
+ */
 export default function ContactDetailClient({
   initialContact,
   workstreams,
@@ -87,13 +129,27 @@ export default function ContactDetailClient({
   const router = useRouter()
   const [contact, setContact] = useState(initialContact)
   const canPhone = phonePolicy.callable
+  const [tab, setTab] = useState<Tab>('activity')
   const [editing, setEditing] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteDraft, setInviteDraft] = useState<CallInviteDraft | null>(null)
   const [projBusy, setProjBusy] = useState(false)
+  const [linkingProject, setLinkingProject] = useState(false)
+  const [linkingAccount, setLinkingAccount] = useState(false)
+  const [form, setForm] = useState(() => formFrom(initialContact))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
+  const feed = useMemo(
+    () => buildFeed({ touchpoints: initialTouchpoints, meetings, meetingNotes, emailThreads, whatsapp: whatsappConversations }),
+    [initialTouchpoints, meetings, meetingNotes, emailThreads, whatsappConversations],
+  )
+  const lastTouch = relativeAgo(feed[0]?.at)
+  const openTasks = linkedTasks.filter(isOpen).length
+  const workCount = engagements.length + projects.length + linkedQuotes.length
   const linkedIds = new Set(linkedProjectIds)
+
   async function linkProject(projectId: string) {
     if (!projectId) return
     setProjBusy(true)
@@ -101,6 +157,7 @@ export default function ContactDetailClient({
       await fetch(`/api/contacts/${contact.id}/projects`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId }),
       })
+      setLinkingProject(false)
       router.refresh()
     } finally { setProjBusy(false) }
   }
@@ -112,66 +169,21 @@ export default function ContactDetailClient({
     } finally { setProjBusy(false) }
   }
 
-  const ENG_STATUS_CLASS: Record<string, string> = {
-    Active: 'status-active', Draft: 'status-on_hold', Paused: 'status-contacted',
-    Completed: 'status-listed', Terminated: 'status-declined',
-  }
-  const [linkingAccount, setLinkingAccount] = useState(false)
-  const [form, setForm] = useState({
-    name: initialContact.name,
-    company: initialContact.company ?? '',
-    email: initialContact.email ?? '',
-    phone: initialContact.phone ?? '',
-    role: initialContact.role ?? '',
-    channel: initialContact.channel ?? '',
-    website: initialContact.website ?? '',
-    address_line1: initialContact.address_line1 ?? '',
-    address_line2: initialContact.address_line2 ?? '',
-    city: initialContact.city ?? '',
-    postcode: initialContact.postcode ?? '',
-    country: initialContact.country ?? 'UK',
-    workstream_id: initialContact.workstream_id ?? '',
-    account_id: initialContact.account_id ?? '',
-    status: initialContact.status,
-  })
-  const [notes, setNotes] = useState(initialContact.notes ?? '')
-  const [saving, setSaving] = useState(false)
-  const [notesSaving, setNotesSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notesError, setNotesError] = useState<string | null>(null)
-
   async function saveChanges() {
     setSaving(true)
     setError(null)
-
     try {
       const response = await fetch(`/api/contacts/${contact.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: form.name,
-          company: form.company,
-          email: form.email,
-          phone: form.phone,
-          role: form.role,
-          channel: form.channel,
-          website: form.website,
-          address_line1: form.address_line1,
-          address_line2: form.address_line2,
-          city: form.city,
-          postcode: form.postcode,
-          country: form.country,
+          ...form,
           workstream_id: form.workstream_id || null,
           account_id: form.account_id || null,
-          status: form.status,
         }),
       })
       const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to save contact')
-      }
-
+      if (!response.ok) throw new Error(data.error || 'Failed to save contact')
       const updatedContact = data.contact as Contact
       setContact({
         ...updatedContact,
@@ -188,128 +200,131 @@ export default function ContactDetailClient({
     }
   }
 
-  async function saveNotesOnBlur() {
-    if ((contact.notes ?? '') === notes) {
-      return
-    }
-
-    setNotesSaving(true)
-    setNotesError(null)
-
-    try {
-      const response = await fetch(`/api/contacts/${contact.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes }),
-      })
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to save notes')
-      }
-
-      setContact((current) => ({
-        ...current,
-        notes: data.contact.notes,
-      }))
-    } catch (saveError) {
-      setNotesError(saveError instanceof Error ? saveError.message : 'Failed to save notes')
-    } finally {
-      setNotesSaving(false)
-    }
+  async function saveNotes(notes: string) {
+    const response = await fetch(`/api/contacts/${contact.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes }),
+    })
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || 'Failed to save notes')
+    setContact((current) => ({ ...current, notes: data.contact.notes }))
   }
 
+  function cancelEdit() {
+    setEditing(false)
+    setLinkingAccount(false)
+    setForm(formFrom(contact))
+    setError(null)
+  }
+
+  const subtitle = [
+    contact.role,
+    contact.account ? null : contact.company,
+  ].filter(Boolean).join(' · ')
+  const address = [contact.address_line1, contact.address_line2, contact.city, contact.postcode, contact.country].filter(Boolean).join(', ')
+  const phoneHere = canPhone && contact.phone
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Contact"
-        title={contact.name}
-        description={contact.company ?? 'No company set'}
-        actions={
-          editing ? (
-            <>
-              <button
-                type="button"
-                onClick={saveChanges}
-                disabled={saving}
-                className="btn btn-primary"
-              >
-                {saving ? 'Saving...' : 'Save'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(false)
-                  setLinkingAccount(false)
-                  setForm({
-                    name: contact.name,
-                    company: contact.company ?? '',
-                    email: contact.email ?? '',
-                    phone: contact.phone ?? '',
-                    role: contact.role ?? '',
-                    channel: contact.channel ?? '',
-                    website: contact.website ?? '',
-                    address_line1: contact.address_line1 ?? '',
-                    address_line2: contact.address_line2 ?? '',
-                    city: contact.city ?? '',
-                    postcode: contact.postcode ?? '',
-                    country: contact.country ?? 'UK',
-                    workstream_id: contact.workstream_id ?? '',
-                    account_id: contact.account_id ?? '',
-                    status: contact.status,
-                  })
-                  setError(null)
-                }}
-                className="btn btn-ghost"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              {canPhone && contact.phone ? (
-                <PhoneCallButton
-                  phone={contact.phone}
-                  label={contact.name}
-                  contactId={contact.id}
-                  salesScope={phonePolicy.salesScope}
-                  className="btn btn-primary"
-                >
-                  Phone
+    <div className="@container space-y-4">
+      <Link href="/crm/contacts" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-3)] no-underline hover:text-[var(--accent-strong)]">
+        <span aria-hidden="true">‹</span> Contacts
+      </Link>
+
+      {/* Identity and the ways to reach them */}
+      <header className="os-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 @min-[700px]:flex-row @min-[700px]:items-start @min-[700px]:justify-between">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+            <Avatar name={contact.name} />
+            <div className="min-w-0">
+              <h1 className="os-page-title break-words">{contact.name}</h1>
+              <p className="mt-0.5 text-sm text-[color:var(--text-2)]">
+                {subtitle}
+                {contact.account ? (
+                  <>
+                    {subtitle ? ' at ' : ''}
+                    <Link href={`/crm/accounts/${contact.account.id}`} className="font-medium text-[color:var(--accent-strong)] no-underline hover:underline">
+                      {contact.account.name}
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <StatusBadge status={contact.status} kind="contact" />
+                {contact.workstream ? (
+                  <WorkstreamBadge label={contact.workstream.label} slug={contact.workstream.slug} colour={contact.workstream.colour} />
+                ) : null}
+                <span className="text-xs text-[color:var(--text-3)]">
+                  {lastTouch ? `Last contact ${lastTouch}` : 'No contact logged yet'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 @min-[700px]:shrink-0 @min-[700px]:justify-end">
+            {phoneHere ? (
+              <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="btn btn-primary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!">
+                Phone
+              </PhoneCallButton>
+            ) : null}
+            <StartCallButton
+              input={{ contactId: contact.id, accountId: contact.account_id ?? null }}
+              className={`${phoneHere ? 'btn btn-secondary' : 'btn btn-primary'} min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!`}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!"
+              disabled={!contact.email}
+              title={contact.email ? undefined : 'Add an email address first'}
+              onClick={() => setComposeOpen(true)}
+            >
+              Email
+            </button>
+            <MoreMenu
+              items={[
+                { label: 'Send a call invite', onClick: () => setInviteOpen(true), disabled: !contact.email, title: contact.email ? 'Email a video call link, now or for a set time' : 'Add an email address first' },
+                { label: 'Edit details', onClick: () => setEditing(true) },
+                { label: 'New quote', href: contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new' },
+                sourceEnquiryId ? { label: 'View source enquiry', href: `/enquiries/${sourceEnquiryId}` } : null,
+              ]}
+            />
+          </div>
+        </div>
+
+        {contact.email || contact.phone || contact.linkedin_url || contact.website || contact.city ? (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+            {contact.email ? <FactChip href={`mailto:${contact.email}`} icon={Icons.mail}>{contact.email}</FactChip> : null}
+            {contact.phone ? (
+              phoneHere ? (
+                <PhoneCallButton phone={contact.phone} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]">
+                  <span className="text-[color:var(--text-3)]">{Icons.phone}</span>
+                  {contact.phone}
                 </PhoneCallButton>
-              ) : null}
-              <StartCallButton
-                input={{ contactId: contact.id, accountId: contact.account_id ?? null }}
-                className={canPhone && contact.phone ? 'btn' : 'btn btn-primary'}
-              />
-              <button
-                type="button"
-                onClick={() => setInviteOpen(true)}
-                disabled={!contact.email}
-                title={contact.email ? 'Email a video call link, now or for a set time' : 'Add an email address first'}
-                className="btn btn-ghost"
-              >
-                Call invite
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="btn btn-ghost"
-              >
-                Edit
-              </button>
-            </>
-          )
-        }
-      />
-      <div className="os-card rounded-card p-6">
-        <StatusBadge status={contact.status} kind="contact" />
+              ) : (
+                <FactChip icon={Icons.phone} title={blockedCallCopy(phonePolicy.reason)}>{contact.phone}</FactChip>
+              )
+            ) : null}
+            {contact.linkedin_url ? <FactChip href={contact.linkedin_url} external icon={Icons.linkedin}>LinkedIn</FactChip> : null}
+            {contact.website ? <FactChip href={webHref(contact.website)} external icon={Icons.web}>{contact.website.replace(/^https?:\/\/(www\.)?/, '')}</FactChip> : null}
+            {contact.city ? <FactChip icon={Icons.pin}>{contact.city}</FactChip> : null}
+          </div>
+        ) : null}
+        {contact.phone && !canPhone ? (
+          <p className="mt-2 text-xs text-[color:var(--amber-strong)]">{blockedCallCopy(phonePolicy.reason)}</p>
+        ) : null}
+      </header>
 
-        {error ? <p className="mt-4 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
-
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          {editing ? (
-            <>
+      {editing ? (
+        <section className="os-card p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[color:var(--text)]">Edit details</h2>
+            <div className="flex gap-2">
+              <button type="button" onClick={cancelEdit} className="btn btn-ghost btn-sm">Cancel</button>
+              <button type="button" onClick={saveChanges} disabled={saving} className="btn btn-primary btn-sm">{saving ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+          {error ? <p className="mt-3 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
+          <div className="mt-4 grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2">
               <label className="block">
                 <span className="field-label block">Name</span>
                 <input
@@ -368,7 +383,7 @@ export default function ContactDetailClient({
                   className="os-input w-full rounded-control px-4 py-3 text-sm"
                 />
               </label>
-              <label className="block md:col-span-2">
+              <label className="block @min-[640px]:col-span-2">
                 <span className="field-label block">Address line 1</span>
                 <input
                   value={form.address_line1}
@@ -376,7 +391,7 @@ export default function ContactDetailClient({
                   className="os-input w-full rounded-control px-4 py-3 text-sm"
                 />
               </label>
-              <label className="block md:col-span-2">
+              <label className="block @min-[640px]:col-span-2">
                 <span className="field-label block">Address line 2</span>
                 <input
                   value={form.address_line2}
@@ -400,7 +415,7 @@ export default function ContactDetailClient({
                   className="os-input w-full rounded-control px-4 py-3 text-sm"
                 />
               </label>
-              <label className="block md:col-span-2">
+              <label className="block @min-[640px]:col-span-2">
                 <span className="field-label block">Country</span>
                 <input
                   value={form.country}
@@ -431,7 +446,7 @@ export default function ContactDetailClient({
                 onChange={(opt) => setForm({ ...form, account_id: opt.id })}
                 clearable
               />
-              <label className="block md:col-span-2">
+              <label className="block @min-[640px]:col-span-2">
                 <span className="field-label block">Status</span>
                 <select
                   value={form.status}
@@ -445,348 +460,194 @@ export default function ContactDetailClient({
                   ))}
                 </select>
               </label>
-            </>
-          ) : (
-            <>
-              <div>
-                <p className="os-eyebrow">Email</p>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">{contact.email ?? '—'}</p>
-              </div>
-              <div>
-                <p className="os-eyebrow">Phone</p>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">
-                  {contact.phone && canPhone ? (
-                    <PhoneCallButton phone={contact.phone} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="hover:underline">
-                      {contact.phone}
-                    </PhoneCallButton>
-                  ) : (
-                    contact.phone ?? '—'
-                  )}
-                </p>
-                {contact.phone && !canPhone ? (
-                  <p className="mt-1 text-xs text-[color:var(--amber-strong)]">{blockedCallCopy(phonePolicy.reason)}</p>
-                ) : null}
-              </div>
-              <div>
-                <p className="os-eyebrow">Role</p>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">{contact.role ?? '—'}</p>
-              </div>
-              <div>
-                <p className="os-eyebrow">Channel</p>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">{contact.channel ?? '—'}</p>
-              </div>
-              <div>
-                <p className="os-eyebrow">Website</p>
-                <p className="mt-2 text-sm text-[color:var(--text-2)]">
-                  {contact.website ? (
-                    <a
-                      href={contact.website.startsWith('http') ? contact.website : `https://${contact.website}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]"
-                    >
-                      {contact.website}
-                    </a>
-                  ) : '—'}
-                </p>
-              </div>
-              {contact.linkedin_url ? (
-                <div>
-                  <p className="os-eyebrow">LinkedIn</p>
-                  <p className="mt-2 truncate text-sm">
-                    <a href={contact.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-[color:var(--accent-strong)] hover:text-[color:var(--accent-hover)]">
-                      {contact.linkedin_url.replace(/^https:\/\/(www\.)?/, '')}
-                    </a>
-                  </p>
-                </div>
-              ) : null}
-              <div>
-                <p className="os-eyebrow">Address</p>
-                <div className="mt-2 whitespace-pre-wrap text-sm text-[color:var(--text-2)]">
-                  {[
-                    contact.address_line1,
-                    contact.address_line2,
-                    contact.city,
-                    contact.postcode,
-                    contact.country,
-                  ]
-                    .filter(Boolean)
-                    .join('\n') || '—'}
-                </div>
-              </div>
-              <div>
-                <p className="os-eyebrow">Account</p>
-                <div className="mt-2">
-                  {contact.account ? (
-                    <Link
-                      href={`/crm/accounts/${contact.account.id}`}
-                      className="text-sm text-[color:var(--accent-strong)] transition hover:text-[color:var(--accent-hover)]"
-                    >
-                      {contact.account.name}
-                    </Link>
-                  ) : linkingAccount ? (
-                    <div className="space-y-3">
-                      <EntityCombobox
-                        label="Account"
-                        entity="account"
-                        value={form.account_id}
-                        selectedLabel={accounts.find((a) => a.id === form.account_id)?.name}
-                        onChange={(opt) => setForm({ ...form, account_id: opt.id })}
-                        clearable
-                      />
-                      <button
-                        type="button"
-                        onClick={saveChanges}
-                        disabled={saving || !form.account_id}
-                        className="btn btn-ghost btn-sm"
-                      >
-                        Link account
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <p className="text-sm text-[color:var(--text-2)]">No account</p>
-                      <button
-                        type="button"
-                        onClick={() => setLinkingAccount(true)}
-                        className="btn btn-ghost btn-sm"
-                      >
-                        Link to account
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div>
-                <p className="os-eyebrow">Workstream</p>
-                <div className="mt-2">
-                  {contact.workstream ? (
-                    <WorkstreamBadge
-                      label={contact.workstream.label}
-                      slug={contact.workstream.slug}
-                      colour={contact.workstream.colour}
-                    />
-                  ) : (
-                    <p className="text-sm text-[color:var(--text-2)]">—</p>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {sourceEnquiryId ? (
-        <div className="rounded-card border border-[color:var(--accent)] bg-[var(--accent-dim)] p-6">
-          <p className="os-label text-[var(--accent-strong)]!">Converted from enquiry</p>
-          <Link
-            href={`/enquiries/${sourceEnquiryId}`}
-            className="mt-3 inline-flex text-sm font-medium text-[color:var(--accent-strong)] hover:underline"
-          >
-            View enquiry {sourceEnquiryId}
-          </Link>
-        </div>
-      ) : null}
-
-      {contact.account_id ? (
-        <section className="os-card rounded-card p-6">
-          <div>
-            <h2 className="os-section-title">Engagements</h2>
-            <p className="text-sm text-[color:var(--text-2)]">Engagements for {contact.account?.name ?? 'this contact’s account'} — synced automatically.</p>
           </div>
-          {engagements.length === 0 ? (
-            <div className="mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-8 text-sm text-[color:var(--text-3)]">
-              No engagements on this account yet.
-            </div>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="data-table">
-                <thead><tr><th>Engagement</th><th>Code</th><th>Status</th></tr></thead>
-                <tbody>
-                  {engagements.map((e) => (
-                    <tr key={e.id} className="cursor-pointer" onClick={() => router.push(`/engagements/${e.id}`)}>
-                      <td className="td-name">{e.name}</td>
-                      <td className="td-mono">{e.code ?? '—'}</td>
-                      <td><span className={`status-badge ${ENG_STATUS_CLASS[e.status] ?? 'status-on_hold'}`}>{e.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </section>
-      ) : null}
+      ) : (
+        <>
+          <MobileTabs
+            tabs={[
+              { id: 'activity', label: 'Activity', count: feed.length },
+              { id: 'tasks', label: 'Tasks', count: openTasks },
+              { id: 'work', label: 'Work', count: workCount },
+              { id: 'details', label: 'Details' },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
 
-      <section className="os-card rounded-card p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="os-section-title">Projects</h2>
-            <p className="text-sm text-[color:var(--text-2)]">The account’s projects appear automatically; link one directly below.</p>
-          </div>
-          <div className="min-w-[260px]">
-            <EntityCombobox
-              label=""
-              entity="project"
-              value=""
-              disabled={projBusy}
-              placeholder="Link a project…"
-              onChange={(opt) => { if (opt.id) void linkProject(opt.id) }}
-            />
-          </div>
-        </div>
-
-        {projects.length === 0 ? (
-          <div className="mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-8 text-sm text-[color:var(--text-3)]">
-            No projects on this contact or its account yet.
-          </div>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="data-table">
-              <thead><tr><th>Project</th><th>Status</th><th>Link</th><th></th></tr></thead>
-              <tbody>
-                {projects.map((p) => {
-                  const direct = linkedIds.has(p.id)
-                  return (
-                    <tr key={p.id}>
-                      <td className="td-name"><Link href={`/projects/records/${p.id}`}>{p.name}</Link></td>
-                      <td className="td-num">{p.status}</td>
-                      <td>{direct ? <span className="channel-tag">direct</span> : <span className="td-num">via account</span>}</td>
-                      <td className="text-right">
-                        {direct ? <button className="btn btn-ghost btn-sm" disabled={projBusy} onClick={() => void unlinkProject(p.id)}>Unlink</button> : null}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <div className="os-card rounded-card p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="os-section-title">Quotes</h2>
-            <p className="text-sm text-[color:var(--text-2)]">Proposals linked to this contact.</p>
-          </div>
-          <Link
-            href={contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new'}
-            className="btn btn-ghost btn-sm"
-          >
-            New quote
-          </Link>
-        </div>
-
-        {linkedQuotes.length ? (
-          <div className="mt-4 space-y-3">
-            {linkedQuotes.map((quote) => (
-              <Link
-                key={quote.id}
-                href={`/quotes/${quote.id}`}
-                className="block rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4 transition hover:border-[color:var(--accent-strong)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-[color:var(--text)]">{quote.quote_number}</p>
-                    <p className="mt-1 text-sm text-[color:var(--text-2)]">{quote.title}</p>
-                    <p className="mt-2 text-xs text-[color:var(--text-3)]">{quote.issue_date}</p>
-                  </div>
-                  <div className="text-right">
-                    <StatusBadge status={quote.status} kind="quote" />
-                    <p className="mt-2 text-sm font-medium text-[color:var(--text)]">
-                      £{calculateTotals(quote.line_items, quote.vat_rate).total.toFixed(2)}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-8 text-sm text-[color:var(--text-3)]">
-            No quotes linked to this contact yet.
-          </div>
-        )}
-      </div>
-
-      <div className="os-card rounded-card p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="os-section-title">Notes</h2>
-            <p className="text-sm text-[color:var(--text-2)]">Auto-saves when you leave the field.</p>
-          </div>
-          {notesSaving ? <p className="text-xs text-[color:var(--text-3)]">Saving…</p> : null}
-        </div>
-        <textarea
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          onBlur={saveNotesOnBlur}
-          rows={7}
-          className="os-textarea mt-4 w-full rounded-control px-4 py-3 text-sm"
-        />
-        {notesError ? <p className="mt-3 text-sm text-[color:var(--red-strong)]">{notesError}</p> : null}
-      </div>
-
-      <TouchpointTimeline
-        key={initialTouchpoints[0]?.id ?? 'none'}
-        initialTouchpoints={initialTouchpoints}
-        accountId={contact.account_id}
-        contactId={contact.id}
-        title="Touchpoints"
-        description="Log calls, emails, messages, meetings, and notes for this contact."
-      />
-
-      <MeetingNotesTimeline notes={meetingNotes} />
-      <MeetingsTimeline meetings={meetings} />
-      <WhatsAppTimeline conversations={whatsappConversations} contactId={contact.id} accountId={contact.account_id} />
-
-      <div className="os-card rounded-card p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="os-section-title">Emails</h2>
-            <p className="text-sm text-[color:var(--text-2)]">Gmail threads linked to this contact.</p>
-          </div>
-          <div className="flex gap-2">
-            <SyncMailButton />
-            <button
-              className="btn btn-primary btn-sm"
-              disabled={!contact.email}
-              onClick={() => setComposeOpen(true)}
-            >
-              + New email
-            </button>
-          </div>
-        </div>
-
-        {emailThreads.length === 0 ? (
-          <div className="mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-8 text-center text-sm text-[color:var(--text-3)]">
-            No email threads linked to this contact yet.
-            <div className="mt-3 flex justify-center">
-              <SyncMailButton />
+          <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
+            <div className={panelClass(tab === 'activity')}>
+              <ActivityFeed items={feed} contactId={contact.id} accountId={contact.account_id} emailLabel={contact.name.split(/\s+/)[0] || 'Email'} />
             </div>
+
+            <aside className="grid min-w-0 grid-cols-1 gap-4">
+              <div className={panelClass(tab === 'tasks')}>
+                <RailCard title="Next up" count={openTasks}>
+                  <LinkedTasks tasks={linkedTasks} contactId={contact.id} placeholder="Add a task, e.g. Call back fri" />
+                </RailCard>
+              </div>
+
+              <div className={panelClass(tab === 'work')}>
+                <RailCard
+                  title="Work"
+                  count={workCount}
+                  action={
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLinkingProject((v) => !v)}>
+                      {linkingProject ? 'Close' : 'Link project'}
+                    </button>
+                  }
+                >
+                  {linkingProject ? (
+                    <div className="mb-3">
+                      <EntityCombobox
+                        label=""
+                        entity="project"
+                        value=""
+                        disabled={projBusy}
+                        placeholder="Find a project…"
+                        onChange={(opt) => { if (opt.id) void linkProject(opt.id) }}
+                      />
+                    </div>
+                  ) : null}
+
+                  {workCount === 0 ? (
+                    <p className="text-sm text-[color:var(--text-3)]">
+                      No engagements, projects or quotes yet.{' '}
+                      <Link href={contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new'} className="font-medium text-[color:var(--accent-strong)]">New quote</Link>
+                    </p>
+                  ) : null}
+
+                  {engagements.length ? (
+                    <>
+                      <RailLabel>Engagements</RailLabel>
+                      {engagements.map((e) => (
+                        <RailRow
+                          key={e.id}
+                          href={`/engagements/${e.id}`}
+                          title={e.name}
+                          sub={e.code ?? undefined}
+                          right={<span className={`status-badge ${ENG_STATUS_CLASS[e.status] ?? 'status-on_hold'}`}>{e.status}</span>}
+                        />
+                      ))}
+                    </>
+                  ) : null}
+
+                  {projects.length ? (
+                    <>
+                      <RailLabel>Projects</RailLabel>
+                      {projects.map((p) => {
+                        const direct = linkedIds.has(p.id)
+                        return (
+                          <div key={p.id} className="group flex items-center gap-1">
+                            <div className="min-w-0 flex-1">
+                              <RailRow
+                                href={`/projects/records/${p.id}`}
+                                title={p.name}
+                                sub={direct ? 'Linked to this contact' : 'Via account'}
+                                right={<span className="text-xs capitalize text-[color:var(--text-3)]">{p.status.replace(/_/g, ' ')}</span>}
+                              />
+                            </div>
+                            {direct ? (
+                              <button
+                                type="button"
+                                className="shrink-0 rounded-control px-1.5 py-1 text-xs text-[color:var(--text-3)] hover:text-[color:var(--red-strong)]"
+                                disabled={projBusy}
+                                onClick={() => void unlinkProject(p.id)}
+                                aria-label={`Unlink ${p.name}`}
+                                title="Unlink"
+                              >
+                                ✕
+                              </button>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                    </>
+                  ) : null}
+
+                  {linkedQuotes.length ? (
+                    <>
+                      <RailLabel
+                        action={
+                          <Link href={contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new'} className="text-xs font-semibold text-[color:var(--accent-strong)] no-underline">
+                            + New
+                          </Link>
+                        }
+                      >
+                        Quotes
+                      </RailLabel>
+                      {linkedQuotes.map((q) => (
+                        <RailRow
+                          key={q.id}
+                          href={`/quotes/${q.id}`}
+                          title={q.title || q.quote_number}
+                          sub={q.quote_number}
+                          right={
+                            <>
+                              <span className="text-sm font-medium tabular-nums text-[color:var(--text)]">£{calculateTotals(q.line_items, q.vat_rate).total.toLocaleString('en-GB', { maximumFractionDigits: 0 })}</span>
+                              <StatusBadge status={q.status} kind="quote" />
+                            </>
+                          }
+                        />
+                      ))}
+                    </>
+                  ) : null}
+                </RailCard>
+              </div>
+
+              <div className={panelClass(tab === 'details')}>
+                <RailCard
+                  title="Details"
+                  action={<button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>}
+                >
+                  <FactRow label="Account">
+                    {contact.account ? (
+                      <Link href={`/crm/accounts/${contact.account.id}`} className="text-[color:var(--accent-strong)] no-underline hover:underline">{contact.account.name}</Link>
+                    ) : linkingAccount ? (
+                      <span className="block w-56 max-w-full text-left">
+                        <EntityCombobox
+                          label=""
+                          entity="account"
+                          value={form.account_id}
+                          selectedLabel={accounts.find((a) => a.id === form.account_id)?.name}
+                          onChange={(opt) => setForm({ ...form, account_id: opt.id })}
+                          clearable
+                        />
+                        <button type="button" onClick={saveChanges} disabled={saving || !form.account_id} className="btn btn-primary btn-sm mt-2">
+                          Link account
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="font-medium text-[color:var(--accent-strong)] hover:underline" onClick={() => setLinkingAccount(true)}>
+                        Link to an account
+                      </button>
+                    )}
+                  </FactRow>
+                  {!contact.account && contact.company ? <FactRow label="Company">{contact.company}</FactRow> : null}
+                  <FactRow label="Role">{contact.role || '—'}</FactRow>
+                  <FactRow label="Email">{contact.email || '—'}</FactRow>
+                  <FactRow label="Phone">{contact.phone || '—'}</FactRow>
+                  <FactRow label="Channel">{contact.channel || '—'}</FactRow>
+                  {address ? <FactRow label="Address">{address}</FactRow> : null}
+                  {sourceEnquiryId ? (
+                    <FactRow label="Source">
+                      <Link href={`/enquiries/${sourceEnquiryId}`} className="text-[color:var(--accent-strong)] no-underline hover:underline">Discovery enquiry</Link>
+                    </FactRow>
+                  ) : null}
+                  {error && !editing ? <p className="mt-2 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
+
+                  <RailLabel>Background</RailLabel>
+                  <BackgroundNotes
+                    initial={contact.notes ?? ''}
+                    onSave={saveNotes}
+                    placeholder="Who they are, how you met, what matters to them"
+                  />
+                </RailCard>
+              </div>
+            </aside>
           </div>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr><th>From</th><th>Subject</th><th>When</th><th></th></tr>
-              </thead>
-              <tbody>
-                {emailThreads.map((t) => (
-                  <tr key={t.gmail_thread_id} className="cursor-pointer" onClick={() => router.push('/inbox')}>
-                    <td className="td-name">{t.from_name}</td>
-                    <td>
-                      <div>{t.subject}</div>
-                      <div className="td-sub">{t.snippet}</div>
-                    </td>
-                    <td className="td-num">{fmtThreadDate(t.last_at)}</td>
-                    <td>{t.is_unread ? <span className="pill timer">unread</span> : null}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </>
+      )}
 
       {composeOpen ? (
         <ComposeModal
@@ -829,22 +690,6 @@ export default function ContactDetailClient({
           onSent={() => { setInviteDraft(null); router.refresh() }}
         />
       ) : null}
-
-      <div className="os-card rounded-card p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="os-section-title">Linked tasks</h2>
-            <p className="text-sm text-[color:var(--text-2)]">Tasks linked to this contact. They also show on Tasks.</p>
-          </div>
-          <Link href="/tasks" className="text-sm text-[color:var(--text-2)] transition hover:text-[color:var(--text)]">
-            Open Tasks
-          </Link>
-        </div>
-
-        <div className="mt-4">
-          <LinkedTasks tasks={linkedTasks} contactId={contact.id} placeholder="Add a task for this contact, e.g. Call back tomorrow" />
-        </div>
-      </div>
     </div>
   )
 }
