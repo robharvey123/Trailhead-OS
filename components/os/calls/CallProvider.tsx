@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { joinCall, leaveCall, startCall } from '@/app/(os)/calls/actions'
 import type { NewCallInput } from '@/lib/calls/rooms'
 import { useRecorder } from '@/components/recorder/RecorderProvider'
@@ -77,11 +77,22 @@ export default function CallProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [active])
 
+  const recorder = useRecorder()
+  const recorderRef = useRef(recorder)
+  useEffect(() => {
+    recorderRef.current = recorder
+  }, [recorder])
+
   const open = useCallback((call: ActiveCall) => {
     window.sessionStorage.setItem(STORE_KEY, call.id)
     setRejoinId(null)
     setMode(defaultMode())
     setActive(call)
+    // Every call in the OS is written up and filed: start recording straight
+    // away, still inside the click's activation so the share picker can open.
+    // If the share is skipped it records the mic alone rather than nothing.
+    const rec = recorderRef.current
+    if (rec && !rec.session) void rec.start({ mode: 'daily', title: call.title, callRoomId: call.id, auto: true })
   }, [])
 
   const start = useCallback(

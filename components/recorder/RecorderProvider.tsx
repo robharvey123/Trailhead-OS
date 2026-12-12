@@ -16,6 +16,8 @@ export interface StartOptions {
   /** Who the call is with, for filing a phone call. */
   accountId?: string | null
   contactId?: string | null
+  /** Started for the user (a call opening), not by a Record click: never fail for want of a share. */
+  auto?: boolean
 }
 
 interface Session {
@@ -107,6 +109,7 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
   const uploadsRef = useRef<Promise<void>[]>([])
   const failedRef = useRef(0)
   const stoppingRef = useRef(false)
+  const startingRef = useRef(false)
 
   const finish = useCallback(async (recordingId: string, title: string, endedAt: string) => {
     setPhase('finishing')
@@ -161,14 +164,15 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
 
   const start = useCallback(
     async (options: StartOptions): Promise<boolean> => {
-      if (sessionRef.current || busy) return !!sessionRef.current
+      if (sessionRef.current || startingRef.current) return !!sessionRef.current
+      startingRef.current = true
       setBusy(true)
       setOutcome(null)
       setNotice(null)
       let streams: CaptureStreams | null = null
       try {
         // The share picker must open straight from the click, before any request.
-        streams = await openStreams(options.mode)
+        streams = await openStreams(options.mode, { micFallback: options.auto })
         const recording = await post<{ id: string; title: string }>('/api/recordings', {
           title: options.title,
           mode: options.mode,
@@ -211,10 +215,11 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
         setNotice(error instanceof CaptureError || error instanceof Error ? error.message : 'Could not start recording')
         return false
       } finally {
+        startingRef.current = false
         setBusy(false)
       }
     },
-    [busy, stop]
+    [stop]
   )
 
   // A recording cut off by a reload or a closed tab still gets written up from

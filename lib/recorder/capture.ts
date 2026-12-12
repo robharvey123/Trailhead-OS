@@ -46,29 +46,43 @@ export function canCaptureCallAudio(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia
 }
 
-/** Asks for the call audio first (the share picker needs the click's activation), then the mic. */
-export async function openStreams(mode: CaptureMode): Promise<CaptureStreams> {
+/**
+ * Asks for the call audio first (the share picker needs the click's activation), then the mic.
+ *
+ * With `micFallback`, a share that is cancelled or refused still records: the
+ * mic alone, with echo cancellation off so the other side is picked up from the
+ * speakers too (Chrome would otherwise cancel the call's own audio out of it).
+ */
+export async function openStreams(mode: CaptureMode, options: { micFallback?: boolean } = {}): Promise<CaptureStreams> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices) throw new CaptureError('This browser cannot record.')
   let display: MediaStream | null = null
+  let micOnly = mode === 'mic'
   if (mode !== 'mic') {
-    if (!canCaptureCallAudio()) throw new CaptureError('This browser cannot record call audio. Use Chrome or Edge on a computer.')
     try {
-      display = await navigator.mediaDevices.getDisplayMedia(displayOptions(mode))
+      if (!canCaptureCallAudio()) throw new CaptureError('This browser cannot record call audio. Use Chrome or Edge on a computer.')
+      try {
+        display = await navigator.mediaDevices.getDisplayMedia(displayOptions(mode))
+      } catch (error) {
+        const name = error instanceof DOMException ? error.name : ''
+        if (name === 'NotAllowedError' || name === 'AbortError') throw new CaptureError('Recording cancelled: nothing was shared.')
+        throw new CaptureError(`Could not share the call audio. ${SHARE_HINT[mode]}`)
+      }
+      if (display.getAudioTracks().length === 0) {
+        display.getTracks().forEach((t) => t.stop())
+        display = null
+        throw new CaptureError(`No call audio was shared. ${SHARE_HINT[mode]}`)
+      }
     } catch (error) {
-      const name = error instanceof DOMException ? error.name : ''
-      if (name === 'NotAllowedError' || name === 'AbortError') throw new CaptureError('Recording cancelled: nothing was shared.')
-      throw new CaptureError(`Could not share the call audio. ${SHARE_HINT[mode]}`)
-    }
-    if (display.getAudioTracks().length === 0) {
-      display.getTracks().forEach((t) => t.stop())
-      throw new CaptureError(`No call audio was shared. ${SHARE_HINT[mode]}`)
+      if (!options.micFallback) throw error
+      micOnly = true
     }
   }
 
   let me: MediaStream
   try {
     me = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      // Mic only on a call: keep the other side's voice coming out of the speakers.
+      audio: { echoCancellation: !(micOnly && mode !== 'mic'), noiseSuppression: true, autoGainControl: true },
     })
   } catch {
     display?.getTracks().forEach((t) => t.stop())
