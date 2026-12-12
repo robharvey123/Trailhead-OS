@@ -16,6 +16,8 @@ import EngagementPicker, { type EngagementOption } from '@/components/projects/E
 import EngagementTasksClient from '@/app/(os)/engagements/[id]/tasks/EngagementTasksClient'
 import { TONE_TEXT } from '@/components/os/engagements/EngagementsClient'
 import { ProgressBar } from '@/components/os/projects/ProjectListClient'
+import RetainerLinkList from '@/components/os/RetainerLinkList'
+import type { RetainerLinkRow } from '@/lib/retainers/link-list'
 import {
   deleteMilestone,
   deletePhase,
@@ -103,6 +105,7 @@ export default function ProjectDetailClient({
   milestoneDependentCounts,
   engagement,
   engagementInfo = null,
+  retainers = [],
   engagements,
   tasks,
   minutesByTask,
@@ -123,6 +126,8 @@ export default function ProjectDetailClient({
   engagement: TimeLedgerEngagement | null
   /** Read-only commercials of the linked engagement (null when standalone). */
   engagementInfo?: ProjectEngagementInfo | null
+  /** Retainers billing for this project or its engagement. */
+  retainers?: RetainerLinkRow[]
   engagements: EngagementOption[]
   tasks: EngagementTaskWithRelations[]
   minutesByTask: Record<string, number>
@@ -626,6 +631,12 @@ export default function ProjectDetailClient({
                   ) : (
                     <p className="text-sm text-[color:var(--text-3)]">Standalone project. Time and tasks stay here and don&apos;t count against any engagement allowance or invoice.</p>
                   )}
+                  {retainers.length > 0 && !changingEng ? (
+                    <div className="mt-4 space-y-1.5">
+                      <span className="os-label block">Retainers</span>
+                      <RetainerLinkList rows={retainers} empty="" flush={false} />
+                    </div>
+                  ) : null}
                 </Card>
 
                 <Card title="About" action={isAdmin ? <button type="button" className={linkBtn} onClick={() => setTab('details')}>Edit</button> : null}>

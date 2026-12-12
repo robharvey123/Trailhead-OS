@@ -280,6 +280,7 @@ export async function PATCH(
     'contact_id',
     'workstream_id',
     'project_id',
+    'engagement_id',
     'enquiry_id',
     'pricing_tier_id',
     'converted_invoice_id',

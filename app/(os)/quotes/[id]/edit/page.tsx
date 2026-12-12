@@ -4,6 +4,7 @@ import QuoteForm from '@/components/os/QuoteForm'
 import { getAccounts } from '@/lib/db/accounts'
 import { getContacts } from '@/lib/db/contacts'
 import { getProjects } from '@/lib/db/projects'
+import { loadRetainerLinkNames } from '@/lib/retainers/links'
 import { getQuoteById } from '@/lib/db/quotes'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
@@ -28,12 +29,13 @@ export default async function EditQuotePage({
     redirect(`/quotes/${quote.id}?warning=edit-blocked`)
   }
 
-  const [accounts, contacts, workstreams, projects, companySettings] = await Promise.all([
+  const [accounts, contacts, workstreams, projects, companySettings, linkNames] = await Promise.all([
     getAccounts({}, supabase).catch(() => []),
     getContacts({}, supabase).catch(() => []),
     getWorkstreams(supabase).catch(() => []),
     getProjects({}, supabase).catch(() => []),
     getCompanySettings(supabase).catch(() => null),
+    loadRetainerLinkNames(supabase, { engagement_id: quote.engagement_id ?? null }).catch(() => ({ engagement: null, project: null })),
   ])
 
   return (
@@ -45,6 +47,7 @@ export default async function EditQuotePage({
       companySettings={companySettings}
       packages={await listPackages(supabase)}
       initialQuote={quote}
+      initialEngagement={linkNames.engagement}
     />
   )
 }

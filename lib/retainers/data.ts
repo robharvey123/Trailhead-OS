@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseService } from '@/lib/supabase/service'
 import { appOrigin } from '@/lib/site'
 import { calculateTotals, type InvoiceTotals, type QuoteLineItem, type Retainer, type RetainerLine } from '@/lib/types'
+import { resolveRetainerLinks } from './links'
 import { firstBillingDate } from './schedule'
 
 /**
@@ -127,7 +128,8 @@ export async function createRetainerFromQuote(input: {
 
   const { data: quote, error } = await supabaseService
     .from('quotes')
-    .select('id, title, quote_number, account_id, contact_id, workstream_id, line_items, vat_rate')
+    // '*' so this still works before the engagement link SQL adds quotes.engagement_id.
+    .select('*')
     .eq('id', input.quoteId)
     .maybeSingle()
   if (error) throw new Error(error.message)
@@ -136,6 +138,11 @@ export async function createRetainerFromQuote(input: {
   if (lines.length === 0) return null
 
   const billingDay = Math.min(Number(input.today.slice(8, 10)) || 1, 28)
+  // The proposal's engagement and project travel to the retainer, so all three link up.
+  const links = await resolveRetainerLinks(supabaseService, {
+    engagement_id: (quote.engagement_id as string | null | undefined) ?? null,
+    project_id: (quote.project_id as string | null | undefined) ?? null,
+  })
   const token = randomBytes(32).toString('base64url')
   const { data: created, error: insErr } = await supabaseService
     .from('retainers')
@@ -145,6 +152,8 @@ export async function createRetainerFromQuote(input: {
       contact_id: quote.contact_id ?? null,
       workstream_id: quote.workstream_id ?? null,
       quote_id: quote.id,
+      ...(links.engagement_id ? { engagement_id: links.engagement_id } : {}),
+      ...(links.project_id ? { project_id: links.project_id } : {}),
       status: 'active',
       collection_method: 'direct_debit',
       vat_rate: Number(quote.vat_rate) || 0,

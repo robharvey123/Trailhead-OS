@@ -830,6 +830,8 @@ export interface Quote {
   workstream_id?: string
   enquiry_id?: string
   project_id?: string
+  /** The engagement the work belongs to. An accepted quote hands it to its retainer. */
+  engagement_id?: string
   pricing_tier_id?: string
   pricing_tier?: PricingTier
   status: QuoteStatus
@@ -2404,6 +2406,10 @@ export interface Retainer {
   contact_id: string | null
   workstream_id: string | null
   quote_id: string | null
+  /** The engagement this retainer bills for (the commercials). */
+  engagement_id: string | null
+  /** Optional: the project delivering the work. Its engagement fills engagement_id when that is blank. */
+  project_id: string | null
   status: RetainerStatus
   collection_method: RetainerCollectionMethod
   vat_rate: number
