@@ -498,3 +498,37 @@ export function parseManualForm(input: { name?: string | null; kind?: string | n
   if (!Number.isFinite(value)) return { ok: false, message: 'Enter the value in pounds.' }
   return { ok: true, name: name.slice(0, 80), kind: input.kind, value: round2(Math.abs(value)), notes: (input.notes ?? '').trim() || null }
 }
+
+// ---------------------------------------------------------------------------
+// Statement upload (UK banks have no free live feed)
+// ---------------------------------------------------------------------------
+
+export interface StatementLineIn { date: string; details: string; direction: 'in' | 'out'; amount: number }
+
+/**
+ * Statement lines to transactions. A CSV has no ids that survive a second
+ * download, so each line is keyed on date, signed amount and its position
+ * among identical lines that day: uploading an overlapping statement adds
+ * only the lines that are new.
+ */
+export function statementTransactions(lines: StatementLineIn[]): ParsedTransaction[] {
+  const seen = new Map<string, number>()
+  return [...lines]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((l) => {
+      const amount = round2(l.direction === 'in' ? Math.abs(l.amount) : -Math.abs(l.amount))
+      const base = `${l.date}|${amount.toFixed(2)}`
+      const n = (seen.get(base) ?? 0) + 1
+      seen.set(base, n)
+      const parts = l.details.split(' | ').map((s) => s.trim()).filter(Boolean)
+      return {
+        external_id: `stmt:${base}|${n}`,
+        booked_on: l.date,
+        amount,
+        currency: 'GBP',
+        description: parts.slice(1).join(' ') || null,
+        counterparty: parts[0] || null,
+        pending: false,
+      }
+    })
+}

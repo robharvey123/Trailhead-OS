@@ -14,21 +14,24 @@ Rob's own money in the OS: bank accounts, cards, crypto and anything valued by h
 
 | Source | How | Cost |
 |---|---|---|
-| UK banks, Revolut personal | Enable Banking, restricted production mode (your own linked accounts only) | Free |
+| UK banks, Revolut personal | CSV statement upload (Personal > Accounts > Upload a statement) | Free |
+| EU banks | Enable Banking, restricted production mode (your own linked accounts only) | Free |
 | Coinbase | CDP Secret API key, ECDSA, View permission | Free |
 | Kraken | API key with Query Funds only | Free |
 | Binance | API key with Enable Reading only | Free |
 | BTC / ETH / SOL wallets | Public address via mempool.space, publicnode, Solana public RPC | Free |
 | Prices | Coinbase public exchange-rates feed (GBP) | Free |
 
-GoCardless Bank Account Data (the old Nordigen free tier) closed to new sign-ups, and TrueLayer and Yapily are sales-led with no free production tier, so Enable Banking is the only free route that covers Revolut and the big UK banks. Restricted mode is for personal, non-commercial use of accounts you link yourself, which is exactly this.
+There is no free live Open Banking feed for UK personal accounts. Enable Banking's self-serve restricted mode lists EU countries only (checked 2026-12-12). GoCardless Bank Account Data closed to new sign-ups, TrueLayer and Yapily are sales-led, Plaid's free UK plan stops at 200 API calls, and Revolut has no personal API. The cheapest paid feed found is BankSync (Salt Edge underneath, about £6 a month for 5 banks, 180-day consent), not built yet.
+
+So UK banks come in by statement upload. The importer is the one Books uses for Tide (`lib/bank-import/statement.ts`): it finds the date, amount (or paid in and paid out) and description columns by name. Revolut lines that are not COMPLETED (pending, reverted, declined) are dropped. Each line is keyed on date, amount and its position among identical lines that day, so overlapping uploads only add new lines. The balance comes from the newest line's balance column; Barclays and others without one get a Set balance button.
 
 No source has any payment or withdrawal scope. Bank consent is read-only (AIS).
 
 ## Setup
 
 1. Run `supabase/migrations/20261212120000_personal_finance.sql` in the Supabase SQL editor.
-2. Enable Banking:
+2. Enable Banking (EU banks only, optional):
    - Sign up at enablebanking.com, open the Control Panel, API applications, Register a new application.
    - Environment: Production. Redirect URL: `https://app.trailheadholdings.uk/api/personal/banks/callback`. Generate the key in the browser and save the `.pem` file.
    - Press "Activate by linking accounts" and link at least one of your own accounts. This puts the app in restricted mode (free, your accounts only).

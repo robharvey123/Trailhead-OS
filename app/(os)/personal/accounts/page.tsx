@@ -12,6 +12,7 @@ import {
   RemoveManualButton,
   RenewButton,
   SyncButton,
+  UploadStatementForm,
 } from '@/components/os/personal/PersonalControls'
 import PersonalTabs from '@/components/os/personal/PersonalTabs'
 import SetupNeeded from '@/components/os/personal/SetupNeeded'
@@ -29,6 +30,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en
 function statusPill(c: ConnectionView): { tone: SettingsTone; label: string } {
   if (c.status === 'pending') return { tone: 'grey', label: 'Not finished' }
   if (c.status === 'error') return { tone: 'red', label: 'Sync failed' }
+  if (c.kind === 'bank' && c.provider === 'statement') return { tone: 'grey', label: 'Statements' }
   if (c.kind === 'bank') {
     const cs = consentState(c.consent_expires_at)
     if (c.status === 'expired' || cs.state === 'expired') return { tone: 'red', label: 'Consent ended' }
@@ -37,7 +39,7 @@ function statusPill(c: ConnectionView): { tone: SettingsTone; label: string } {
   return { tone: 'green', label: 'Connected' }
 }
 
-function AccountLines({ rows, showKind = false }: { rows: AccountRow[]; showKind?: boolean }) {
+function AccountLines({ rows, showKind = false, statement = false }: { rows: AccountRow[]; showKind?: boolean; statement?: boolean }) {
   if (!rows.length) return <p className="px-5 pb-5 text-sm text-[color:var(--text-3)] sm:px-6">No balances yet. They arrive with the first sync.</p>
   return (
     <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
@@ -52,6 +54,7 @@ function AccountLines({ rows, showKind = false }: { rows: AccountRow[]; showKind
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {statement ? <ManualValueEditor accountId={a.id} value={Math.abs(a.value_gbp ?? 0)} statement /> : null}
             {showKind ? <KindSelect accountId={a.id} kind={a.kind} /> : null}
             <IncludeToggle accountId={a.id} included={a.include_in_net_worth} />
             <span className={`w-28 text-right text-sm font-semibold tabular-nums ${a.is_liability ? 'text-[color:var(--red-strong)]' : ''}`}>
@@ -67,8 +70,10 @@ function AccountLines({ rows, showKind = false }: { rows: AccountRow[]; showKind
 function ConnectionCard({ c, rows }: { c: ConnectionView; rows: AccountRow[] }) {
   const pill = statusPill(c)
   const cs = consentState(c.consent_expires_at)
-  const detail =
-    c.kind === 'bank'
+  const statement = c.kind === 'bank' && c.provider === 'statement'
+  const detail = statement
+    ? `Filled from uploaded statements. Last upload ${ago(c.last_synced_at)}.`
+    : c.kind === 'bank'
       ? c.consent_expires_at
         ? `Read-only consent until ${when(c.consent_expires_at)}. Synced ${ago(c.last_synced_at)}.`
         : c.status === 'pending'
@@ -91,13 +96,13 @@ function ConnectionCard({ c, rows }: { c: ConnectionView; rows: AccountRow[] }) 
       actions={
         <>
           {needsRenew && c.bank_name ? <RenewButton connectionId={c.id} bank={c.bank_name} country={c.bank_country ?? 'GB'} /> : null}
-          {c.status !== 'pending' ? <SyncButton connectionId={c.id} label="Sync" small /> : null}
+          {c.status !== 'pending' && !statement ? <SyncButton connectionId={c.id} label="Sync" small /> : null}
           <DisconnectButton connectionId={c.id} label={c.label} />
         </>
       }
       flush
     >
-      <AccountLines rows={rows} showKind={c.kind === 'bank'} />
+      <AccountLines rows={rows} showKind={c.kind === 'bank'} statement={statement} />
     </SettingsCard>
   )
 }
@@ -114,6 +119,8 @@ export default async function PersonalAccountsPage({ searchParams }: { searchPar
   const exchanges = connections.filter((c) => c.kind === 'exchange')
   const wallets = connections.filter((c) => c.kind === 'wallet')
   const manual = accounts.filter((a) => a.manual)
+  const statementIds = new Set(banks.filter((c) => c.provider === 'statement').map((c) => c.id))
+  const statementAccounts = accounts.filter((a) => a.connection_id && statementIds.has(a.connection_id)).map((a) => ({ id: a.id, name: a.name }))
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -125,7 +132,10 @@ export default async function PersonalAccountsPage({ searchParams }: { searchPar
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-[color:var(--text)]">Banks</h2>
         {banks.map((c) => <ConnectionCard key={c.id} c={c} rows={byConnection(c.id)} />)}
-        <SettingsCard title="Connect a bank" description="Revolut, Monzo, Barclays, HSBC, Lloyds, NatWest, Nationwide, Santander, Starling and most other UK banks, through Enable Banking (free for your own accounts).">
+        <SettingsCard title="Upload a statement" description="The free route for UK banks, Revolut included. Download the CSV from your bank and drop it here: balances, cash flow, spending and the director's loan check all update.">
+          <UploadStatementForm accounts={statementAccounts} />
+        </SettingsCard>
+        <SettingsCard title="Live bank feed (EU banks)" description="Automatic read-only sync through Enable Banking, free for your own accounts. Its self-serve plan covers EU banks only, not UK ones.">
           <ConnectBankForm configured={enableBankingConfigured()} />
         </SettingsCard>
       </section>

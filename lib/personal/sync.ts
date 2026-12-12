@@ -17,6 +17,7 @@ import {
   type AccountKind,
   type BusinessLine,
   type EbAccount,
+  type ParsedTransaction,
   type ExchangeProvider,
   type WalletChain,
 } from './core'
@@ -175,7 +176,7 @@ async function syncWallet(admin: SupabaseClient, conn: ConnectionRow, rates: Rec
 
 
 /** Pair moves between Rob's own accounts over the last four months. Rob's own category choices stand. */
-async function markTransfers(admin: SupabaseClient) {
+export async function markTransfers(admin: SupabaseClient) {
   const { data } = await admin
     .from('personal_transactions')
     .select('id, account_id, booked_on, amount, currency, is_transfer, category_set_by')
@@ -204,6 +205,45 @@ export async function writeSnapshot(admin: SupabaseClient) {
   )
 }
 
+/** Trailhead's Revolut Business lines, read only, for the director's loan check. */
+export async function businessLines(admin: SupabaseClient, from: string): Promise<BusinessLine[]> {
+  const { data } = await admin.from('bank_transactions').select('id, direction, amount, currency, occurred_at, description').gte('occurred_at', from).limit(10000)
+  return ((data ?? []) as BusinessLine[]).map((l) => ({ ...l, amount: Number(l.amount) }))
+}
+
+/**
+ * Add a statement's lines to one account. Lines already stored (same key)
+ * are skipped, so overlapping uploads are safe. Returns how many were new.
+ */
+export async function importStatementLines(admin: SupabaseClient, accountId: string, parsed: ParsedTransaction[]): Promise<{ added: number; skipped: number; flagged: number }> {
+  if (!parsed.length) return { added: 0, skipped: 0, flagged: 0 }
+  const from = parsed.reduce((m, p) => (p.booked_on < m ? p.booked_on : m), parsed[0].booked_on)
+  const { data: existing } = await admin.from('personal_transactions').select('external_id').eq('account_id', accountId).gte('booked_on', from)
+  const known = new Set((existing ?? []).map((r) => r.external_id as string))
+  const fresh = parsed.filter((p) => !known.has(p.external_id))
+  const business = await businessLines(admin, new Date(Date.parse(`${from}T00:00:00Z`) - 5 * 86_400_000).toISOString())
+  let flagged = 0
+  const rows = fresh.map((p) => {
+    const flag = dlaFlag(p, business)
+    if (flag) flagged++
+    return {
+      account_id: accountId,
+      ...p,
+      category: categorise(p.description, p.counterparty, p.amount),
+      category_set_by: 'auto',
+      dla_status: flag ? 'possible' : null,
+      dla_reason: flag?.reason ?? null,
+      dla_bank_transaction_id: flag?.businessLineId ?? null,
+    }
+  })
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await admin.from('personal_transactions').upsert(rows.slice(i, i + 500), { onConflict: 'account_id,external_id', ignoreDuplicates: true })
+    if (error) throw new Error(`Saving transactions: ${error.message}`)
+  }
+  await markTransfers(admin)
+  return { added: fresh.length, skipped: parsed.length - fresh.length, flagged }
+}
+
 /** Sync every live connection, or one. Never throws for a single failed source. */
 export async function syncPersonal(admin: SupabaseClient, onlyConnectionId?: string): Promise<SyncSummary> {
   let q = admin.from('personal_connections').select('id, kind, provider, label, status, bank_name, session_id, consent_expires_at, address, last_synced_at').in('status', ['active', 'error', 'expired'])
@@ -220,19 +260,13 @@ export async function syncPersonal(admin: SupabaseClient, onlyConnectionId?: str
     summary.errors.push(`Prices: ${errText(err)}`)
   }
 
-  let business: BusinessLine[] = []
-  if (connections.some((c) => c.kind === 'bank')) {
-    const { data: lines } = await admin
-      .from('bank_transactions')
-      .select('id, direction, amount, currency, occurred_at, description')
-      .gte('occurred_at', daysAgo(400))
-      .limit(5000)
-    business = ((lines ?? []) as BusinessLine[]).map((l) => ({ ...l, amount: Number(l.amount) }))
-  }
+  const business = connections.some((c) => c.kind === 'bank' && c.provider !== 'statement') ? await businessLines(admin, daysAgo(400)) : []
 
   for (const conn of connections) {
     try {
-      if (conn.kind === 'bank') {
+      if (conn.kind === 'bank' && conn.provider === 'statement') {
+        // Filled by statement upload; nothing to fetch.
+      } else if (conn.kind === 'bank') {
         const r = await syncBank(admin, conn, rates, business)
         summary.newTransactions += r.added
         summary.flagged += r.flagged

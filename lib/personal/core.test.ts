@@ -238,3 +238,18 @@ describe('forms', () => {
     expect(parseManualForm({ name: 'X', kind: 'boat', value: '1' }).ok).toBe(false)
   })
 })
+
+describe('statement upload', () => {
+  it('keys identical same-day lines by position so a re-upload adds nothing', async () => {
+    const { statementTransactions } = await import('./core')
+    const lines = [
+      { date: '2026-12-02', details: 'Tesco | Card payment', direction: 'out' as const, amount: 5 },
+      { date: '2026-12-01', details: 'Salary', direction: 'in' as const, amount: 2000 },
+      { date: '2026-12-02', details: 'Tesco', direction: 'out' as const, amount: 5 },
+    ]
+    const a = statementTransactions(lines)
+    expect(a.map((t) => t.external_id)).toEqual(['stmt:2026-12-01|2000.00|1', 'stmt:2026-12-02|-5.00|1', 'stmt:2026-12-02|-5.00|2'])
+    expect(a[1]).toMatchObject({ counterparty: 'Tesco', description: 'Card payment', amount: -5 })
+    expect(statementTransactions([...lines].reverse()).map((t) => t.external_id)).toEqual(a.map((t) => t.external_id))
+  })
+})

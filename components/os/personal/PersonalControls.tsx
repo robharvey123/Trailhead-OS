@@ -14,6 +14,8 @@ import {
   setAccountKindAction,
   setCategoryAction,
   setIncludedAction,
+  setStatementBalanceAction,
+  uploadStatementAction,
   startBankConnectAction,
   syncNowAction,
   updateManualValueAction,
@@ -36,7 +38,7 @@ export function SyncButton({ connectionId, label = 'Sync now', small = false }: 
 }
 
 export function ConnectBankForm({ configured }: { configured: boolean }) {
-  const [country, setCountry] = useState('GB')
+  const [country, setCountry] = useState('IE')
   const [banks, setBanks] = useState<string[] | null>(null)
   const [bank, setBank] = useState('')
   const [filter, setFilter] = useState('')
@@ -66,7 +68,6 @@ export function ConnectBankForm({ configured }: { configured: boolean }) {
         <label className="text-sm">
           <span className={fieldLabel}>Country</span>
           <select className={input} value={country} onChange={(e) => { setCountry(e.target.value); setBanks(null); setBank('') }}>
-            <option value="GB">United Kingdom</option>
             <option value="IE">Ireland</option>
             <option value="LT">Lithuania (Revolut EU)</option>
           </select>
@@ -282,14 +283,14 @@ export function AddManualForm() {
   )
 }
 
-export function ManualValueEditor({ accountId, value }: { accountId: string; value: number }) {
+export function ManualValueEditor({ accountId, value, statement = false }: { accountId: string; value: number; statement?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(String(value))
   const { pending, result, run } = useBuildAction()
   if (!editing) {
     return (
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
-        Update value
+        {statement ? 'Set balance' : 'Update value'}
       </button>
     )
   }
@@ -298,7 +299,7 @@ export function ManualValueEditor({ accountId, value }: { accountId: string; val
       className="flex flex-wrap items-center justify-end gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        run(() => updateManualValueAction(accountId, v), (r) => { if (r.ok) setEditing(false) })
+        run(() => (statement ? setStatementBalanceAction(accountId, v) : updateManualValueAction(accountId, v)), (r) => { if (r.ok) setEditing(false) })
       }}
     >
       <input className="os-input w-32" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} aria-label="New value in pounds" autoFocus />
@@ -382,5 +383,63 @@ export function DlaButtons({ txId, status }: { txId: string; status: 'possible' 
       </div>
       <ResultLine result={result} />
     </div>
+  )
+}
+
+export function UploadStatementForm({ accounts }: { accounts: { id: string; name: string }[] }) {
+  const { pending, result, run } = useBuildAction()
+  const [target, setTarget] = useState(accounts[0]?.id ?? 'new')
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const form = e.currentTarget
+        const fd = new FormData(form)
+        fd.set('account', target)
+        run(() => uploadStatementAction(fd), (r) => { if (r.ok) form.reset() })
+      }}
+    >
+      <label className="text-sm">
+        <span className={fieldLabel}>Account</span>
+        <select className={input} value={target} onChange={(e) => setTarget(e.target.value)}>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          <option value="new">A new account...</option>
+        </select>
+      </label>
+      <label className="text-sm">
+        <span className={fieldLabel}>CSV statement</span>
+        <input name="file" type="file" accept=".csv,text/csv" className={`${input} py-1.5`} required />
+      </label>
+      {target === 'new' ? (
+        <>
+          <label className="text-sm">
+            <span className={fieldLabel}>Bank</span>
+            <input name="bank" className={input} placeholder="Revolut" required />
+          </label>
+          <div className="grid grid-cols-[1fr_140px] gap-3">
+            <label className="text-sm">
+              <span className={fieldLabel}>Account name</span>
+              <input name="name" className={input} placeholder="Revolut current" />
+            </label>
+            <label className="text-sm">
+              <span className={fieldLabel}>Type</span>
+              <select name="kind" className={input} defaultValue="current">
+                <option value="current">Current</option>
+                <option value="savings">Savings</option>
+                <option value="credit_card">Credit card</option>
+              </select>
+            </label>
+          </div>
+        </>
+      ) : null}
+      <p className="text-xs text-[color:var(--text-3)] sm:col-span-2">
+        Revolut: Account, Statement, Excel or CSV. Barclays, HSBC, Lloyds, NatWest, Monzo and Starling all export CSV from their apps or online banking. Upload overlapping periods freely: lines already in are skipped.
+      </p>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? 'Reading...' : 'Upload statement'}</button>
+        <ResultLine result={result} />
+      </div>
+    </form>
   )
 }

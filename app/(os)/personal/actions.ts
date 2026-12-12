@@ -1,14 +1,16 @@
 'use server'
 
 import { randomBytes } from 'crypto'
+import Papa from 'papaparse'
 import { revalidatePath } from 'next/cache'
 import { appUrl } from '@/lib/auth/app-url'
+import { parseStatementCsv } from '@/lib/bank-import/statement'
 import { requireOwnerAction } from '@/lib/build/guard'
 import { encryptToken, tokenEncryptionReady } from '@/lib/crypto/tokens'
-import { consentValidUntil, isAccountKind, isCategory, LIABILITY_KINDS, parseExchangeForm, parseManualForm, validWalletAddress, type WalletChain } from '@/lib/personal/core'
+import { consentValidUntil, isAccountKind, statementTransactions, isCategory, LIABILITY_KINDS, parseExchangeForm, parseManualForm, validWalletAddress, type WalletChain } from '@/lib/personal/core'
 import { exchangeBalances, walletBalance } from '@/lib/personal/crypto'
 import { deleteSession, enableBankingConfigured, listBanks, startAuthorisation } from '@/lib/personal/enable-banking'
-import { syncPersonal, writeSnapshot } from '@/lib/personal/sync'
+import { importStatementLines, syncPersonal, writeSnapshot } from '@/lib/personal/sync'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 // Every action here checks the signed-in user is the owner before touching
@@ -237,4 +239,97 @@ export async function reviewDlaAction(txId: string, decision: 'confirmed' | 'dis
     ok: true,
     message: decision === 'confirmed' ? "Marked as a director's loan movement. Post it in Books > Directors when you are ready." : decision === 'dismissed' ? 'Dismissed.' : 'Back in the review list.',
   }
+}
+
+/** Revolut exports pending, reverted and declined lines too: keep completed ones only. */
+function completedOnly(csv: string): string {
+  const parsed = Papa.parse<Record<string, string>>(csv.replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true })
+  const stateCol = (parsed.meta.fields ?? []).find((f) => /^state$/i.test(f.trim()))
+  if (!stateCol) return csv
+  return Papa.unparse(parsed.data.filter((r) => !r[stateCol] || /^completed$/i.test(r[stateCol].trim())))
+}
+
+/**
+ * Upload a bank's CSV statement into a personal account. A new account is
+ * created the first time ("Revolut", "Barclays current"); later uploads to
+ * the same account only add lines it has not seen.
+ */
+export async function uploadStatementAction(formData: FormData): Promise<PersonalActionResult> {
+  await requireOwnerAction()
+  const file = formData.get('file')
+  if (!(file instanceof File) || file.size === 0) return fail('Choose a CSV file.')
+  if (file.size > 5_000_000) return fail('That file is over 5 MB. Export a shorter period.')
+  const existingId = String(formData.get('account') ?? '')
+  const admin = createAdminClient()
+
+  let accountId: string
+  let accountName: string
+  let isCard = false
+  if (existingId && existingId !== 'new') {
+    if (!UUID.test(existingId)) return fail('Unknown account.')
+    const { data } = await admin.from('personal_accounts').select('id, name, kind').eq('id', existingId).maybeSingle()
+    if (!data) return fail('Unknown account.')
+    accountId = data.id as string
+    accountName = data.name as string
+    isCard = data.kind === 'credit_card'
+  } else {
+    const bank = String(formData.get('bank') ?? '').trim().slice(0, 40)
+    const name = String(formData.get('name') ?? '').trim().slice(0, 60) || bank
+    const kind = String(formData.get('kind') ?? 'current')
+    if (!bank) return fail('Name the bank.')
+    if (!['current', 'savings', 'credit_card'].includes(kind)) return fail('Pick the account type.')
+    const { data: conn, error } = await admin.from('personal_connections').insert({ kind: 'bank', provider: 'statement', label: bank, status: 'active' }).select('id').single()
+    if (error || !conn) return fail(error?.message ?? 'Could not save.')
+    const { data: acct, error: aErr } = await admin
+      .from('personal_accounts')
+      .insert({ connection_id: conn.id, external_id: 'statement', name, kind, asset: 'GBP', price_gbp: 1, is_liability: kind === 'credit_card' })
+      .select('id')
+      .single()
+    if (aErr || !acct) return fail(aErr?.message ?? 'Could not save.')
+    accountId = acct.id as string
+    accountName = name
+    isCard = kind === 'credit_card'
+  }
+
+  let statement
+  try {
+    statement = parseStatementCsv(completedOnly(await file.text()), accountName)
+  } catch (err) {
+    return fail(errText(err))
+  }
+  if (!statement.lines.length) return fail('No transactions found in that file. Check it is the CSV export, not a PDF.')
+  const result = await importStatementLines(admin, accountId, statementTransactions(statement.lines))
+
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  if (statement.closingBalance != null) {
+    // Card statements show the amount owed as positive or negative depending on the bank; net worth treats cards as debt either way.
+    const bal = isCard ? -Math.abs(statement.closingBalance) : statement.closingBalance
+    Object.assign(patch, { quantity: bal, value_gbp: bal, balance_at: new Date().toISOString() })
+  }
+  await admin.from('personal_accounts').update(patch).eq('id', accountId)
+  const { data: acct } = await admin.from('personal_accounts').select('connection_id').eq('id', accountId).maybeSingle()
+  if (acct?.connection_id) await admin.from('personal_connections').update({ last_synced_at: new Date().toISOString(), last_error: null, status: 'active' }).eq('id', acct.connection_id)
+  await writeSnapshot(admin)
+  refresh()
+  const bits = [`${result.added} new line${result.added === 1 ? '' : 's'} added to ${accountName}`]
+  if (result.skipped) bits.push(`${result.skipped} already there`)
+  if (result.flagged) bits.push(`${result.flagged} to check for director's loan`)
+  if (statement.closingBalance == null) bits.push('no balance column, so update the balance by hand')
+  return { ok: true, message: `${bits.join(', ')}.` }
+}
+
+/** Set a statement account's balance by hand when the CSV has no balance column. */
+export async function setStatementBalanceAction(accountId: string, value: string): Promise<PersonalActionResult> {
+  await requireOwnerAction()
+  if (!UUID.test(accountId)) return fail('Unknown account.')
+  const v = Number(value.replace(/[£,\s]/g, ''))
+  if (!Number.isFinite(v)) return fail('Enter the balance in pounds.')
+  const admin = createAdminClient()
+  const { data } = await admin.from('personal_accounts').select('kind').eq('id', accountId).maybeSingle()
+  const bal = data?.kind === 'credit_card' ? -Math.abs(v) : Math.round(v * 100) / 100
+  const { error } = await admin.from('personal_accounts').update({ quantity: bal, value_gbp: bal, balance_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', accountId).eq('external_id', 'statement')
+  if (error) return fail(error.message)
+  await writeSnapshot(admin)
+  refresh()
+  return { ok: true, message: 'Balance updated.' }
 }
