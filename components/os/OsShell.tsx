@@ -8,6 +8,8 @@ import TimerProvider from '@/components/time/TimerProvider'
 import PushPromptBanner from '@/components/notifications/PushPromptBanner'
 import CallProvider, { useCallDockSide } from './calls/CallProvider'
 import PhoneCallProvider from '@/components/calls/PhoneCallProvider'
+import RecorderProvider from '@/components/recorder/RecorderProvider'
+import CallPrompt from '@/components/recorder/CallPrompt'
 
 interface OsShellProps {
   // `null` = the count query failed. Rendered as a warning glyph, not a zero.
@@ -80,6 +82,7 @@ export default function OsShell({
 
   return (
     <TimerProvider>
+    <RecorderProvider>
     <CallProvider>
     {/* `data-sidebar` drives --os-sidebar-w (globals.css), which both the sidebar
     // rail and <main>'s left padding read. Snapping it beats transitioning it:
@@ -115,9 +118,11 @@ export default function OsShell({
       </OsMain>
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       {userId ? <PushPromptBanner userId={userId} /> : null}
+      <CallPrompt />
     </PhoneCallProvider>
     </div>
     </CallProvider>
+    </RecorderProvider>
     </TimerProvider>
   )
 }

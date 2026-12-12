@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { joinCall, leaveCall, startCall } from '@/app/(os)/calls/actions'
 import type { NewCallInput } from '@/lib/calls/rooms'
+import { useRecorder } from '@/components/recorder/RecorderProvider'
 
 // One live call for the whole OS. The call sits in a dock that stays mounted
 // while you move between pages, so the call never drops. The dock can sit
@@ -196,6 +197,8 @@ function CallDock({
   onLeave: () => void
 }) {
   const [copied, setCopied] = useState(false)
+  const recorder = useRecorder()
+  const recordingThis = recorder?.session?.mode === 'daily'
   // Same string for the life of the call, so resizing the dock never reloads it.
   const src = useMemo(() => `${call.url}?t=${encodeURIComponent(call.token)}`, [call.url, call.token])
 
@@ -217,6 +220,29 @@ function CallDock({
       <header className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{call.title}</p>
+        {recorder ? (
+          <button
+            type="button"
+            aria-pressed={recordingThis}
+            disabled={recorder.busy || (!!recorder.session && !recordingThis)}
+            onClick={() =>
+              recordingThis
+                ? void recorder.stop()
+                : void recorder.start({ mode: 'daily', title: call.title, callRoomId: call.id })
+            }
+            className={`hidden items-center gap-1.5 rounded-control px-2 py-1 text-xs font-semibold transition lg:inline-flex ${
+              recordingThis ? 'bg-red-600 text-white hover:bg-red-500' : 'text-white/85 ring-1 ring-white/25 hover:bg-white/10 hover:text-white'
+            }`}
+            title={
+              recordingThis
+                ? 'Stop recording and file the notes in Meetings'
+                : 'Record this call: Trailhead writes the notes and files them in Meetings'
+            }
+          >
+            <span aria-hidden className={`h-2 w-2 rounded-full ${recordingThis ? 'animate-pulse bg-white' : 'bg-red-500'}`} />
+            {recordingThis ? 'Stop' : 'Record'}
+          </button>
+        ) : null}
         {mode !== 'mini' ? (
           <button type="button" className={iconBtn} onClick={copyLink} title="Copy the link guests use to join">
             {copied ? 'Copied' : 'Guest link'}
@@ -239,7 +265,10 @@ function CallDock({
         ) : null}
         <button
           type="button"
-          onClick={onLeave}
+          onClick={() => {
+            if (recordingThis) void recorder?.stop()
+            onLeave()
+          }}
           className="rounded-control bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-500"
         >
           Leave
