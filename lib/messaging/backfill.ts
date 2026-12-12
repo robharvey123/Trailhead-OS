@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ingestChat } from './ingest'
-import { getChat, listChatAttendees, listChatMessages, listChats, type UnipileChat } from './unipile/client'
-import { fromApiMessage, partiesFromAttendees } from './unipile/normalise'
 import type { InboundMessage, MessagingAccount } from './types'
+import { listChatMessages, listChats } from './waha/client'
+import { wahaToInbound } from './waha/inbound'
+import { serial } from './waha/normalise'
 
-// Webhooks only carry messages from the moment an account connects. This pulls
+// Webhooks only carry messages from the moment WhatsApp is linked. This pulls
 // recent history: on connect, from the Sync button, and for one chat when Rob
 // links an unmatched person to a contact. Unmatched chats are counted, never
 // stored, exactly as in the webhook path.
@@ -18,62 +19,67 @@ export interface BackfillResult {
 }
 
 const DAY = 24 * 60 * 60 * 1000
-
-async function pullChat(supabase: SupabaseClient, account: MessagingAccount, chat: UnipileChat, since: string) {
-  const [{ items: attendees = [] }, { items: messages = [] }] = await Promise.all([
-    listChatAttendees(chat.id),
-    listChatMessages(chat.id, { limit: 100 }),
-  ])
-  const parties = partiesFromAttendees(account.channel, attendees, account.self_provider_id)
-  const inbound = messages
-    .map((m) => fromApiMessage({ channel: account.channel, externalAccountId: account.external_account_id!, chat, parties, attendees, message: m }))
-    .filter((m): m is InboundMessage => !!m && m.occurredAt >= since)
-  if (inbound.length === 0) return null
-  return ingestChat(supabase, account, inbound)
-}
+const skip = (id: string) => id.endsWith('@broadcast') || id.endsWith('@newsletter')
 
 export async function backfillAccount(
   supabase: SupabaseClient,
   account: MessagingAccount,
   opts: { days?: number; maxChats?: number; chatIds?: string[] } = {}
 ): Promise<BackfillResult> {
-  if (!account.external_account_id) throw new Error('Account is not connected yet')
-  const since = new Date(Date.now() - (opts.days ?? 30) * DAY).toISOString()
+  if (!account.external_account_id) throw new Error('WhatsApp is not connected yet')
+  const sinceMs = Date.now() - (opts.days ?? 30) * DAY
+  const since = new Date(sinceMs).toISOString()
   const maxChats = opts.maxChats ?? 40
 
-  let chats: UnipileChat[] = []
+  let chats: Array<{ id: string; name: string | null }> = []
   let more = false
   if (opts.chatIds?.length) {
-    chats = await Promise.all(opts.chatIds.map((id) => getChat(id)))
+    chats = opts.chatIds.map((id) => ({ id, name: null }))
   } else {
-    let cursor: string | null | undefined = null
-    do {
-      const page: { items?: UnipileChat[]; cursor?: string | null } = await listChats(account.external_account_id, { limit: 50, cursor })
-      const items = page.items ?? []
-      for (const c of items) {
-        if (c.timestamp && c.timestamp < since) continue
+    for (let offset = 0; offset < 500 && !more; offset += 50) {
+      const page = await listChats(50, offset)
+      let reachedOld = false
+      for (const c of page) {
+        const id = serial(c.id)
+        if (!id || skip(id)) continue
+        const ts = c.conversationTimestamp ?? c.timestamp ?? null
+        if (ts && ts * 1000 < sinceMs) {
+          reachedOld = true
+          continue
+        }
         if (chats.length >= maxChats) {
           more = true
           break
         }
-        chats.push(c)
+        chats.push({ id, name: c.name ?? null })
       }
-      cursor = page.cursor
-      const oldest = items[items.length - 1]?.timestamp
-      if (more || !items.length || (oldest && oldest < since)) break
-    } while (cursor)
+      if (reachedOld || page.length < 50) break
+    }
   }
 
+  const lidCache = new Map<string, string>()
   const result: BackfillResult = { chats: chats.length, matchedChats: 0, inserted: 0, more }
   for (const chat of chats) {
     try {
-      const r = await pullChat(supabase, account, chat, since)
-      if (r?.stored) {
+      const raw = await listChatMessages(chat.id, 100)
+      const inbound: InboundMessage[] = []
+      for (const m of raw) {
+        const msg = await wahaToInbound('message.any', m, {
+          session: account.external_account_id,
+          selfId: account.self_provider_id,
+          lidCache,
+          chatName: chat.name,
+        })
+        if (msg && msg.occurredAt >= since) inbound.push(msg)
+      }
+      if (inbound.length === 0) continue
+      const r = await ingestChat(supabase, account, inbound)
+      if (r.stored) {
         result.matchedChats++
         result.inserted += r.inserted
       }
     } catch (err) {
-      console.error(`Messaging backfill: chat ${chat.id} failed:`, err instanceof Error ? err.message : err)
+      console.error(`WhatsApp backfill: chat ${chat.id} failed:`, err instanceof Error ? err.message : err)
     }
   }
   await supabase.from('messaging_accounts').update({ last_backfill_at: new Date().toISOString() }).eq('id', account.id)

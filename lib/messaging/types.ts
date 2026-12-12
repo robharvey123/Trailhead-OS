@@ -1,7 +1,7 @@
-// Channel-agnostic shapes for the messaging bridge. A provider (Unipile today)
-// turns its payloads into InboundMessage; ingest matches the people to CRM
-// contacts; a per-channel sink stores the message. LinkedIn and Instagram plug
-// in by adding a sink, nothing else.
+// Channel-agnostic shapes for the messaging bridge. A provider (self-hosted
+// WAHA for WhatsApp today) turns its payloads into InboundMessage; ingest
+// matches the people to CRM contacts; a per-channel sink stores the message.
+// LinkedIn and Instagram plug in with a provider adapter and a sink.
 
 export type MessagingChannel = 'whatsapp' | 'linkedin' | 'instagram'
 export type MessagingAccountStatus = 'pending' | 'connected' | 'reconnect' | 'error' | 'disconnected'
@@ -14,7 +14,7 @@ export const CHANNEL_LABELS: Record<MessagingChannel, string> = {
 
 export interface MessagingAccount {
   id: string
-  provider: 'unipile'
+  provider: 'waha' | 'unipile'
   channel: MessagingChannel
   external_account_id: string | null
   label: string | null
@@ -64,7 +64,7 @@ export interface InboundAttachment {
 
 export interface InboundMessage {
   channel: MessagingChannel
-  /** Provider account id (Unipile account_id). */
+  /** Provider account id (the WAHA session name). */
   externalAccountId: string
   kind: 'new' | 'edited' | 'deleted'
   chatId: string

@@ -19,7 +19,7 @@ describe('isPublicPath', () => {
 
   it('keeps crons, MCP and signed webhooks reachable without a session', () => {
     // A 307 to /login here once silently stopped every cron and MCP call.
-    for (const p of ['/api/cron/revolut-sync', '/api/cron/health', '/api/mcp', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/resend', '/api/webhooks/unipile', '/api/webhooks/unipile/account']) {
+    for (const p of ['/api/cron/revolut-sync', '/api/cron/health', '/api/mcp', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/resend', '/api/webhooks/waha']) {
       expect(isPublicPath(p), p).toBe(true)
     }
   })

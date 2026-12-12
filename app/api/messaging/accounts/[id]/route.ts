@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { requireMessagingOwner } from '@/lib/messaging/owner'
 import type { MessagingAccount } from '@/lib/messaging/types'
-import { deleteAccount } from '@/lib/messaging/unipile/client'
+import { logoutSession } from '@/lib/messaging/waha/client'
 
 export const runtime = 'nodejs'
 
 /**
- * Disconnect: removes the account from Unipile (the linked device drops off the
- * phone) and stops ingest. Messages already filed stay on the contacts.
+ * Disconnect: logs the WAHA session out (the linked device drops off the phone)
+ * and stops ingest. Messages already filed stay on the contacts.
  */
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireMessagingOwner()
@@ -17,14 +17,10 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const account = data as MessagingAccount | null
   if (!account) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   try {
-    if (account.external_account_id) await deleteAccount(account.external_account_id)
+    await logoutSession()
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Unipile refused the disconnect' }, { status: 502 })
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'The WAHA server refused the disconnect' }, { status: 502 })
   }
-  if (account.status === 'pending' && !account.external_account_id) {
-    await auth.service.from('messaging_accounts').delete().eq('id', id)
-  } else {
-    await auth.service.from('messaging_accounts').update({ status: 'disconnected', status_detail: 'Disconnected from Settings.' }).eq('id', id)
-  }
+  await auth.service.from('messaging_accounts').update({ status: 'disconnected', status_detail: 'Disconnected from Settings.' }).eq('id', id)
   return NextResponse.json({ ok: true })
 }

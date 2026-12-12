@@ -1,8 +1,9 @@
 -- ============================================================================
--- Messaging bridge (Unipile): live WhatsApp chats into the CRM, with LinkedIn
+-- Messaging bridge: live WhatsApp chats into the CRM through a self-hosted
+-- WAHA server (free, WhatsApp Web as a linked device), with LinkedIn
 -- and Instagram able to plug in later on the same tables.
 --
--- messaging_accounts    one row per connected account (a WhatsApp number, later
+-- messaging_accounts    one row per connected account (the WhatsApp number, later
 --                       a LinkedIn login or an Instagram account) on the bridge.
 -- messaging_identities  one row per person seen on a channel: phone key for
 --                       WhatsApp, provider id otherwise. contact_id set = this
@@ -57,9 +58,9 @@ revoke all on function public.contacts_by_phone_keys(text[]) from public, anon, 
 -- ---------------------------------------------------------------------------
 create table if not exists public.messaging_accounts (
   id                  uuid primary key default gen_random_uuid(),
-  provider            text not null default 'unipile' check (provider in ('unipile')),
+  provider            text not null default 'waha' check (provider in ('waha', 'unipile')),
   channel             text not null check (channel in ('whatsapp', 'linkedin', 'instagram')),
-  external_account_id text unique,          -- Unipile account id, null until the QR scan completes
+  external_account_id text unique,          -- WAHA session name ('default'); provider account id for later channels
   label               text,                 -- 'WhatsApp +44 7700 900123'
   handle              text,                 -- phone number / username on the channel
   self_provider_id    text,                 -- the account's own id on the channel, to tell sent from received
@@ -94,7 +95,7 @@ create table if not exists public.messaging_identities (
   matched_by      text check (matched_by in ('phone', 'manual')),
   ignored         boolean not null default false,
   account_id      uuid references public.messaging_accounts(id) on delete set null,
-  last_chat_id    text,                     -- Unipile chat id, used to pull history when linked
+  last_chat_id    text,                     -- chat id on the bridge, used to pull history when linked
   message_count   integer not null default 0,
   last_seen_at    timestamptz,
   created_at      timestamptz not null default now(),

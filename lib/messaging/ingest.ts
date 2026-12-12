@@ -154,7 +154,9 @@ export type IngestResult =
 export async function ingestChat(supabase: SupabaseClient, account: MessagingAccount, msgs: InboundMessage[]): Promise<IngestResult> {
   if (msgs.length === 0) return { stored: false, reason: 'unmatched' }
   const latest = msgs.reduce((a, b) => (a.occurredAt > b.occurredAt ? a : b))
-  const others = otherParties(latest)
+  // Union across the batch: a group's history only names whoever spoke.
+  const seen = new Set<string>()
+  const others = msgs.flatMap(otherParties).filter((p) => !seen.has(p.providerId) && !!seen.add(p.providerId))
   const resolved = await resolveParties(supabase, account.channel, others)
   await recordIdentities(supabase, account, latest.chatId, resolved, countByIdentity(account.channel, msgs, others), latest.occurredAt)
 

@@ -2144,7 +2144,7 @@ export interface WhatsAppConversation {
   engagement_id: string | null
   is_personal: boolean
   client_visible: boolean
-  /** Live bridge chats (Unipile): visible to the owner role only (RLS). */
+  /** Live bridge chats (self-hosted WAHA): visible to the owner role only (RLS). */
   owner_only?: boolean
   last_message_at: string | null
   created_at: string

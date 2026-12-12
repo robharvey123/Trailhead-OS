@@ -1,61 +1,41 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { requireMessagingOwner } from '@/lib/messaging/owner'
-import type { MessagingAccount, MessagingChannel } from '@/lib/messaging/types'
-import { createHostedLink, ensureWebhooks, unipileConfigured } from '@/lib/messaging/unipile/client'
+import { ensureSessionStarted, wahaConfigured, wahaSession } from '@/lib/messaging/waha/client'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
-// WhatsApp first. LinkedIn and Instagram connect the same way once their sinks exist.
-const CONNECTABLE: MessagingChannel[] = ['whatsapp']
-
-/** Start (or restart) a connection: returns Unipile's hosted QR page to open. */
-export async function POST(request: NextRequest) {
+/**
+ * Start (or restart) the WhatsApp session on the WAHA server with our webhook,
+ * and make sure there is an account row for it. The page then polls
+ * /api/messaging/accounts/<id>/qr for the QR code to scan.
+ */
+export async function POST() {
   const auth = await requireMessagingOwner()
   if ('response' in auth) return auth.response
-  if (!unipileConfigured()) {
-    return NextResponse.json({ error: 'Add UNIPILE_DSN, UNIPILE_API_KEY and UNIPILE_WEBHOOK_SECRET in Vercel first.' }, { status: 400 })
+  if (!wahaConfigured()) {
+    return NextResponse.json({ error: 'Add WAHA_URL, WAHA_API_KEY and WAHA_WEBHOOK_SECRET in Vercel first.' }, { status: 400 })
   }
-  const body = (await request.json().catch(() => ({}))) as { channel?: string; reconnectId?: string }
   const { service, userId } = auth
-
   try {
-    await ensureWebhooks()
-
-    if (body.reconnectId) {
-      const { data } = await service.from('messaging_accounts').select('*').eq('id', body.reconnectId).maybeSingle()
-      const account = data as MessagingAccount | null
-      if (!account?.external_account_id) return NextResponse.json({ error: 'Nothing to reconnect' }, { status: 404 })
-      const url = await createHostedLink({ channel: account.channel, pendingId: account.id, reconnectAccountId: account.external_account_id })
-      return NextResponse.json({ url })
+    const session = await ensureSessionStarted()
+    const name = wahaSession()
+    const { data: existing } = await service.from('messaging_accounts').select('id, status').eq('external_account_id', name).maybeSingle()
+    const working = session.status === 'WORKING'
+    if (existing) {
+      if (!working) {
+        await service.from('messaging_accounts').update({ status: 'pending', status_detail: null, connected_by: userId }).eq('id', existing.id)
+      }
+      return NextResponse.json({ id: existing.id })
     }
-
-    const channel = body.channel as MessagingChannel
-    if (!CONNECTABLE.includes(channel)) return NextResponse.json({ error: 'That channel is not available yet' }, { status: 400 })
-
-    // Reuse an unfinished attempt rather than piling up pending rows.
-    const { data: pending } = await service
+    const { data, error } = await service
       .from('messaging_accounts')
+      .insert({ provider: 'waha', channel: 'whatsapp', external_account_id: name, status: 'pending', connected_by: userId })
       .select('id')
-      .eq('channel', channel)
-      .eq('status', 'pending')
-      .is('external_account_id', null)
-      .limit(1)
-      .maybeSingle()
-    let pendingId = pending?.id as string | undefined
-    if (pendingId) {
-      await service.from('messaging_accounts').update({ connected_by: userId }).eq('id', pendingId)
-    } else {
-      const { data, error } = await service
-        .from('messaging_accounts')
-        .insert({ channel, status: 'pending', connected_by: userId })
-        .select('id')
-        .single()
-      if (error || !data) throw new Error(error?.message ?? 'Could not start the connection')
-      pendingId = data.id as string
-    }
-    const url = await createHostedLink({ channel, pendingId })
-    return NextResponse.json({ url })
+      .single()
+    if (error || !data) throw new Error(error?.message ?? 'Could not save the connection')
+    return NextResponse.json({ id: data.id })
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not start the connection' }, { status: 502 })
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not reach the WAHA server' }, { status: 502 })
   }
 }

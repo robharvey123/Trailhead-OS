@@ -15,8 +15,8 @@ export interface WhatsAppSinkResult {
 
 const SELF_NAME = 'You'
 
-export const bridgeChatKey = (chatId: string) => `unipile:${chatId}`
-export const bridgeMessageKey = (messageId: string) => `unipile:${messageId}`
+export const bridgeChatKey = (chatId: string) => `waha:${chatId}`
+export const bridgeMessageKey = (messageId: string) => `waha:${messageId}`
 
 function partyName(p: Party, contactName?: string | null): string {
   return cleanDisplayName(contactName || p.name || formatPhone(p.phone) || p.providerId.split('@')[0]) || 'Unknown'

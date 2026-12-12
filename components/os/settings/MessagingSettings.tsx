@@ -38,23 +38,15 @@ export default function MessagingSettings({
   configured,
   accounts,
   unmatched,
-  flash,
 }: {
   configured: boolean
   accounts: MessagingAccount[]
   unmatched: MessagingIdentity[]
-  flash: 'connected' | 'failed' | null
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
-  const [note, setNote] = useState<Note | null>(
-    flash === 'connected'
-      ? { tone: 'ok', text: 'WhatsApp connected. Pulling the last 30 days of chats with your contacts now.' }
-      : flash === 'failed'
-        ? { tone: 'error', text: 'The QR scan did not complete. Try again.' }
-        : null
-  )
-  const live = accounts.filter((a) => a.status !== 'disconnected' && !(a.status === 'pending' && !a.external_account_id))
+  const [note, setNote] = useState<Note | null>(null)
+  const live = accounts.filter((a) => a.status !== 'disconnected' && a.status !== 'pending')
 
   async function run(key: string, fn: () => Promise<string | void>) {
     setBusy(key)
@@ -70,10 +62,12 @@ export default function MessagingSettings({
     }
   }
 
-  const connect = (reconnectId?: string) =>
-    run(reconnectId ? `reconnect-${reconnectId}` : 'connect', async () => {
-      const b = await call('/api/messaging/connect', { method: 'POST', body: JSON.stringify(reconnectId ? { reconnectId } : { channel: 'whatsapp' }) })
-      window.location.href = String(b.url)
+  const [linking, setLinking] = useState<string | null>(null)
+
+  const connect = (key = 'connect') =>
+    run(key, async () => {
+      const b = await call('/api/messaging/connect', { method: 'POST', body: '{}' })
+      setLinking(String(b.id))
     })
 
   const sync = (id: string) =>
@@ -93,7 +87,7 @@ export default function MessagingSettings({
     <div className="space-y-5">
       {!configured ? (
         <p className="text-sm text-[color:var(--text-2)]">
-          Add <code>UNIPILE_DSN</code>, <code>UNIPILE_API_KEY</code> and <code>UNIPILE_WEBHOOK_SECRET</code> in Vercel, then redeploy. Connect then shows a QR code to scan from WhatsApp &gt; Linked devices.
+          Set up the free WAHA server (see the setup steps), add <code>WAHA_URL</code>, <code>WAHA_API_KEY</code> and <code>WAHA_WEBHOOK_SECRET</code> in Vercel, then redeploy. Connect then shows a QR code to scan from WhatsApp &gt; Linked devices.
         </p>
       ) : (
         <div className="space-y-2">
@@ -112,8 +106,8 @@ export default function MessagingSettings({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {a.status === 'reconnect' || a.status === 'error' ? (
-                    <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void connect(a.id)}>
-                      {busy === `reconnect-${a.id}` ? 'Opening…' : 'Reconnect'}
+                    <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void connect(`reconnect-${a.id}`)}>
+                      {busy === `reconnect-${a.id}` ? 'Starting…' : 'Reconnect'}
                     </button>
                   ) : null}
                   <button type="button" className="btn btn-secondary btn-sm" disabled={!!busy || a.status !== 'connected'} onClick={() => void sync(a.id)}>
@@ -126,10 +120,21 @@ export default function MessagingSettings({
               </div>
             )
           })}
-          {live.length === 0 ? (
+          {live.length === 0 && !linking ? (
             <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void connect()}>
-              {busy === 'connect' ? 'Opening QR code…' : 'Connect WhatsApp'}
+              {busy === 'connect' ? 'Starting WhatsApp…' : 'Connect WhatsApp'}
             </button>
+          ) : null}
+          {linking ? (
+            <QrPanel
+              accountId={linking}
+              onDone={() => {
+                setLinking(null)
+                setNote({ tone: 'ok', text: 'WhatsApp connected. Pulling the last 30 days of chats with your contacts now.' })
+                router.refresh()
+              }}
+              onCancel={() => setLinking(null)}
+            />
           ) : null}
         </div>
       )}
@@ -235,5 +240,60 @@ function UnmatchedRow({
         </div>
       ) : null}
     </li>
+  )
+}
+
+/** Shows the QR from the WAHA server and polls until the phone has scanned it. */
+function QrPanel({ accountId, onDone, onCancel }: { accountId: string; onDone: () => void; onCancel: () => void }) {
+  const [state, setState] = useState<{ state: string; qr?: string | null; message?: string }>({ state: 'starting' })
+
+  useEffect(() => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/messaging/accounts/${accountId}/qr`, { cache: 'no-store' })
+        const b = (await res.json()) as { state: string; qr?: string | null; message?: string; error?: string }
+        if (stopped) return
+        if (!res.ok) throw new Error(b.error || 'Something went wrong')
+        if (b.state === 'connected') return onDone()
+        setState((prev) => ({ ...b, qr: b.qr ?? (b.state === 'scan' ? prev.qr : null) }))
+        if (b.state === 'error') return
+      } catch (err) {
+        if (!stopped) setState({ state: 'error', message: err instanceof Error ? err.message : 'Something went wrong' })
+        return
+      }
+      timer = setTimeout(() => void tick(), 3000)
+    }
+    void tick()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [accountId, onDone])
+
+  return (
+    <div className="flex flex-wrap items-start gap-4 rounded-lg border border-[color:var(--border)] p-4">
+      <div className="flex h-56 w-56 shrink-0 items-center justify-center rounded-md bg-white">
+        {state.qr ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={state.qr} alt="WhatsApp QR code" className="h-52 w-52" />
+        ) : (
+          <span className="text-xs text-[color:var(--text-3)]">{state.state === 'error' ? 'No code' : 'Loading QR code…'}</span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1 space-y-2 text-sm text-[color:var(--text-2)]">
+        <p className="font-medium text-[color:var(--text)]">Scan with WhatsApp on your phone</p>
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>Open WhatsApp, tap Settings (or ⋮ on Android).</li>
+          <li>Tap Linked devices, then Link a device.</li>
+          <li>Point the camera at this code. It refreshes every 20 seconds.</li>
+        </ol>
+        {state.state === 'error' ? <p className="text-[color:var(--red,#b42318)]">{state.message}</p> : null}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
+          {state.state === 'error' ? 'Close' : 'Cancel'}
+        </button>
+      </div>
+    </div>
   )
 }

@@ -14,7 +14,7 @@ import { getDriveStatus, type DriveStatus } from '@/lib/google/drive'
 import DriveSettingsActions from '@/components/os/settings/DriveSettingsActions'
 import MessagingSettings from '@/components/os/settings/MessagingSettings'
 import type { MessagingAccount, MessagingIdentity } from '@/lib/messaging/types'
-import { unipileConfigured } from '@/lib/messaging/unipile/client'
+import { wahaConfigured } from '@/lib/messaging/waha/client'
 
 export const metadata = { title: 'Integrations' }
 export const dynamic = 'force-dynamic'
@@ -30,12 +30,11 @@ async function stripeStatus(): Promise<Status> {
   }
 }
 
-export default async function IntegrationsSettingsPage({ searchParams }: { searchParams: Promise<{ messaging?: string }> }) {
+export default async function IntegrationsSettingsPage() {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase)
   const isAdmin = roleIsAdmin(profile?.role)
   const isOwner = profile?.role === 'owner'
-  const { messaging: messagingFlash } = await searchParams
 
   // WhatsApp bridge: owner only (Rob's own chats). RLS on both tables is owner only too.
   let messagingAccounts: MessagingAccount[] = []
@@ -55,8 +54,8 @@ export default async function IntegrationsSettingsPage({ searchParams }: { searc
     messagingAccounts = acc as MessagingAccount[]
     unmatched = ids as MessagingIdentity[]
   }
-  const liveWhatsApp = messagingAccounts.find((a) => a.channel === 'whatsapp' && a.status !== 'disconnected' && a.external_account_id)
-  const whatsappStatus: Status = !unipileConfigured()
+  const liveWhatsApp = messagingAccounts.find((a) => a.channel === 'whatsapp' && a.status !== 'disconnected' && a.status !== 'pending')
+  const whatsappStatus: Status = !wahaConfigured()
     ? { tone: 'grey', text: 'Not set up' }
     : !liveWhatsApp
       ? { tone: 'grey', text: 'Not connected' }
@@ -133,14 +132,13 @@ export default async function IntegrationsSettingsPage({ searchParams }: { searc
         <SettingsCard
           id="whatsapp"
           title="WhatsApp"
-          description="Your WhatsApp chats with CRM contacts file themselves into each contact's Activity, matched by phone number. Runs through Unipile as a linked device, like WhatsApp Web. Only you can see these messages."
+          description="Your WhatsApp chats with CRM contacts file themselves into each contact's Activity, matched by phone number. Runs on your own free WAHA server as a linked device, like WhatsApp Web. Only you can see these messages."
           status={<SettingsPill tone={whatsappStatus.tone}>{whatsappStatus.text}</SettingsPill>}
         >
           <MessagingSettings
-            configured={unipileConfigured()}
+            configured={wahaConfigured()}
             accounts={messagingAccounts}
             unmatched={unmatched}
-            flash={messagingFlash === 'connected' || messagingFlash === 'failed' ? messagingFlash : null}
           />
         </SettingsCard>
       ) : null}
