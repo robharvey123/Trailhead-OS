@@ -191,9 +191,11 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
         }
         failedRef.current = 0
         const onPiece = (stream: 'me' | 'them') => (piece: Piece) => {
-          const upload = uploadPiece(recording.id, stream, piece).catch(() => {
+          const upload = uploadPiece(recording.id, stream, piece).catch((error: unknown) => {
             failedRef.current += 1
-            setWarning(`${failedRef.current} part${failedRef.current === 1 ? '' : 's'} of the call could not be sent. Check your connection.`)
+            const parts = `${failedRef.current} part${failedRef.current === 1 ? '' : 's'} of the call`
+            const reason = error instanceof Error && !/fetch|network|Upload failed/i.test(error.message) ? error.message : null
+            setWarning(reason ? `${parts} could not be transcribed: ${reason}` : `${parts} could not be sent. Check your connection.`)
           })
           uploadsRef.current.push(upload)
         }

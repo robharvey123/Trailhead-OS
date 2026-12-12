@@ -32,7 +32,10 @@ async function withRetries(run: () => Promise<Response>, label: string): Promise
     if (res.ok) return res
     const detail = (await res.json().catch(() => ({}))) as { error?: { message?: string } | string; err_msg?: string }
     const message = typeof detail.error === 'string' ? detail.error : detail.error?.message ?? detail.err_msg
-    lastError = new Error(`${label} ${res.status}: ${message ?? res.statusText}`)
+    lastError =
+      res.status === 401 || res.status === 403
+        ? new Error(`The speech-to-text key was rejected (${label} ${res.status}). Check it in Vercel and redeploy.`)
+        : new Error(`${label} ${res.status}: ${message ?? res.statusText}`)
     // Retry only what can pass on a second go: rate limits and server errors.
     if (res.status !== 429 && res.status < 500) break
     await new Promise((r) => setTimeout(r, 800 * (attempt + 1)))
