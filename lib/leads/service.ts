@@ -446,6 +446,24 @@ export type ApproveEdits = {
   product_slug?: string | null
   /** 'auto' (match or create), 'none', or an account id. */
   account?: string
+  /** Office or mobile number (Add to CRM from Mail reads it off the signature). */
+  phone?: string | null
+  /** Postal address as one line; a UK postcode is split out. */
+  address?: string | null
+  /** Update this contact instead of matching by email or creating one. */
+  contact_id?: string | null
+  /** Link every message in this Gmail thread to the contact. */
+  email_thread_id?: string | null
+}
+
+/** "Unit 4, Brook Street, Brentwood CM14 4AB" → line 1 and postcode. */
+export function splitAddress(raw: string | null | undefined): { address_line1: string | null; postcode: string | null } {
+  const s = raw?.replace(/\s+/g, ' ').trim()
+  if (!s) return { address_line1: null, postcode: null }
+  const m = s.match(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i)
+  if (!m) return { address_line1: s.slice(0, 200), postcode: null }
+  const line = (s.slice(0, m.index) + s.slice((m.index ?? 0) + m[0].length)).replace(/[\s,]+$/, '').replace(/^[\s,]+/, '').trim()
+  return { address_line1: line ? line.slice(0, 200) : null, postcode: `${m[1]} ${m[2]}`.toUpperCase() }
 }
 
 const blank = (v: unknown) => v == null || (typeof v === 'string' && v.trim() === '')
@@ -469,7 +487,7 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
   if (error) throw new Error(error.message)
   if (!row) throw new Error('Lead not found')
   const c = row as unknown as LeadCandidate
-  if (c.status === 'approved' && c.contact_id) return { contact_id: c.contact_id, account_id: c.account_id }
+  if (c.status === 'approved' && c.contact_id && !edits.email_thread_id && !edits.contact_id) return { contact_id: c.contact_id, account_id: c.account_id }
 
   const pick = <K extends keyof ApproveEdits>(k: K, fallback: string | null) => {
     const v = edits[k]
@@ -484,12 +502,16 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
   const size = sizeBand(pick('company_size', c.company_size))
   const industry = pick('company_industry', c.company_industry)
   const product = pick('product_slug', c.product_slug)
+  const phone = pick('phone', null)
+  const { address_line1, postcode } = splitAddress(pick('address', null))
+  const manual = c.source === 'manual'
 
   const [{ data: productRow }, wsSlug] = await Promise.all([
     product ? db.from('team_products').select('slug, label, tag_prefix').eq('slug', product).maybeSingle() : Promise.resolve({ data: null }),
     Promise.resolve(c.workstream_slug ?? (product ? PRODUCT_WORKSTREAM[product] ?? null : null)),
   ])
-  const tag = productRow ? `${(productRow as { tag_prefix: string }).tag_prefix} inbound` : 'Inbound'
+  // Someone Rob picked out of Mail is not necessarily inbound: tag by product only.
+  const tag = productRow ? `${(productRow as { tag_prefix: string }).tag_prefix} ${manual ? 'lead' : 'inbound'}` : manual ? null : 'Inbound'
   let workstreamId: string | null = null
   if (wsSlug) {
     const { data: ws } = await db.from('workstreams').select('id').eq('slug', wsSlug).maybeSingle()
@@ -523,8 +545,8 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
             linkedin_url: normaliseLinkedInUrl(c.company_linkedin_url, 'company'),
             status: 'prospect',
             record_type: 'sales',
-            source: 'Inbound',
-            tags: [tag],
+            source: manual ? 'Email' : 'Inbound',
+            tags: tag ? [tag] : [],
             workstream_id: workstreamId,
           })
           .select('id')
@@ -542,7 +564,7 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
   }
 
   // ---- Contact -------------------------------------------------------------
-  let contactId = c.existing_contact_id
+  let contactId = edits.contact_id ?? c.existing_contact_id
   if (!contactId) {
     const { data: match } = await db.from('contacts').select('id').ilike('email', likeEscape(c.email)).is('merged_into', null).limit(1)
     contactId = (match?.[0]?.id as string | undefined) ?? null
@@ -554,9 +576,11 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
     engineer_os: 'Engineer OS',
     manual: 'manual add',
   }
-  const note = `Inbound via ${sourceLabel[c.source]} on ${new Date(c.first_seen_at).toLocaleDateString('en-GB')}.${c.snippet ? ` They said: "${c.snippet.slice(0, 400)}"` : ''}`
+  const note = manual
+    ? `Added from Mail on ${new Date().toLocaleDateString('en-GB')}${c.subject ? ` (email: "${c.subject.slice(0, 200)}")` : ''}.`
+    : `Inbound via ${sourceLabel[c.source]} on ${new Date(c.first_seen_at).toLocaleDateString('en-GB')}.${c.snippet ? ` They said: "${c.snippet.slice(0, 400)}"` : ''}`
   if (contactId) {
-    const { data: cur } = await db.from('contacts').select('id, name, role, company, account_id, linkedin_url, website, workstream_id, tags, notes').eq('id', contactId).maybeSingle()
+    const { data: cur } = await db.from('contacts').select('id, name, email, phone, address_line1, postcode, role, company, account_id, linkedin_url, website, workstream_id, tags, notes').eq('id', contactId).maybeSingle()
     if (!cur) throw new Error('Contact not found')
     const patch: Record<string, unknown> = fillBlanks(cur, {
       role: jobTitle,
@@ -565,9 +589,13 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
       linkedin_url: linkedin,
       website,
       workstream_id: workstreamId,
+      email: c.email,
+      phone,
+      address_line1,
+      postcode,
     })
     const tags = (cur.tags as string[] | null) ?? []
-    if (!tags.some((t) => t.toLowerCase() === tag.toLowerCase())) patch.tags = [...tags, tag]
+    if (tag && !tags.some((t) => t.toLowerCase() === tag.toLowerCase())) patch.tags = [...tags, tag]
     if (Object.keys(patch).length) {
       const { error: upErr } = await db.from('contacts').update(patch).eq('id', contactId)
       if (upErr) throw new Error(`Could not update the contact: ${upErr.message}`)
@@ -578,6 +606,9 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
       .insert({
         name,
         email: c.email,
+        phone,
+        address_line1,
+        postcode,
         role: jobTitle,
         company: companyName,
         account_id: accountId,
@@ -586,7 +617,7 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
         workstream_id: workstreamId,
         status: 'lead',
         pipeline_stage: 'conversation',
-        tags: [tag],
+        tags: tag ? [tag] : [],
         notes: note,
       })
       .select('id')
@@ -609,6 +640,13 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
       ? db.from('email_logs').update({ contact_id: contactId, account_id: accountId, match_method: 'manual' }).eq('id', c.email_log_id).is('contact_id', null)
       : null,
   ])
+  if (edits.email_thread_id) {
+    // The whole conversation, including Rob's own replies and other people on it.
+    const thread = edits.email_thread_id
+    const { error: linkErr } = await db.from('email_logs').update({ contact_id: contactId, match_method: 'manual' }).eq('gmail_thread_id', thread).is('contact_id', null)
+    if (linkErr) throw new Error(`Saved, but the email could not be linked: ${linkErr.message}`)
+    if (accountId) await db.from('email_logs').update({ account_id: accountId }).eq('gmail_thread_id', thread).is('account_id', null)
+  }
 
   const { error: doneErr } = await db
     .from('lead_candidates')

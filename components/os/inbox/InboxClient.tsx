@@ -15,6 +15,7 @@ import ComposeModal, { type ComposePayload } from './ComposeModal'
 import SafeEmailHtml from '../SafeEmailHtml'
 import EntityCombobox from '../EntityCombobox'
 import CallInviteDialog from '../calls/CallInviteDialog'
+import ContactFromEmailDialog, { type SavedContact } from './ContactFromEmailDialog'
 import type { CallInviteDraft } from '@/app/(os)/calls/actions'
 
 type Named = { id: string; name: string }
@@ -250,6 +251,9 @@ export default function InboxClient({
   const [fullView, setFullView] = useState(false)
   // Call invite: who it's for. `null` = closed.
   const [invite, setInvite] = useState<{ to: string[]; title: string; greetingName: string | null; contactId: string | null; accountId: string | null } | null>(null)
+  // Add to CRM from the open thread: the thread id while the form is open.
+  const [addToCrm, setAddToCrm] = useState<string | null>(null)
+  const [crmNote, setCrmNote] = useState<{ threadId: string; contactId: string; text: string } | null>(null)
   const listScrollRef = useRef(0)
   const inboxRef = useRef<HTMLDivElement>(null)
   const supabase = useMemo(() => createClient(), [])
@@ -694,6 +698,22 @@ export default function InboxClient({
     if (!patch) return
     void runOptimistic(id, patch, action, extra)
   }
+  /** The contact (and account) now exists and the thread is linked server side: show it straight away. */
+  function onCrmSaved(threadId: string, saved: SavedContact) {
+    setAddToCrm(null)
+    const snap = threadsRef.current.find((t) => t.gmail_thread_id === threadId)
+    const patch: Partial<EmailThread> = {
+      contact_id: saved.contact_id,
+      contact_name: saved.contact_name,
+      ...(snap?.account_id ? {} : { account_id: saved.account_id, account_name: saved.account_name }),
+      ...(snap?.match_method === 'unmatched' || !snap?.match_method ? { match_method: 'manual' as const } : {}),
+    }
+    applyOverride(threadId, patch)
+    setCrmNote({ threadId, contactId: saved.contact_id, text: 'Saved to CRM and linked' })
+    setTimeout(() => setCrmNote((n) => (n?.threadId === threadId ? null : n)), 6000)
+    void refreshThreads()
+  }
+
   function threadAction(action: string, extra?: Record<string, unknown>) {
     if (!active) return
     actOnThread(active.gmail_thread_id, action, extra)
@@ -1106,6 +1126,14 @@ export default function InboxClient({
         />
       ) : null}
 
+      {addToCrm ? (
+        <ContactFromEmailDialog
+          threadId={addToCrm}
+          onClose={() => setAddToCrm(null)}
+          onSaved={(saved) => onCrmSaved(addToCrm, saved)}
+        />
+      ) : null}
+
       {/* `th-dark` remaps the working tokens for the navy undo toast, so its type reads white. */}
       {undoPayload ? (
         <div className="th-dark fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-control border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm text-[var(--text)] shadow-[var(--shadow-lg)]">
@@ -1455,6 +1483,9 @@ export default function InboxClient({
                           {!seat ? (
                             <button role="menuitem" onClick={inviteFromThread}>Send a call invite</button>
                           ) : null}
+                          {!seat && !active.contact_id ? (
+                            <button role="menuitem" onClick={() => { setReaderMenuOpen(false); setAddToCrm(active.gmail_thread_id) }}>Add to CRM</button>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
@@ -1519,6 +1550,18 @@ export default function InboxClient({
                         </div>
                       )}
                     </div>
+                  ) : null}
+                  {!active.contact_id ? (
+                    <button
+                      type="button"
+                      className="crm-add"
+                      title="Make a CRM contact from this email, filled in from their signature"
+                      onClick={() => setAddToCrm(active.gmail_thread_id)}
+                    >
+                      + Add to CRM
+                    </button>
+                  ) : crmNote && crmNote.threadId === active.gmail_thread_id && crmNote.contactId === active.contact_id ? (
+                    <span className="crm-note" role="status">{crmNote.text}</span>
                   ) : null}
                   {active.account_id ? (
                     <button className="crm-unlink" onClick={() => threadAction('unlink')}>Unlink</button>
