@@ -56,6 +56,14 @@ async function accessToken(): Promise<string> {
   return data.access_token
 }
 
+/** Issue code for a 403 on the reporting API: Transaction search not on yet. */
+export const REPORTING_NOT_ENABLED = 'REPORTING_NOT_ENABLED'
+
+/** True when PayPal has not switched Transaction search on for the app yet. */
+export function isReportingNotEnabled(err: unknown): boolean {
+  return err instanceof PayPalError && err.issue === REPORTING_NOT_ENABLED
+}
+
 export class PayPalError extends Error {
   constructor(
     message: string,
@@ -98,7 +106,7 @@ async function paypalFetch<T>(
       throw new PayPalError(
         'PayPal refused the transaction report (403). Tick Transaction search on the REST app at developer.paypal.com. PayPal can take a few hours to switch it on for a live app; the hourly sync will pick it up.',
         403,
-        'NOT_AUTHORIZED'
+        REPORTING_NOT_ENABLED
       )
     }
     let issue: string | null = null
