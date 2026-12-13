@@ -1055,6 +1055,9 @@ body {
 .thmock .crm-clear:hover { color: var(--text); }
 .thmock .crm-unlink { margin-left: auto; border: none; background: none; padding: 0; font-size: 12px; color: var(--text-3); cursor: pointer; }
 .thmock .crm-unlink:hover { color: var(--red-strong); text-decoration: underline; }
+.thmock .crm-add { border: 1px solid var(--accent); background: var(--accent-dim); color: var(--accent-strong); border-radius: var(--radius-pill, 999px); padding: 3px 11px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.thmock .crm-add:hover { background: var(--accent); color: var(--on-accent, #fff); }
+.thmock .crm-note { font-size: 12px; color: var(--emerald-strong); }
 .thmock .reader-meta-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .thmock .acct-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--accent-dim); border: 1px solid var(--accent); color: var(--accent-strong); font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
 .thmock .acct-chip:hover { background: var(--accent-strong); color: var(--bg); } /* was --accent, 2.77:1 — fails AA */
