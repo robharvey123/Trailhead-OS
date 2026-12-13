@@ -25,6 +25,7 @@ import {
 } from './auto-rules'
 import { eventSignature, generateDayPlan, getDayPlan, loadDayEvents, loadPlannerSettings, type PlannerUser } from './service'
 import { fromMinutes } from './settings'
+import { syncPlanToGoogleSafe } from './gcal'
 import { minutesOnDay } from './time'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
@@ -119,6 +120,7 @@ async function tickUser(db: SupabaseClient, user: PlannerUser, now: Date): Promi
       if (!view.plan || (view.plan.event_signature ?? '') !== signature) {
         planId = (await generateDayPlan(db, user, dateKey, now)).planId
       }
+      await syncPlanToGoogleSafe(user.userId, dateKey)
       if (!planId || !(await claim(db, planId, 'morning_sent_at', now))) continue
       const fresh = await getDayPlan(db, user.userId, dateKey)
       const blocks = fresh.blocks as SummaryBlock[]
@@ -132,6 +134,7 @@ async function tickUser(db: SupabaseClient, user: PlannerUser, now: Date): Promi
 
     if (action === 'replan' && view.plan) {
       const res = await generateDayPlan(db, user, dateKey, now)
+      await syncPlanToGoogleSafe(user.userId, dateKey)
       await db.from('day_plans').update({ auto_replans: (view.plan.auto_replans ?? 0) + 1 }).eq('id', res.planId)
       const change = calendarChange(res.previousSignature, res.events, now, dateKey)
       // Only tell you about changes still ahead, and only once the morning plan is out.

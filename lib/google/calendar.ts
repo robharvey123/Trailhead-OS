@@ -9,6 +9,7 @@ import {
   markTokenNeedsReconnect,
 } from './oauth'
 import { getOwnerToken } from './mailbox'
+import { isPlannerEvent } from '@/lib/planner/gcal'
 
 export async function getCalendarClient(tokenId?: string) {
   const auth = await getAuthenticatedClient(tokenId)
@@ -172,6 +173,8 @@ export async function pullEventsFromGoogle(timeMin: string, timeMax: string) {
       continue
     }
     // Skip Google "Working location" (Home/Office) all-day markers — calendar noise.
+    // The day planner's own blocks (lib/planner/gcal.ts) aren't meetings.
+    if (isPlannerEvent(gcalEvent)) continue
     if (gcalEvent.eventType === 'workingLocation') {
       continue
     }
@@ -435,6 +438,8 @@ export async function pullEventsFromGoogleCalendar(
     if (!gcalEvent.id || !gcalEvent.summary) continue
     // Skip Google "Working location" events (the daily all-day Home/Office markers)
     // — they're noise on a work calendar, not real meetings.
+    // The day planner's own blocks (lib/planner/gcal.ts) aren't meetings.
+    if (isPlannerEvent(gcalEvent)) continue
     if (gcalEvent.eventType === 'workingLocation') continue
 
     const start_at = toLocalDateTime(gcalEvent.start)

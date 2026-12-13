@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { syncPlanToGoogleSafe } from '@/lib/planner/gcal'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile } from '@/lib/auth/roles'
 import { generateDayPlan, loadPlannerSettings } from '@/lib/planner/service'
@@ -15,6 +17,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function revalidate() {
   revalidatePath('/today')
   revalidatePath('/dashboard')
+}
+
+/** Mirror the day into Google Calendar once the response has gone. */
+function syncGoogle(userId: string, dateKey: string) {
+  after(() => syncPlanToGoogleSafe(userId, dateKey))
 }
 
 function revalidateTasks(taskId?: string) {
@@ -36,6 +43,7 @@ export async function planDayAction(dateKey: string): Promise<{ error?: string; 
       displayName: profile?.display_name ?? null,
     }, dateKey)
     revalidate()
+    syncGoogle(user.id, dateKey)
     return { warnings: output.warnings, blocks: output.blocks.length, overflow: output.overflow.length }
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Could not plan the day' }
@@ -70,6 +78,8 @@ export async function moveBlock(id: string, startIso: string, endIso: string): P
     .eq('id', id)
   if (error) return { error: error.message }
   revalidate()
+  syncGoogle(res.user.id, londonKeyOf(res.block.start_at))
+  if (londonKeyOf(start.toISOString()) !== londonKeyOf(res.block.start_at)) syncGoogle(res.user.id, londonKeyOf(start.toISOString()))
   return {}
 }
 
@@ -97,6 +107,7 @@ export async function setBlockDone(id: string, done: boolean): Promise<{ error?:
   const { supabase, block } = res
   const { error } = await supabase.from('day_plan_blocks').update({ status: done ? 'done' : 'planned' }).eq('id', id)
   if (error) return { error: error.message }
+  syncGoogle(res.user.id, londonKeyOf(block.start_at))
   if (block.task_id && (block.kind === 'task' || block.kind === 'follow_up')) {
     const { error: taskError } = await supabase
       .from('engagement_tasks')
@@ -116,6 +127,7 @@ export async function removeBlock(id: string): Promise<{ error?: string }> {
   const { error } = await res.supabase.from('day_plan_blocks').delete().eq('id', id)
   if (error) return { error: error.message }
   revalidate()
+  syncGoogle(res.user.id, londonKeyOf(res.block.start_at))
   return {}
 }
 
@@ -186,6 +198,7 @@ export async function pushTaskToTomorrow(taskId: string, dateKey: string): Promi
 
   revalidateTasks(taskId)
   revalidate()
+  if (plan) syncGoogle(user.id, dateKey)
   return { to }
 }
 
@@ -342,5 +355,6 @@ export async function addBlock(input: {
     }
   }
   revalidate()
+  syncGoogle(user.id, dateKey)
   return { id: data.id as string }
 }
