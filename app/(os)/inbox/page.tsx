@@ -36,7 +36,7 @@ export default async function InboxPage() {
   }
 
   return (
-    <div className={`thmock ${mockupFontVars}`}>
+    <div className={`thmock mail-route ${mockupFontVars}`}>
       <InboxClient
         initialThreads={threads}
         accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}

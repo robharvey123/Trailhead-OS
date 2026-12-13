@@ -1150,6 +1150,88 @@ body {
   .thmock .threads-search .search-input { font-size: 16px; }
 }
 
+/* ---- Mail on a phone ----
+   Under 760px the page drops the desktop header and the bordered panel and
+   becomes a native-feeling mail screen: a compact header (folder name, unread
+   count, ⋯), search, People/Updates as a full-width segmented control,
+   edge-to-edge rows, and a bottom toolbar with Folders, sync status (tap or
+   pull the list down to sync) and Compose. Desktop is unchanged.
+   The page wrapper (.mail-route, container "mailpage") is measured so the header and panel
+   switch at the same width as the panes inside. --mail-pad-* mirror the shell's
+   content padding (OsShell: px-3 sm:px-4 md:px-6 lg:px-8, pt-4 sm:pt-6, pb-8)
+   so the mail screen can bleed to the screen edges under the topbar. */
+.thmock.mail-route { container: mailpage / inline-size; }
+.thmock .mail-page { --mail-pad-x: 12px; --mail-pad-t: 16px; --mail-pad-b: 32px; }
+@media (min-width: 640px) { .thmock .mail-page { --mail-pad-x: 16px; --mail-pad-t: 24px; } }
+@media (min-width: 768px) { .thmock .mail-page { --mail-pad-x: 24px; } }
+@media (min-width: 1024px) { .thmock .mail-page { --mail-pad-x: 32px; } }
+.thmock .mail-mhead, .thmock .mail-mbar, .thmock .mail-pull { display: none; }
+.thmock .mail-icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: var(--radius-pill); background: none; color: var(--accent-strong); cursor: pointer; }
+.thmock .mail-icon-btn:hover { background: var(--surface-2); }
+.thmock .mail-icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@container mailpage (max-width: 759px) {
+  .thmock .mail-page { margin: calc(-1 * var(--mail-pad-t)) calc(-1 * var(--mail-pad-x)) calc(-1 * var(--mail-pad-b)); }
+  .thmock .mail-desk-head { display: none; }
+  .thmock .mail-page > .mail-alert { margin: 8px 12px; }
+  .thmock .mail-panel { border: none; border-radius: 0; box-shadow: none; background: var(--bg); }
+  .thmock .mail-page .inbox { border: none; border-radius: 0; height: calc(100dvh - 48px); min-height: 0; scroll-margin-top: 48px; }
+}
+
+@container mail (max-width: 759px) {
+  .thmock .threads { background: var(--bg); }
+  .thmock .mail-mhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 10px 8px 2px 16px; }
+  .thmock .mail-mtitle { font-family: var(--serif); font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thmock .mail-msub { margin-top: 1px; font-size: 13px; color: var(--text-3); }
+  .thmock .mail-mhead .mail-menu { top: calc(100% + 2px); }
+  .thmock .threads-search { padding: 8px 16px 6px; }
+  .thmock .threads-search .search-input { border-radius: 10px; min-height: 38px; padding-left: 32px; background: var(--surface-2); }
+  .thmock .threads-search .search-icon { left: 11px; font-size: 17px; }
+
+  /* Segmented People / Updates control; folders and select-all move out. */
+  .thmock .threads-toolbar { padding: 4px 16px 10px; min-height: 0; }
+  .thmock .threads-toolbar .mail-folders-btn,
+  .thmock .threads-toolbar > input[type="checkbox"] { display: none; }
+  .thmock .mail-tabs { flex: 1; align-self: auto; gap: 0; padding: 2px; border-radius: 9px; background: var(--surface-2); }
+  .thmock .mail-tab { flex: 1; justify-content: center; min-height: 32px; padding: 0 10px; border-bottom: none; border-radius: 7px; font-size: 14px; }
+  .thmock .mail-tab.active { color: var(--text); background: var(--bg); box-shadow: 0 1px 3px rgb(15 23 42 / 0.14); }
+
+  /* Rows: edge to edge, unread dot in the gutter, subject on its own line and
+     two lines of preview, like Apple Mail. No checkboxes on a phone. */
+  .thmock .threads-list { overscroll-behavior-y: contain; }
+  .thmock .thread { padding: 10px 16px 11px 22px; border-left: none; }
+  .thmock .thread.active { border-left: none; }
+  .thmock .thread-check { display: none; }
+  .thmock .thread-from { font-size: 15px; font-weight: 600; color: var(--text); }
+  .thmock .thread-time { font-size: 13px; }
+  .thmock .thread-main { position: relative; }
+  .thmock .thread.unread .thread-from::before { display: none; }
+  .thmock .thread.unread .thread-main::before { content: ''; position: absolute; left: -15px; top: 7px; width: 9px; height: 9px; border-radius: var(--radius-pill); background: var(--accent); }
+  .thmock .thread-subj { display: flex; flex-direction: column; gap: 2px; white-space: normal; overflow: visible; }
+  .thmock .thread-subj-text { display: block; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thmock .thread-snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 14px; line-height: 1.35; color: var(--text-3); }
+  .thmock .thread-sep { display: none; }
+  .thmock .thread .acct-pill { align-self: flex-start; margin-top: 2px; }
+  .thmock .thread-main > .thread-row:last-child { align-items: flex-start; }
+
+  /* Pull to refresh. */
+  .thmock .mail-pull { display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; color: var(--text-3); }
+  .thmock .mail-pull-icon { display: inline-flex; transition: transform 0.15s; }
+  .thmock .mail-pull-icon.ready { color: var(--accent-strong); transform: rotate(180deg); }
+  .thmock .mail-pull.busy .mail-pull-icon { animation: mail-spin 0.9s linear infinite; }
+
+  /* Bottom toolbar. */
+  .thmock .mail-mbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; padding: 4px 8px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); }
+  .thmock .mail-mbar-status { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 4px 0; border: none; background: none; cursor: pointer; line-height: 1.25; }
+  .thmock .mail-mbar-line { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .thmock .mail-mbar-sub { font-size: 11px; color: var(--text-3); }
+  .thmock .mail-mbar-status.sync-amber .mail-mbar-line { color: var(--amber-strong); }
+  .thmock .mail-mbar-status.sync-red .mail-mbar-line { color: var(--red-strong); }
+  .thmock .mail-mbar-badge { position: absolute; top: 4px; right: 2px; min-width: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--amber-dim); color: var(--amber-strong); font-size: 10px; font-weight: 700; line-height: 16px; }
+}
+@keyframes mail-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .thmock .mail-pull.busy .mail-pull-icon { animation: none; } }
+
 /* scrollbars (3.12) */
 .thmock ::-webkit-scrollbar { width: 6px; height: 6px; }
 .thmock ::-webkit-scrollbar-track { background: transparent; }

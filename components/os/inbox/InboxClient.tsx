@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import Link from 'next/link'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { apiFetch } from '@/lib/api-fetch'
@@ -276,6 +276,19 @@ export default function InboxClient({
   // Fetched thread messages, so reopening a thread is instant.
   const messageCacheRef = useRef<Map<string, EmailLog[]>>(new Map())
   const listRef = useRef<HTMLDivElement>(null)
+  // Pull to refresh on phones: drag the list down from the top to sync.
+  const pullStartY = useRef<number | null>(null)
+  const [pull, setPull] = useState(0)
+  const [pullSyncing, setPullSyncing] = useState(false)
+  // True on the one-pane phone layout (mail panel under 760px wide).
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const box = inboxRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setNarrow(box.clientWidth < 760))
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [])
 
   function mergePending(id: string, patch: Partial<EmailThread>) {
     pendingRef.current.set(id, { ...(pendingRef.current.get(id) ?? {}), ...patch })
@@ -725,6 +738,30 @@ export default function InboxClient({
     })
   }
 
+  function onPullStart(e: TouchEvent<HTMLDivElement>) {
+    const list = listRef.current
+    // Only on the one-pane phone layout, and only when the list is at the top.
+    if (busy || !connected || !list || (inboxRef.current?.clientWidth ?? 9999) >= 760 || list.scrollTop > 0) return
+    pullStartY.current = e.touches[0]?.clientY ?? null
+  }
+
+  function onPullMove(e: TouchEvent<HTMLDivElement>) {
+    if (pullStartY.current === null) return
+    const dy = (e.touches[0]?.clientY ?? 0) - pullStartY.current
+    if (dy <= 0 || (listRef.current?.scrollTop ?? 0) > 0) { pullStartY.current = null; setPull(0); return }
+    setPull(Math.min(PULL_MAX, dy * 0.5))
+  }
+
+  function onPullEnd() {
+    if (pullStartY.current === null) return
+    pullStartY.current = null
+    if (pull >= PULL_TRIGGER && !busy) {
+      setPullSyncing(true)
+      void syncNow(false).finally(() => setPullSyncing(false))
+    }
+    setPull(0)
+  }
+
   async function syncNow(backfill = false) {
     setBusy(true)
     setError('')
@@ -969,9 +1006,31 @@ export default function InboxClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursorIndex])
 
+  // The ⋯ menu. Shown from the page header on wide screens and from the
+  // compact phone header under 760px; only one of the two is ever visible.
+  const moreMenu = (
+    <div role="menu" className="mail-menu" onMouseLeave={() => setMoreOpen(false)}>
+      <button role="menuitem" onClick={() => { setMoreOpen(false); void syncNow(true) }} disabled={busy}>
+        Backfill last 90 days
+      </button>
+      {!seat ? (
+        <button role="menuitem" onClick={() => { setMoreOpen(false); setInvite({ to: [], title: 'Video call', greetingName: null, contactId: null, accountId: null }) }}>
+          Send a call invite
+        </button>
+      ) : null}
+      <button role="menuitem" onClick={() => { setMoreOpen(false); setShowHelp(true) }}>
+        Keyboard shortcuts
+      </button>
+      <Link role="menuitem" href={settingsHref} onClick={() => setMoreOpen(false)}>
+        Google connection
+      </Link>
+    </div>
+  )
+
   return (
-    <>
+    <div className="mail-page">
     <PageHeader
+      className="mail-desk-head"
       title="Inbox"
       count={`${counts.unread} unread`}
       actions={
@@ -991,24 +1050,7 @@ export default function InboxClient({
               >
                 ⋯
               </button>
-              {moreOpen ? (
-                <div role="menu" className="mail-menu" onMouseLeave={() => setMoreOpen(false)}>
-                  <button role="menuitem" onClick={() => { setMoreOpen(false); void syncNow(true) }} disabled={busy}>
-                    Backfill last 90 days
-                  </button>
-                  {!seat ? (
-                    <button role="menuitem" onClick={() => { setMoreOpen(false); setInvite({ to: [], title: 'Video call', greetingName: null, contactId: null, accountId: null }) }}>
-                      Send a call invite
-                    </button>
-                  ) : null}
-                  <button role="menuitem" onClick={() => { setMoreOpen(false); setShowHelp(true) }}>
-                    Keyboard shortcuts
-                  </button>
-                  <Link role="menuitem" href={settingsHref} onClick={() => setMoreOpen(false)}>
-                    Google connection
-                  </Link>
-                </div>
-              ) : null}
+              {moreOpen ? moreMenu : null}
             </div>
             <button className="btn btn-primary btn-sm" onClick={() => setComposeConfig({})}>Compose</button>
           </>
@@ -1027,7 +1069,7 @@ export default function InboxClient({
       </div>
     ) : null}
     {syncNote ? <div className="mail-alert mail-alert-grey"><span>{syncNote}</span><button className="btn btn-ghost btn-sm" onClick={() => setSyncNote('')}>Dismiss</button></div> : null}
-    <div className="panel overflow-hidden">
+    <div className="panel mail-panel overflow-hidden">
       {error ? <p className="px-4 py-1.5 text-xs text-[var(--red-strong)]">{error}</p> : null}
 
       {composeConfig ? (
@@ -1132,10 +1174,35 @@ export default function InboxClient({
 
         {/* thread list */}
         <div className="threads">
+          {/* Phone header (under 760px): folder name, unread count and the ⋯ menu.
+              Sync and Compose live in the toolbar at the bottom, as in Apple Mail. */}
+          <div className="mail-mhead">
+            <div className="min-w-0">
+              <h1 className="mail-mtitle">{currentFolderLabel}</h1>
+              {connected && counts.unread > 0 ? <p className="mail-msub">{counts.unread} unread</p> : null}
+            </div>
+            {!connected ? (
+              <Link className="btn btn-primary btn-sm" href="/api/auth/google">Connect Gmail</Link>
+            ) : (
+              <div className="relative">
+                <button
+                  type="button"
+                  className="mail-icon-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  aria-label="More mail actions"
+                  onClick={() => setMoreOpen((o) => !o)}
+                >
+                  <MoreIcon />
+                </button>
+                {moreOpen ? moreMenu : null}
+              </div>
+            )}
+          </div>
           <div className="threads-search">
             <div className="search-wrap">
               <span className="search-icon">⌕</span>
-              <input ref={searchRef} className="search-input" placeholder="Search mail (Enter searches all of Gmail)" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchAllMail() } }} />
+              <input ref={searchRef} className="search-input" placeholder={narrow ? 'Search' : 'Search mail (Enter searches all of Gmail)'} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchAllMail() } }} />
             </div>
           </div>
           <div className="threads-toolbar">
@@ -1176,7 +1243,17 @@ export default function InboxClient({
               <span className="threads-toolbar-count">{visible.length} conversation{visible.length === 1 ? '' : 's'}</span>
             )}
           </div>
-          <div className="threads-list" ref={listRef}>
+          <div className={`mail-pull ${busy ? 'busy' : ''}`} style={{ height: busy && pullSyncing ? 40 : pull }} aria-hidden>
+            <span className={`mail-pull-icon ${pull >= PULL_TRIGGER || busy ? 'ready' : ''}`}><RefreshIcon /></span>
+          </div>
+          <div
+            className="threads-list"
+            ref={listRef}
+            onTouchStart={onPullStart}
+            onTouchMove={onPullMove}
+            onTouchEnd={onPullEnd}
+            onTouchCancel={onPullEnd}
+          >
             {folder === 'drafts' ? (
               drafts.length === 0 ? (
                 <div className="empty">No drafts. They sync from Gmail everywhere.</div>
@@ -1259,8 +1336,8 @@ export default function InboxClient({
                               aria-current={t.gmail_thread_id === activeId ? 'true' : undefined}
                               onClick={(e) => { e.stopPropagation(); openThread(t) }}
                             >
-                              {t.subject}
-                              <span className="thread-snippet"> · {t.snippet}</span>
+                              <span className="thread-subj-text">{t.subject}</span>
+                              <span className="thread-snippet"><span className="thread-sep"> · </span>{t.snippet}</span>
                             </button>
                             {t.account_id ? <span className="acct-pill matched">{t.account_name ?? 'Linked'}</span> : null}
                           </div>
@@ -1300,6 +1377,28 @@ export default function InboxClient({
               </>
             )}
           </div>
+          {/* Phone toolbar (under 760px): folders, sync status (tap to sync) and Compose. */}
+          {connected ? (
+            <div className="mail-mbar">
+              <button
+                type="button"
+                className="mail-icon-btn"
+                aria-label={`Folders (showing ${currentFolderLabel})`}
+                aria-expanded={foldersOpen}
+                onClick={() => setFoldersOpen((o) => !o)}
+              >
+                <FoldersIcon />
+                {counts.unmatched > 0 && !seat ? <span className="mail-mbar-badge">{counts.unmatched}</span> : null}
+              </button>
+              <button type="button" className={`mail-mbar-status sync-${syncState(sync, busy)}`} onClick={() => { setPullSyncing(false); void syncNow(false) }} disabled={busy} aria-label="Sync now">
+                <span className="mail-mbar-line">{syncText(sync, busy, nowTick)}</span>
+                <span className="mail-mbar-sub">{counts.unread > 0 ? `${counts.unread} unread` : 'Tap to sync'}</span>
+              </button>
+              <button type="button" className="mail-icon-btn mail-compose-btn" aria-label="Compose" onClick={() => setComposeConfig({})}>
+                <ComposeIcon />
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* reader */}
@@ -1504,7 +1603,7 @@ export default function InboxClient({
       </div>
       </div>
     </div>
-    </>
+    </div>
   )
 }
 
@@ -1551,10 +1650,18 @@ function MessagesSkeleton() {
   )
 }
 
-function SyncIndicator({ sync, live, busy, now }: { sync: SyncStatus; live: LiveStatus; busy: boolean; now: number }) {
+const PULL_TRIGGER = 56
+const PULL_MAX = 80
+
+type SyncState = 'busy' | 'red' | 'amber' | 'ok'
+
+function syncState(sync: SyncStatus, busy: boolean): SyncState {
+  return busy ? 'busy' : sync.needsReconnect ? 'red' : sync.error ? 'amber' : 'ok'
+}
+
+function syncText(sync: SyncStatus, busy: boolean, now: number): string {
   const ago = agoLabel(sync.syncedAt, now)
-  const state = busy ? 'busy' : sync.needsReconnect ? 'red' : sync.error ? 'amber' : 'ok'
-  const text = busy
+  return busy
     ? 'Syncing…'
     : sync.needsReconnect
       ? 'Google disconnected'
@@ -1563,6 +1670,11 @@ function SyncIndicator({ sync, live, busy, now }: { sync: SyncStatus; live: Live
         : ago
           ? `Synced ${ago}`
           : 'Syncs every 5 min'
+}
+
+function SyncIndicator({ sync, live, busy, now }: { sync: SyncStatus; live: LiveStatus; busy: boolean; now: number }) {
+  const state = syncState(sync, busy)
+  const text = syncText(sync, busy, now)
   const title = `${text}. ${live === 'live' ? 'New mail appears here as it lands.' : 'Live updates are offline; the list refreshes when you come back to the tab.'}`
   return (
     <span className={`sync-indicator sync-${state}`} title={title}>
@@ -1570,4 +1682,29 @@ function SyncIndicator({ sync, live, busy, now }: { sync: SyncStatus; live: Live
       {text}
     </span>
   )
+}
+
+/* Phone toolbar icons. Stroke icons at 22px, coloured by currentColor. */
+function IconSvg({ children }: { children: ReactNode }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {children}
+    </svg>
+  )
+}
+
+function FoldersIcon() {
+  return <IconSvg><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></IconSvg>
+}
+
+function ComposeIcon() {
+  return <IconSvg><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></IconSvg>
+}
+
+function MoreIcon() {
+  return <IconSvg><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></IconSvg>
+}
+
+function RefreshIcon() {
+  return <IconSvg><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" /></IconSvg>
 }
