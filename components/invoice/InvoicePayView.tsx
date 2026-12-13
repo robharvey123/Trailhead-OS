@@ -164,21 +164,18 @@ export default function InvoicePayView({
               ) : null}
               {cardReady ? (
                 <form action={`/api/pay/${token}/card`} method="post">
-                  <button type="submit" className={`btn w-full justify-center py-3 text-base ${bankRows.length > 0 ? 'btn-ghost' : 'btn-primary'}`}>
+                  <button type="submit" className="btn btn-primary w-full justify-center py-3 text-base">
                     Pay {formatMoney(balance, currency)} by card
                   </button>
                 </form>
               ) : stripeLink ? (
-                <a href={stripeLink} className={`btn w-full justify-center py-3 text-base ${bankRows.length > 0 ? 'btn-ghost' : 'btn-primary'}`}>
+                <a href={stripeLink} className="btn btn-primary w-full justify-center py-3 text-base">
                   Pay {formatMoney(balance, currency)} by card
                 </a>
               ) : null}
               {paypalReady ? (
                 <form action={`/api/pay/${token}/paypal`} method="post">
-                  <button
-                    type="submit"
-                    className={`btn w-full justify-center py-3 text-base ${bankRows.length > 0 || cardReady ? 'btn-ghost' : 'btn-primary'}`}
-                  >
+                  <button type="submit" className="btn btn-primary w-full justify-center py-3 text-base">
                     {cardReady ? `Pay ${formatMoney(balance, currency)} with PayPal` : `Pay ${formatMoney(balance, currency)} with PayPal or card`}
                   </button>
                 </form>
