@@ -23,6 +23,14 @@ function msg(overrides: Record<string, unknown> = {}) {
 }
 
 describe('fromWaha', () => {
+  it('files an own history message under the chat it came from when "to" is missing or ourselves', () => {
+    const noTo = fromWaha('message.any', msg({ id: 'true_x_3EB0CCC', from: SELF, to: undefined, fromMe: true }), 'default', { ...ctx, chatId: STEVE })!
+    expect(noTo.chatId).toBe(STEVE)
+    const toSelf = fromWaha('message.any', msg({ id: 'true_x_3EB0DDD', from: SELF, to: '447000000001@s.whatsapp.net', fromMe: true }), 'default', { ...ctx, chatId: STEVE })!
+    expect(toSelf.chatId).toBe(STEVE)
+    expect(toSelf.attendees.some((a) => a.providerId === STEVE)).toBe(true)
+  })
+
   it('reads an inbound 1:1 message', () => {
     const m = fromWaha('message.any', msg(), 'default', ctx)!
     expect(m.kind).toBe('new')

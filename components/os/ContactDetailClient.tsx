@@ -29,6 +29,7 @@ import type { MeetingWithRelations } from '@/lib/db/meetings'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
 import { RemindMeButton } from './crm/Reminders'
 import CallInviteDialog from './calls/CallInviteDialog'
+import WhatsAppSendDialog from './crm/WhatsAppSendDialog'
 import type { CallInviteDraft } from '@/app/(os)/calls/actions'
 import { buildFeed, relativeAgo } from '@/lib/crm/activity'
 import { isOpen } from '@/lib/tasks/grouping'
@@ -108,6 +109,7 @@ export default function ContactDetailClient({
   linkedProjectIds = [],
   engagements = [],
   phonePolicy = { salesScope: false, callable: true, reason: null },
+  canWhatsApp = false,
 }: {
   initialContact: ContactWithRelations
   workstreams: Workstream[]
@@ -126,6 +128,8 @@ export default function ContactDetailClient({
   linkedProjectIds?: string[]
   engagements?: Array<{ id: string; name: string; status: string; code: string | null; end_client_name: string | null }>
   phonePolicy?: PhoneCallPolicy
+  /** Owner with the live WhatsApp bridge connected. */
+  canWhatsApp?: boolean
 }) {
   const router = useRouter()
   const [contact, setContact] = useState(initialContact)
@@ -134,6 +138,7 @@ export default function ContactDetailClient({
   const [editing, setEditing] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [whatsAppOpen, setWhatsAppOpen] = useState(false)
   const [inviteDraft, setInviteDraft] = useState<CallInviteDraft | null>(null)
   const [projBusy, setProjBusy] = useState(false)
   const [linkingProject, setLinkingProject] = useState(false)
@@ -284,6 +289,7 @@ export default function ContactDetailClient({
             </button>
             <MoreMenu
               items={[
+                canWhatsApp ? { label: 'WhatsApp message', onClick: () => setWhatsAppOpen(true), disabled: !contact.phone, title: contact.phone ? 'Send one WhatsApp message to this contact from your number' : 'Add a mobile number first' } : null,
                 { label: 'Send a call invite', onClick: () => setInviteOpen(true), disabled: !contact.email, title: contact.email ? 'Email a video call link, now or for a set time' : 'Add an email address first' },
                 { label: 'Edit details', onClick: () => setEditing(true) },
                 { label: 'New quote', href: contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new' },
@@ -479,7 +485,7 @@ export default function ContactDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} contactId={contact.id} accountId={contact.account_id} emailLabel={firstName || 'Email'} followUpTitle={`Follow up with ${firstName || contact.name}`} />
+              <ActivityFeed items={feed} contactId={contact.id} whatsAppSync={canWhatsApp} accountId={contact.account_id} emailLabel={firstName || 'Email'} followUpTitle={`Follow up with ${firstName || contact.name}`} />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
@@ -660,6 +666,19 @@ export default function ContactDetailClient({
           signature={signature}
           onClose={() => setComposeOpen(false)}
           onSent={() => router.refresh()}
+        />
+      ) : null}
+
+      {whatsAppOpen ? (
+        <WhatsAppSendDialog
+          contactId={contact.id}
+          contactName={contact.name}
+          phone={contact.phone ?? ''}
+          onClose={() => setWhatsAppOpen(false)}
+          onSent={() => {
+            setWhatsAppOpen(false)
+            router.refresh()
+          }}
         />
       ) : null}
 

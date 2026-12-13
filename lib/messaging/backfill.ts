@@ -69,6 +69,7 @@ export async function backfillAccount(
           selfId: account.self_provider_id,
           lidCache,
           chatName: chat.name,
+          chatId: chat.id,
         })
         if (msg && msg.occurredAt >= since) inbound.push(msg)
       }

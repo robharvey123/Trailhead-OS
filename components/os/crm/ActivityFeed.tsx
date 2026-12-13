@@ -76,6 +76,7 @@ export default function ActivityFeed({
   accountId = null,
   emailLabel = 'Email',
   followUpTitle,
+  whatsAppSync = false,
 }: {
   items: FeedItem[]
   contactId?: string | null
@@ -84,6 +85,8 @@ export default function ActivityFeed({
   emailLabel?: string
   /** When set, logging something offers a one-tap follow-up reminder with this title. */
   followUpTitle?: string
+  /** Sync now also catches up WhatsApp for this contact or account (owner with the bridge connected). */
+  whatsAppSync?: boolean
 }) {
   const router = useRouter()
   const [added, setAdded] = useState<FeedItem[]>([])
@@ -162,7 +165,7 @@ export default function ActivityFeed({
               >
                 Import WhatsApp chat
               </button>
-              <div className="px-1.5 py-1"><SyncMailButton /></div>
+              <div className="px-1.5 py-1"><SyncMailButton whatsApp={whatsAppSync ? (contactId ? { contactId } : accountId ? { accountId } : null) : null} /></div>
             </div>
           ) : null}
         </div>

@@ -9,30 +9,48 @@ import { apiFetch } from '@/lib/api-fetch'
  * "↻ Sync now" for the account/contact email sections. Runs the same
  * /api/gmail/sync call InboxClient uses, then router.refresh() so the
  * server-fetched emailThreads re-query. Surfaces the reconnect case explicitly.
+ * With `whatsApp` set (owner, live bridge connected) it also catches up that
+ * contact's or account's WhatsApp chats.
  */
-export default function SyncMailButton() {
+export default function SyncMailButton({ whatsApp = null }: { whatsApp?: { contactId: string } | { accountId: string } | null } = {}) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reconnect, setReconnect] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
 
   async function sync() {
     setBusy(true)
     setError(null)
     setReconnect(false)
+    setNote(null)
     try {
-      const result = await apiFetch<{ reconnectRequired?: boolean }>('/api/gmail/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sinceDays: 7 }),
-      })
-      if (result?.reconnectRequired) {
+      const [mail, wa] = await Promise.allSettled([
+        apiFetch<{ reconnectRequired?: boolean }>('/api/gmail/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sinceDays: 7 }),
+        }),
+        whatsApp
+          ? apiFetch<{ connected: boolean; linked: number; chats: number; inserted: number }>('/api/messaging/sync-record', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(whatsApp),
+            })
+          : Promise.resolve(null),
+      ])
+      if (wa.status === 'fulfilled' && wa.value) {
+        const w = wa.value
+        setNote(w.chats === 0 ? 'No WhatsApp chat found' : `WhatsApp: ${w.inserted} new message${w.inserted === 1 ? '' : 's'}`)
+      } else if (wa.status === 'rejected') {
+        setError(wa.reason instanceof Error ? `WhatsApp: ${wa.reason.message}` : 'WhatsApp sync failed')
+      }
+      if (mail.status === 'rejected') {
+        setError(mail.reason instanceof Error ? mail.reason.message : 'Sync failed')
+      } else if (mail.value?.reconnectRequired) {
         setReconnect(true)
-        return
       }
       router.refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sync failed')
     } finally {
       setBusy(false)
     }
@@ -46,6 +64,8 @@ export default function SyncMailButton() {
         </Link>
       ) : error ? (
         <span className="td-sub text-[var(--red-strong)]!">{error}</span>
+      ) : note ? (
+        <span className="td-sub">{note}</span>
       ) : null}
       <button type="button" className="btn btn-ghost btn-sm" onClick={sync} disabled={busy}>
         {busy ? 'Syncing…' : '↻ Sync now'}

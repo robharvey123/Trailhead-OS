@@ -84,6 +84,7 @@ export default function AccountDetailClient({
   engagements = [],
   selfEmail = '',
   signature = '',
+  whatsAppLive = false,
 }: {
   initialAccount: AccountDetail
   workstreams: Workstream[]
@@ -98,6 +99,8 @@ export default function AccountDetailClient({
   engagements?: Array<{ id: string; name: string; status: string; code: string | null }>
   selfEmail?: string
   signature?: string
+  /** Owner with the live WhatsApp bridge connected: Sync now also catches up WhatsApp. */
+  whatsAppLive?: boolean
 }) {
   const router = useRouter()
   const [account, setAccount] = useState(initialAccount)
@@ -227,7 +230,7 @@ export default function AccountDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} accountId={account.id} followUpTitle={`Follow up with ${account.name}`} />
+              <ActivityFeed items={feed} accountId={account.id} whatsAppSync={whatsAppLive} followUpTitle={`Follow up with ${account.name}`} />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
