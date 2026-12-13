@@ -5,6 +5,8 @@ import { getVerifiedSendingDomains } from '@/lib/sales/sender'
 import PageHeader from '@/components/ui/PageHeader'
 import { SenderIdentityForm, SendingDomainsForm } from './SettingsForms'
 import { getTokenForUser } from '@/lib/google/mailbox'
+import NotificationsSettings from '@/components/notifications/NotificationsSettings'
+import { resolveNotificationSettings } from '@/lib/push/categories'
 
 export const metadata = { title: 'Settings | Sales' }
 export const dynamic = 'force-dynamic'
@@ -32,7 +34,7 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Your Google account, and the address your one-to-one follow-up emails come from."
+        description="Your Google account, notifications, and the address your one-to-one follow-up emails come from."
       />
       {notice ? (
         <p role="status" className={`rounded-control border px-3 py-2 text-sm ${notice.tone === 'ok' ? 'border-[var(--green-strong,#15803d)] text-[color:var(--green-strong,#15803d)]' : 'border-[var(--red-strong)] text-[color:var(--red-strong)]'}`}>
@@ -68,6 +70,13 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
           </div>
         </div>
       </section>
+      {profile ? (
+        <section className="panel p-4" aria-labelledby="notify-title">
+          <h2 id="notify-title" className="mb-1 text-sm font-semibold">Notifications</h2>
+          <p className="mb-3 text-xs text-[color:var(--text-3)]">Push alerts on your phone or computer. Turn them on for each device, then pick what you want.</p>
+          <NotificationsSettings initialSettings={resolveNotificationSettings(profile.notification_settings)} isAdmin={isAdmin} />
+        </section>
+      ) : null}
       <section className="panel p-4" aria-labelledby="sender-title">
         <h2 id="sender-title" className="mb-1 text-sm font-semibold">Your sender identity</h2>
         <p className="mb-3 text-xs text-[color:var(--text-3)]">For follow-up emails sent from the call queue. Campaign emails are unchanged.</p>

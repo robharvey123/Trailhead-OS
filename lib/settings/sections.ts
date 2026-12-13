@@ -24,6 +24,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: true,
   },
   {
+    slug: 'contracts',
+    label: 'Contracts',
+    description: 'Your signature, the solicitor review and the agreement templates clients sign.',
+    group: 'Business',
+    adminOnly: true,
+  },
+  {
     slug: 'banking',
     label: 'Banking',
     description: 'The bank details clients pay into, and the Revolut feed.',
@@ -61,7 +68,14 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     slug: 'account',
     label: 'Your account',
-    description: 'Your name, sign-in and notifications.',
+    description: 'Your name, sign-in and role.',
+    group: 'You',
+    adminOnly: false,
+  },
+  {
+    slug: 'notifications',
+    label: 'Notifications',
+    description: 'Which push alerts reach your phone and computer.',
     group: 'You',
     adminOnly: false,
   },

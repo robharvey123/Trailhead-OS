@@ -1,3 +1,4 @@
+import type { NotificationSettings } from '@/lib/push/categories'
 export type WorkstreamColour =
   | 'teal'
   | 'amber'
@@ -331,14 +332,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   team: 'Team member',
 }
 
-export interface NotificationSettings {
-  push_direct_message: boolean
-  push_mention: boolean
-  push_task_assigned: boolean
-  push_new_email: boolean
-  push_reminders: boolean
-  email_reminders: boolean
-}
+export type { NotificationSettings } from '@/lib/push/categories'
 
 export interface Profile {
   id: string
@@ -764,6 +758,14 @@ export interface Invoice {
   vat_code?: 'standard' | 'reduced' | 'zero' | 'exempt' | 'outside_scope' | 'reverse_charge' | null
   /** Bank account chosen for this invoice; null = default for its currency. */
   remittance_account_id?: string | null
+  /** Card on the online invoice: true / false, or null to follow Settings. */
+  card_payment_override?: boolean | null
+  /** PayPal on the online invoice: true / false, or null to follow Settings. */
+  paypal_payment_override?: boolean | null
+  /** False hides bank details when card or PayPal is offered instead. */
+  bank_transfer_offered?: boolean
+  /** 1 for the original; bumped each time a sent invoice is revised. */
+  revision?: number | null
   notes: string | null
   freeagent_invoice_url?: string | null
   freeagent_synced_at?: string | null
@@ -785,7 +787,7 @@ export interface Invoice {
   deleted_at?: string | null
 }
 
-export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'paypal_checkout' | 'revoked' | 'paid'
+export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'paypal_checkout' | 'revoked' | 'paid' | 'revised'
 export type InvoiceReminderStage = 'pre_due' | 'due' | 'overdue_7' | 'overdue_14' | 'overdue_30' | 'manual'
 
 export interface InvoiceEvent {

@@ -1,5 +1,8 @@
 import webpush from 'web-push'
 import { supabaseService } from '@/lib/supabase/service'
+import { wantsPush, type PushCategory } from '@/lib/push/categories'
+
+export type { PushCategory }
 
 /**
  * Server-side Web Push dispatcher (brief 17). Reads subscriptions + settings
@@ -11,7 +14,6 @@ import { supabaseService } from '@/lib/supabase/service'
  * user action that triggered it.
  */
 
-export type PushCategory = 'push_direct_message' | 'push_mention' | 'push_task_assigned' | 'push_new_email' | 'push_growth' | 'push_quotes' | 'push_reminders'
 export type PushPayload = {
   title: string
   body: string
@@ -32,7 +34,7 @@ function ensureConfigured(): boolean {
   return true
 }
 
-/** Send a push to every browser subscription of one auth user, gated by their settings. */
+/** Send a push to every browser subscription of one auth user, gated by their per-category choices. */
 export async function pushToUser(userId: string, payload: PushPayload): Promise<void> {
   if (!userId || !ensureConfigured()) return
 
@@ -41,8 +43,8 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
     .select('notification_settings')
     .eq('id', userId)
     .maybeSingle()
-  const settings = (profile?.notification_settings ?? {}) as Record<string, boolean>
-  if (settings[payload.category] === false) return
+  // Missing keys fall back to the defaults in lib/push/categories.ts.
+  if (!wantsPush(profile?.notification_settings, payload.category)) return
 
   const { data: subs } = await supabaseService
     .from('push_subscriptions')

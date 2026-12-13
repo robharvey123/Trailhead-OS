@@ -7,12 +7,13 @@ describe('matchesPrefix', () => {
     expect(matchesPrefix('/pay/abc', ['/pay'])).toBe(true)
     expect(matchesPrefix('/payroll', ['/pay'])).toBe(false)
     expect(matchesPrefix('/proposals', ['/proposal'])).toBe(false)
+    expect(matchesPrefix('/contracts', ['/contract'])).toBe(false)
   })
 })
 
 describe('isPublicPath', () => {
   it('opens client token pages and their APIs', () => {
-    for (const p of ['/pay/tok', '/proposal/tok', '/direct-debit/tok', '/api/pay/tok/checkout', '/api/proposal/tok/accept', '/api/rfi-link/tok']) {
+    for (const p of ['/pay/tok', '/proposal/tok', '/contract/tok', '/api/contract/tok/sign', '/direct-debit/tok', '/api/pay/tok/checkout', '/api/proposal/tok/accept', '/api/rfi-link/tok']) {
       expect(isPublicPath(p), p).toBe(true)
     }
   })
@@ -25,7 +26,7 @@ describe('isPublicPath', () => {
   })
 
   it('never opens money pages or OS-only APIs', () => {
-    for (const p of ['/books', '/invoices', '/invoices/123', '/api/invoices', '/api/quotes/1', '/api/books/journals', '/api/bank/rules', '/settings/team', '/payroll', '/proposals', '/api/rfi', '/api/webhooks/other']) {
+    for (const p of ['/books', '/invoices', '/invoices/123', '/api/invoices', '/api/quotes/1', '/api/books/journals', '/api/bank/rules', '/settings/team', '/payroll', '/proposals', '/contracts', '/contracts/123', '/api/contracts/123', '/api/rfi', '/api/webhooks/other']) {
       expect(isPublicPath(p), p).toBe(false)
     }
   })
@@ -47,7 +48,7 @@ describe('isApiKeyPath', () => {
 
 describe('seatRouteDecision (Sales Lead and Team member)', () => {
   it('lets a seat use its own pages, mailbox and Google connection', () => {
-    for (const p of ['/sales/dashboard', '/sales/queue', '/api/sales/calls', '/api/gmail/send', '/api/inbox/threads', '/api/auth/google', '/logout']) {
+    for (const p of ['/sales/dashboard', '/sales/queue', '/api/sales/calls', '/api/gmail/send', '/api/inbox/threads', '/api/auth/google', '/api/push/subscribe', '/logout']) {
       expect(seatRouteDecision(p), p).toBe('allow')
     }
   })

@@ -7,6 +7,10 @@ import { getContactById } from '@/lib/db/contacts'
 import { getInvoiceById, updateInvoice } from '@/lib/db/invoices'
 import { parseInvoiceRemittanceChoice } from '@/lib/db/remittance-accounts'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { parsePaymentChoices } from '@/lib/invoices/payment-choices'
+import { canReviseInvoice, changedRevisionFields } from '@/lib/invoices/revision-rules'
+import { archiveCurrentVersion, logRevision } from '@/lib/invoices/revisions'
+import { listPayments } from '@/lib/db/invoice-payments'
 import { parseInvoiceCurrencyFields, CoworkApiError } from '@/lib/cowork-api'
 import { calculateTotals, type InvoiceStatus, type LineItem } from '@/lib/types'
 
@@ -276,6 +280,7 @@ export async function PATCH(
   if (body.vat_note !== undefined) {
     patch.vat_note = sanitizeText(body.vat_note)
   }
+  Object.assign(patch, parsePaymentChoices(body))
   if (body.vat_code !== undefined) {
     if (body.vat_code !== null && !isVatCode(body.vat_code)) {
       return NextResponse.json({ error: 'Invalid VAT treatment' }, { status: 400 })
@@ -348,8 +353,46 @@ export async function PATCH(
     }
   }
 
+  // Changing a sent invoice is a revision: same number and client link, the
+  // old version kept in invoice_revisions. Money can't change once anything is
+  // paid against it.
+  const revisionFields = existing.status !== 'draft'
+    ? changedRevisionFields(existing as unknown as Record<string, unknown>, patch)
+    : []
+  if (revisionFields.length > 0) {
+    const payments = await listPayments(id, auth.supabase).catch(() => [])
+    const amountPaid = payments.reduce((sum, p) => sum + Number(p.amount), 0)
+    if (canReviseInvoice(existing.status, amountPaid)) {
+      const next = await archiveCurrentVersion(existing)
+      if (next) patch.revision = next
+      // A revision that moves the due date into the future is no longer overdue.
+      const due = (patch.due_date as string | null | undefined) ?? existing.due_date
+      const today = new Date().toISOString().slice(0, 10)
+      if ((patch.status ?? existing.status) === 'overdue' && due && due >= today) patch.status = 'sent'
+    } else if (amountPaid > 0.005 && (revisionFields.includes('line_items') || revisionFields.includes('vat_rate'))) {
+      return NextResponse.json(
+        { error: 'This invoice has payments against it, so its amounts can no longer change. Cancel it and raise a new one.' },
+        { status: 409 }
+      )
+    }
+  }
+
   try {
-    const invoice = await updateInvoice(id, patch, auth.supabase)
+    let invoice
+    try {
+      invoice = await updateInvoice(id, patch, auth.supabase)
+    } catch (error) {
+      // Revision column not there yet: save the edit without the number bump.
+      if ('revision' in patch && error instanceof Error && /revision/.test(error.message)) {
+        delete patch.revision
+        invoice = await updateInvoice(id, patch, auth.supabase)
+      } else {
+        throw error
+      }
+    }
+    if (revisionFields.length > 0 && 'revision' in patch) {
+      await logRevision(existing, invoice, revisionFields).catch(() => undefined)
+    }
     return NextResponse.json({ invoice })
   } catch (error) {
     return NextResponse.json(

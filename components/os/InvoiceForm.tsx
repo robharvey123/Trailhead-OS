@@ -22,6 +22,7 @@ import {
   type UnbilledTimeGroup,
   type Workstream,
 } from '@/lib/types'
+import type { InvoicePaymentDefaults } from '@/lib/invoices/payment-defaults'
 import { formatMoney, SUPPORTED_CURRENCIES } from '@/lib/money'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 
@@ -110,6 +111,7 @@ export default function InvoiceForm({
   remittanceAccounts = [],
   legacyBankLabel = null,
   companySettings = null,
+  paymentDefaults = null,
 }: {
   accounts: Account[]
   contacts: Contact[]
@@ -126,6 +128,8 @@ export default function InvoiceForm({
   legacyBankLabel?: string | null
   /** For the live preview's From block. */
   companySettings?: CompanySettings | null
+  /** Which online payment routes exist and are on by default (Settings). */
+  paymentDefaults?: InvoicePaymentDefaults | null
 }) {
   const router = useRouter()
   const initialContact =
@@ -194,10 +198,29 @@ export default function InvoiceForm({
   const [vatCode, setVatCode] = useState<VatCode | ''>(initialInvoice?.vat_code ?? '')
   // Bank account printed on the invoice. '' = the default for the currency.
   const [remittanceAccountId, setRemittanceAccountId] = useState(initialInvoice?.remittance_account_id ?? '')
+  const cardConfigured = paymentDefaults?.cardConfigured ?? false
+  const cardDefault = paymentDefaults?.cardDefault ?? false
+  const paypalAvailable = paymentDefaults?.paypalConfigured ?? false
+  const paypalDefault = paymentDefaults?.paypalDefault ?? false
+  const [offerBank, setOfferBank] = useState(initialInvoice?.bank_transfer_offered ?? true)
+  const [offerCard, setOfferCard] = useState(initialInvoice?.card_payment_override ?? cardDefault)
+  const [offerPaypal, setOfferPaypal] = useState(initialInvoice?.paypal_payment_override ?? paypalDefault)
+  const onlineOffered = (cardConfigured && offerCard) || (paypalAvailable && offerPaypal)
   const [isRecurring, setIsRecurring] = useState(initialInvoice?.is_recurring ?? false)
   const [recurringInterval, setRecurringInterval] = useState<'month' | 'year'>(initialInvoice?.recurring_interval ?? 'month')
   const selectionSyncReadyRef = useRef(false)
   // Once the due date has been edited by hand it stops tracking the issue date.
+  function paymentChoicePayload(): Record<string, boolean | null> {
+    const out: Record<string, boolean | null> = {}
+    const card = offerCard === cardDefault ? null : offerCard
+    if (card !== null || initialInvoice?.card_payment_override != null) out.card_payment_override = card
+    const paypal = offerPaypal === paypalDefault ? null : offerPaypal
+    if (paypal !== null || initialInvoice?.paypal_payment_override != null) out.paypal_payment_override = paypal
+    const bank = offerBank || !onlineOffered
+    if (!bank || initialInvoice?.bank_transfer_offered === false) out.bank_transfer_offered = bank
+    return out
+  }
+
   const dueDateTouched = useRef(Boolean(initialInvoice?.due_date))
   const prevAccountIdRef = useRef(accountId)
 
@@ -352,7 +375,11 @@ export default function InvoiceForm({
     setBilledTimeEntryIds((current) => [...current, ...groups.flatMap((g) => g.entry_ids)])
   }
 
-  /** 'send' saves a draft, then opens the send dialog on the invoice page. */
+  /** A sent invoice being changed: saving makes a new revision. */
+  const revising = Boolean(initialInvoice && initialInvoice.status !== 'draft')
+  const nextRevision = (initialInvoice?.revision ?? 1) + 1
+
+  /** 'send' saves, then opens the send dialog on the invoice page. */
   async function submitInvoice(mode: 'draft' | 'sent' | 'edit' | 'send') {
     const nextStatus = mode === 'send' ? (initialInvoice ? 'edit' : 'draft') : mode
     const after = mode === 'send' ? '?send=1' : ''
@@ -433,12 +460,20 @@ export default function InvoiceForm({
         // Left out unless chosen, so saving works before the VAT codes migration.
         ...(vatCode ? { vat_code: vatCode } : initialInvoice?.vat_code ? { vat_code: null } : {}),
         remittance_account_id: effectiveRemittanceAccountId || null,
+        // Payment choices: null means "follow Settings". Left out when unchanged
+        // from the default, so saving works before the payment options migration.
+        ...paymentChoicePayload(),
         notes,
         line_items: outLineItems,
-        currency,
-        fx_rate_quote: isForeign ? quote : null,
-        fx_rate_source: isForeign ? fxSource.trim() || null : null,
-        fx_rate_date: isForeign ? fxDate.trim() || null : null,
+        // Currency and FX are frozen once sent, so a revision leaves them out.
+        ...(revising
+          ? {}
+          : {
+              currency,
+              fx_rate_quote: isForeign ? quote : null,
+              fx_rate_source: isForeign ? fxSource.trim() || null : null,
+              fx_rate_date: isForeign ? fxDate.trim() || null : null,
+            }),
         status: nextStatus === 'edit' ? initialInvoice?.status ?? 'draft' : nextStatus,
         is_recurring: isRecurring,
         recurring_interval: isRecurring ? recurringInterval : null,
@@ -546,8 +581,14 @@ export default function InvoiceForm({
       <PageHeader
         back={initialInvoice ? { href: `/invoicing/${initialInvoice.id}`, label: initialInvoice.invoice_number } : { href: '/invoicing', label: 'Invoices' }}
         eyebrow="Finance"
-        title={initialInvoice ? `Edit ${initialInvoice.invoice_number}` : 'New invoice'}
+        title={initialInvoice ? `${revising ? 'Revise' : 'Edit'} ${initialInvoice.invoice_number}` : 'New invoice'}
       />
+
+      {revising ? (
+        <div className="mb-5 rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-5 py-3 text-sm text-[color:var(--amber-strong)]">
+          This invoice has been sent. Saving makes it {initialInvoice?.invoice_number} rev {nextRevision}, with the same number and client link, and keeps a copy of the version the client already has. Send it again so they have the new version.
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0 space-y-5">
@@ -802,7 +843,7 @@ export default function InvoiceForm({
               </div>
               <label className="space-y-2">
                 <span className="field-label block">Currency</span>
-                <select value={currency} onChange={(event) => setCurrency(event.target.value)} className="os-select w-full">
+                <select value={currency} onChange={(event) => setCurrency(event.target.value)} disabled={revising} className="os-select w-full">
                   {SUPPORTED_CURRENCIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
@@ -837,7 +878,7 @@ export default function InvoiceForm({
                   <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
                     <label className="space-y-1">
                       <span className="field-label block">1 GBP = ? {currency}</span>
-                      <input type="number" min="0" step="0.0001" inputMode="decimal" value={fxQuote} onChange={(event) => setFxQuote(event.target.value)} placeholder="e.g. 1.3481" className="os-input w-full" />
+                      <input type="number" min="0" step="0.0001" inputMode="decimal" value={fxQuote} onChange={(event) => setFxQuote(event.target.value)} disabled={revising} placeholder="e.g. 1.3481" className="os-input w-full" />
                       {rateLooksWrong ? (
                         <span className="text-xs text-[color:var(--red-strong)]">That looks like an amount, not a rate. 1 GBP is about 1.3 {currency}.</span>
                       ) : null}
@@ -865,6 +906,46 @@ export default function InvoiceForm({
                   </select>
                 </label>
               ) : null}
+              <div className="space-y-2 md:col-span-2">
+                <span className="field-label block">How the client can pay</span>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <label className={`flex items-center gap-2 ${onlineOffered ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={offerBank || !onlineOffered}
+                      disabled={!onlineOffered}
+                      onChange={(event) => setOfferBank(event.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm text-[color:var(--text-2)]">Bank transfer</span>
+                  </label>
+                  <label className={`flex items-center gap-2 ${cardConfigured ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={cardConfigured && offerCard}
+                      disabled={!cardConfigured}
+                      onChange={(event) => setOfferCard(event.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm text-[color:var(--text-2)]">Card</span>
+                  </label>
+                  <label className={`flex items-center gap-2 ${paypalAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={paypalAvailable && offerPaypal}
+                      disabled={!paypalAvailable}
+                      onChange={(event) => setOfferPaypal(event.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm text-[color:var(--text-2)]">PayPal</span>
+                  </label>
+                </div>
+                <p className="text-xs text-[color:var(--text-3)]">
+                  {!onlineOffered
+                    ? 'Bank transfer stays on while no card or PayPal option is ticked, so the client always has a way to pay.'
+                    : 'Defaults come from Settings > Invoicing. Changes here apply to this invoice only.'}
+                </p>
+              </div>
               <label className="space-y-2">
                 <span className="field-label block">
                   PO number{poRequired ? <span className="text-[color:var(--red-strong)]"> *</span> : null}
@@ -934,9 +1015,9 @@ export default function InvoiceForm({
             {error ? <p className="mt-3 rounded-card bg-[var(--red-dim)] px-3 py-2 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
 
             <div className="mt-4 space-y-2">
-              {isDraft ? (
+              {isDraft || revising ? (
                 <button type="button" onClick={() => void submitInvoice('send')} disabled={busy} className="btn btn-primary w-full justify-center">
-                  {savingAs === 'send' ? 'Saving…' : 'Save and send'}
+                  {savingAs === 'send' ? 'Saving…' : revising ? 'Save revision and send' : 'Save and send'}
                 </button>
               ) : null}
               <button
@@ -945,7 +1026,7 @@ export default function InvoiceForm({
                 disabled={busy}
                 className="btn btn-ghost w-full justify-center"
               >
-                {savingAs === 'draft' || savingAs === 'edit' ? 'Saving…' : initialInvoice ? 'Save changes' : 'Save as draft'}
+                {savingAs === 'draft' || savingAs === 'edit' ? 'Saving…' : revising ? 'Save revision' : initialInvoice ? 'Save changes' : 'Save as draft'}
               </button>
               {!initialInvoice ? (
                 <button type="button" onClick={() => void submitInvoice('sent')} disabled={busy} className="btn btn-text w-full justify-center">

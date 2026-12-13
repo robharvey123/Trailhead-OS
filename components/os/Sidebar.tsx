@@ -228,6 +228,7 @@ const NAV_GROUPS: NavGroup[] = [
     header: 'Billing',
     items: [
       { href: '/quotes', label: 'Quotes', icon: <IconQuotes className={ICON_CLASS} />, match: (p) => p.startsWith('/quotes'), badgeKey: 'quotes' },
+      { href: '/contracts', label: 'Contracts', icon: <IconRfi className={ICON_CLASS} />, match: (p) => p.startsWith('/contracts') },
       { href: '/invoicing', label: 'Invoices', icon: <IconInvoicing className={ICON_CLASS} />, match: (p) => p.startsWith('/invoicing') },
       { href: '/retainers', label: 'Retainers', icon: <IconInvoicing className={ICON_CLASS} />, match: (p) => p.startsWith('/retainers') },
       { href: '/expenses', label: 'Expenses', icon: <IconExpenses className={ICON_CLASS} />, match: (p) => p.startsWith('/expenses') },

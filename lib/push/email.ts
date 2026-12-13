@@ -8,7 +8,7 @@ export interface NewMailPushItem {
 }
 
 /**
- * Fire a Web Push to every admin/owner when the gmail-sync cron ingests new
+ * Fire a Web Push to every admin/owner who turned on "New emails" (off by default) when the gmail-sync cron ingests new
  * inbound mail. The inbox is admin-only (email_logs RLS = is_admin()), so the
  * shared mailbox notifies the admins. Service-role reads; call fire-and-forget.
  * A shared `tag` collapses repeated alerts so a busy mailbox doesn't stack.
@@ -28,8 +28,8 @@ export async function dispatchNewMailPush(items: NewMailPushItem[]): Promise<voi
   const subject = (first.subject || '(no subject)').trim()
   const payload =
     items.length === 1
-      ? { title: `New email — ${sender}`, body: subject }
-      : { title: `${items.length} new emails`, body: `Latest — ${sender}: ${subject}` }
+      ? { title: `New email from ${sender}`, body: subject }
+      : { title: `${items.length} new emails`, body: `Latest from ${sender}: ${subject}` }
 
   await Promise.all(
     userIds.map((uid) =>

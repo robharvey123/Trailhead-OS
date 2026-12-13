@@ -24,7 +24,8 @@
     "test:growth-publish": "tsx scripts/growth-publish-guard.ts",
     "rfi:seed-sql": "tsx scripts/rfi-seed-sql.ts",
     "test": "vitest run",
-    "test:ci": "vitest run && npm run -s test:reports-leakage && npm run -s test:whatsapp-parser && npm run -s test:mcp-connector && npm run -s test:cowork-quotes"
+    "test:ci": "vitest run && npm run -s test:reports-leakage && npm run -s test:whatsapp-parser && npm run -s test:mcp-connector && npm run -s test:cowork-quotes",
+    "contracts:sql": "tsx scripts/contracts-seed-sql.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",

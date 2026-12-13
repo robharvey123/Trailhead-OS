@@ -49,7 +49,7 @@ export async function setPayPalCheckoutEnabled(enabled: boolean): Promise<void> 
   if (error) throw new Error(`Could not save the PayPal setting: ${error.message}. Run the PayPal migration in Supabase.`)
 }
 
-export async function paypalOfferedForInvoice(currency: string, viewerSignedIn: boolean): Promise<boolean> {
+export async function paypalOfferedForInvoice(currency: string, viewerSignedIn: boolean, override: boolean | null = null): Promise<boolean> {
   if (!paypalConfigured()) return false
   return resolvePayPalOffer({
     configured: true,
@@ -57,12 +57,8 @@ export async function paypalOfferedForInvoice(currency: string, viewerSignedIn: 
     sandbox: paypalIsSandbox(),
     currency,
     viewerSignedIn,
+    override,
   })
-}
-
-/** For the email and PDF copy, which clients read: live mode only. */
-export async function paypalOfferedToClients(currency: string): Promise<boolean> {
-  return paypalOfferedForInvoice(currency, false).catch(() => false)
 }
 
 // ── Orders ─────────────────────────────────────────────────────────────────

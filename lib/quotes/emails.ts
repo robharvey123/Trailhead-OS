@@ -107,6 +107,12 @@ export function chosenTitles(quote: PublicQuote, ids: readonly string[]): string
   return quote.items.filter((item) => set.has(item.id)).map((item) => item.title)
 }
 
+function attachedNote(proposal: boolean, agreement: string | null): string {
+  if (proposal && agreement) return `Your signed proposal and your signed ${agreement}, countersigned by Rob, are attached.`
+  if (agreement) return `Your signed ${agreement}, countersigned by Rob, is attached.`
+  return 'Your signed copy is attached.'
+}
+
 export async function sendSignerConfirmation(input: {
   to: string
   signerName: string
@@ -114,6 +120,8 @@ export async function sendSignerConfirmation(input: {
   acceptance: PublicQuoteAcceptance
   proposalUrl: string
   pdf?: { filename: string; content: Buffer }
+  /** The signed service agreement, attached alongside the proposal. */
+  agreement?: { title: string; filename: string; content: Buffer }
   /** Monthly retainer total (incl. VAT) when the client chose monthly lines. */
   monthlyTotal?: number
   /** Where the client sets up the Direct Debit for the monthly lines. */
@@ -153,10 +161,14 @@ ${quoteCard({
   sub: `${escapeHtml(titles.join(', '))}${monthly > 0 && input.acceptance.total > 0 ? `<br />then ${escapeHtml(gbp(monthly))} a month` : ''}${input.quote.vat_rate > 0 ? '<br />incl. VAT' : ''}`,
   inner: `${ddLine && input.directDebitUrl ? button(input.directDebitUrl, 'Set up Direct Debit') : ''}${button(input.proposalUrl, 'View your proposal')}<p style="margin:0;font-size:12px;color:${BRAND.slate}">Link: ${escapeHtml(input.proposalUrl)}</p>`,
 })}
-${input.pdf ? `<p style="margin:22px 0 0;font-size:12px;color:${BRAND.slate}">Your signed copy is attached.</p>` : ''}
+${input.pdf || input.agreement ? `<p style="margin:22px 0 0;font-size:12px;color:${BRAND.slate}">${escapeHtml(attachedNote(Boolean(input.pdf), input.agreement?.title ?? null))}</p>` : ''}
 <p style="margin:24px 0 0;font-size:12px;color:${BRAND.slate}">${escapeHtml(COMPANY.name)}. ${escapeHtml(COMPANY.registered)}, company number ${escapeHtml(COMPANY.number)}.</p>
 </div>`
 
+  const attachments = [
+    ...(input.pdf ? [{ filename: input.pdf.filename, content: input.pdf.content.toString('base64') }] : []),
+    ...(input.agreement ? [{ filename: input.agreement.filename, content: input.agreement.content.toString('base64') }] : []),
+  ]
   const { error } = await resend.emails.send({
     from: process.env.RESEND_FROM_EMAIL ?? DEFAULT_RESEND_FROM,
     to: [input.to],
@@ -164,7 +176,7 @@ ${input.pdf ? `<p style="margin:22px 0 0;font-size:12px;color:${BRAND.slate}">Yo
     subject: `Accepted: ${input.quote.title} (${input.quote.quote_number})`,
     html,
     text: [...lines, ...(ddLine && input.directDebitUrl ? [ddLine, `Set up Direct Debit: ${input.directDebitUrl}`] : []), '', `View your proposal: ${input.proposalUrl}`].join('\n\n'),
-    ...(input.pdf ? { attachments: [{ filename: input.pdf.filename, content: input.pdf.content.toString('base64') }] } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
   })
   if (error) console.error('[proposal] signer confirmation failed', error)
 }

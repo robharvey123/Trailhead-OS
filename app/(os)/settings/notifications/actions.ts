@@ -3,32 +3,21 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import type { NotificationSettings } from '@/lib/types'
+import { isNotificationKey, resolveNotificationSettings, type NotificationKey } from '@/lib/push/categories'
 
-const DEFAULTS: NotificationSettings = {
-  push_direct_message: true,
-  push_mention: true,
-  push_task_assigned: true,
-  push_new_email: true,
-  push_reminders: true,
-  email_reminders: true,
-}
-const VALID = new Set(Object.keys(DEFAULTS))
-
-/** Toggle one push category on the signed-in user's profile. */
+/** Turn one notification type on or off for the signed-in user. */
 export async function updateNotificationSetting(
-  category: keyof NotificationSettings,
+  category: NotificationKey,
   enabled: boolean
 ): Promise<{ error?: string }> {
-  if (!VALID.has(category)) return { error: 'Unknown setting' }
+  if (!isNotificationKey(category) || typeof enabled !== 'boolean') return { error: 'Unknown setting' }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not signed in' }
 
   const { data: prof } = await supabase.from('profiles').select('notification_settings').eq('id', user.id).maybeSingle()
-  const current = (prof?.notification_settings as NotificationSettings | null) ?? DEFAULTS
-  const next = { ...DEFAULTS, ...current, [category]: enabled }
+  const next = { ...resolveNotificationSettings(prof?.notification_settings), [category]: enabled }
 
   // profiles self-writes go through the service role (matches updateDisplayName).
   const admin = createAdminClient()
@@ -36,5 +25,6 @@ export async function updateNotificationSetting(
   if (error) return { error: error.message }
 
   revalidatePath('/settings/notifications')
+  revalidatePath('/sales/settings')
   return {}
 }

@@ -300,6 +300,7 @@ export async function runRetainers(today: string): Promise<RunResult> {
             pushTitle: 'Retainer invoice to send',
             pushBody: `${retainer.title}, ${periodLabel(billingDate)}`,
             tag: `retainer:${retainer.id}:${billingDate}`,
+            category: 'push_invoices',
           })
         }
       } catch (err) {
