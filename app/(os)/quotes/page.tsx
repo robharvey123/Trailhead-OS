@@ -25,7 +25,7 @@ export default async function QuotesPage({
   const ids = quotes.map((q) => q.id)
   const [acceptRes, eventRes] = ids.length
     ? await Promise.all([
-        supabase.from('quote_acceptances').select('quote_id, signer_name, accepted_at, total, meta').in('quote_id', ids),
+        supabase.from('quote_acceptances').select('quote_id, signer_name, accepted_at, total, meta, selected_line_item_ids').in('quote_id', ids),
         supabase
           .from('quote_events')
           .select('quote_id, type, created_at')
@@ -36,13 +36,21 @@ export default async function QuotesPage({
       ])
     : [{ data: [] }, { data: [] }]
 
-  type AcceptRow = { quote_id: string; signer_name: string; accepted_at: string; total: number | string; meta: Record<string, unknown> | null }
+  type AcceptRow = {
+    quote_id: string
+    signer_name: string
+    accepted_at: string
+    total: number | string
+    meta: Record<string, unknown> | null
+    selected_line_item_ids: unknown
+  }
   const acceptances: QuoteListAcceptance[] = ((acceptRes.data ?? []) as AcceptRow[]).map((a) => ({
     quote_id: a.quote_id,
     signer_name: a.signer_name,
     accepted_at: a.accepted_at,
     total: Number(a.total) || 0,
     manual: Boolean(a.meta?.manual),
+    selected_line_item_ids: Array.isArray(a.selected_line_item_ids) ? a.selected_line_item_ids.map(String) : null,
   }))
   const events = (eventRes.data ?? []) as QuoteListEvent[]
 

@@ -57,8 +57,8 @@ export type PublishResult =
 
 /**
  * Publish: run the gate, mint a 256-bit token unless one exists (or
- * regenerate is asked), stamp published_at, move draft/review to sent with
- * sent_at, and log 'published'. Idempotent for an already published quote.
+ * regenerate is asked), stamp published_at and log 'published'. The status is
+ * left alone: a published draft is still a draft until it is sent. Idempotent for an already published quote.
  */
 export async function publishQuote(quoteId: string, options: { regenerate?: boolean } = {}): Promise<PublishResult> {
   const { data, error } = await supabaseService
@@ -80,15 +80,28 @@ export async function publishQuote(quoteId: string, options: { regenerate?: bool
 
   const token = randomBytes(32).toString('base64url')
   const now = new Date().toISOString()
+  // Publishing only makes the link live. It does not mark the quote as sent:
+  // that happens when it is emailed from the OS (markQuoteSent) or Rob marks it
+  // sent by hand, so opening the link to check it never claims it went out.
   const patch: Record<string, unknown> = { public_token: token, published_at: now }
-  if (quote.status !== 'sent') patch.status = 'sent'
-  if (!quote.sent_at) patch.sent_at = now
 
   const { error: updateError } = await supabaseService.from('quotes').update(patch).eq('id', quoteId)
   if (updateError) throw new Error(updateError.message || 'Failed to publish quote')
 
   await logQuoteEvent(quoteId, 'published', { regenerated: Boolean(quote.public_token) })
   return { ok: true, public_url: proposalUrl(token), token, already: false }
+}
+
+/**
+ * The quote has gone to the client: a draft or ready-to-send quote moves to
+ * sent and sent_at is stamped once. Called after the OS email is delivered to
+ * Resend, and by "Mark as sent".
+ */
+export async function markQuoteSent(quoteId: string): Promise<void> {
+  const now = new Date().toISOString()
+  const { error } = await supabaseService.from('quotes').update({ status: 'sent' }).eq('id', quoteId).in('status', ['draft', 'review'])
+  if (error) throw new Error(error.message || 'Failed to mark quote sent')
+  await supabaseService.from('quotes').update({ sent_at: now }).eq('id', quoteId).is('sent_at', null)
 }
 
 /** Kill the public link. The page then answers with the same 404 as any bad token. */

@@ -18,6 +18,8 @@ export interface QuoteListAcceptance {
   accepted_at: string
   total: number
   manual: boolean
+  /** Lines the client accepted, to work out the agreed monthly fee. */
+  selected_line_item_ids?: string[] | null
 }
 
 export interface QuoteListEvent {
@@ -58,8 +60,10 @@ export interface QuoteRow {
   clientSub: string | null
   accountId: string | null
   currency: string
-  /** Total at the default selection, or the accepted total once accepted. */
+  /** One-off total at the default selection, or the accepted total once accepted. */
   value: number
+  /** Monthly (retainer) total incl. VAT at the same selection; 0 when there are no monthly lines. */
+  monthly: number
   /** Total with every optional item switched on, when that is higher. */
   maxValue: number | null
   hasOptional: boolean
@@ -87,6 +91,10 @@ export interface QuoteRow {
 
 export interface QuoteKpis {
   open: CurrencyAmounts
+  /** Monthly fees on open quotes, kept apart from the one-off amounts. */
+  openMonthly: CurrencyAmounts
+  expiringMonthly: CurrencyAmounts
+  won90Monthly: CurrencyAmounts
   openCount: number
   openViewed: number
   expiring: CurrencyAmounts
@@ -125,13 +133,16 @@ export function quoteStageOf(quote: Pick<Quote, 'status' | 'valid_until'>, today
 }
 
 /** Totals a quote can show: at the default selection, and with every option on. */
-export function quoteValues(quote: Pick<Quote, 'line_items' | 'scope' | 'vat_rate'>): { value: number; maxValue: number; hasOptional: boolean } {
+export function quoteValues(
+  quote: Pick<Quote, 'line_items' | 'scope' | 'vat_rate'>,
+  acceptedIds?: readonly string[] | null
+): { value: number; monthly: number; maxValue: number; hasOptional: boolean } {
   const items = buildPublicItems(quote.line_items ?? [], quote.scope ?? [])
   const vat = Number(quote.vat_rate) || 0
-  const value = selectionTotals(items, defaultSelection(items), vat).total
+  const chosen = selectionTotals(items, acceptedIds ? [...acceptedIds] : defaultSelection(items), vat)
   const optional = items.filter((i) => i.optional)
   const maxValue = selectionTotals(items, optional.map((i) => i.id), vat).total
-  return { value, maxValue, hasOptional: optional.length > 0 }
+  return { value: chosen.total, monthly: roundMoney(chosen.monthly.total), maxValue, hasOptional: optional.length > 0 }
 }
 
 export function buildQuoteRows(input: {
@@ -149,7 +160,8 @@ export function buildQuoteRows(input: {
   return input.quotes.map((quote) => {
     const stage = quoteStageOf(quote, input.today)
     const acceptance = acceptanceBy.get(quote.id) ?? null
-    const values = quoteValues(quote)
+    const accepted = stage === 'accepted' && acceptance
+    const values = quoteValues(quote, accepted && Array.isArray(acceptance.selected_line_item_ids) ? acceptance.selected_line_item_ids : null)
     const value = stage === 'accepted' && acceptance ? roundMoney(Number(acceptance.total) || 0) : values.value
     const names = input.names.get(quote.id) ?? { client: null, sub: null }
     const validUntil = quote.valid_until ? quote.valid_until.slice(0, 10) : null
@@ -229,6 +241,7 @@ export function buildQuoteRows(input: {
       accountId: quote.account_id ?? null,
       currency: 'GBP',
       value,
+      monthly: values.monthly,
       maxValue: values.hasOptional && values.maxValue > values.value + 0.005 && (stage === 'open' || stage === 'draft') ? values.maxValue : null,
       hasOptional: values.hasOptional,
       stage,
@@ -256,6 +269,9 @@ export function buildQuoteKpis(rows: QuoteRow[], today: string): QuoteKpis {
   const open = new Map<string, number>()
   const expiring = new Map<string, number>()
   const won = new Map<string, number>()
+  const openMonthly = new Map<string, number>()
+  const expiringMonthly = new Map<string, number>()
+  const wonMonthly = new Map<string, number>()
   let openCount = 0
   let openViewed = 0
   let expiringCount = 0
@@ -271,13 +287,15 @@ export function buildQuoteKpis(rows: QuoteRow[], today: string): QuoteKpis {
     // An archived quote is filed away, so it is not "awaiting reply", but an
     // archived win still counts towards the 90-day win numbers.
     if (row.stage === 'open' && !row.archived) {
-      addTo(open, row.currency, row.value)
+      if (row.value > 0) addTo(open, row.currency, row.value)
+      if (row.monthly > 0) addTo(openMonthly, row.currency, row.monthly)
       openCount += 1
       if (row.views > 0) openViewed += 1
       if (row.validUntil) {
         const d = daysBetween(today, row.validUntil)
         if (d >= 0 && d <= 7) {
-          addTo(expiring, row.currency, row.value)
+          if (row.value > 0) addTo(expiring, row.currency, row.value)
+          if (row.monthly > 0) addTo(expiringMonthly, row.currency, row.monthly)
           expiringCount += 1
           soonestDays = soonestDays === null ? d : Math.min(soonestDays, d)
         }
@@ -286,7 +304,8 @@ export function buildQuoteKpis(rows: QuoteRow[], today: string): QuoteKpis {
     if ((row.stage === 'accepted' || row.stage === 'declined' || row.stage === 'expired') && row.decidedOn && row.decidedOn >= since) {
       decided90 += 1
       if (row.stage === 'accepted') {
-        addTo(won, row.currency, row.value)
+        if (row.value > 0) addTo(won, row.currency, row.value)
+        if (row.monthly > 0) addTo(wonMonthly, row.currency, row.monthly)
         won90Count += 1
       }
     }
@@ -294,6 +313,9 @@ export function buildQuoteKpis(rows: QuoteRow[], today: string): QuoteKpis {
 
   return {
     open: sortCurrencies(open),
+    openMonthly: sortCurrencies(openMonthly),
+    expiringMonthly: sortCurrencies(expiringMonthly),
+    won90Monthly: sortCurrencies(wonMonthly),
     openCount,
     openViewed,
     expiring: sortCurrencies(expiring),

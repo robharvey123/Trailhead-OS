@@ -57,7 +57,7 @@ describe('quoteValues', () => {
         { id: 'b', description: 'Extra', qty: 1, unit_price: 50, type: 'fixed', optional: true, default_selected: false },
       ],
     })
-    expect(v).toEqual({ value: 100, maxValue: 150, hasOptional: true })
+    expect(v).toEqual({ value: 100, monthly: 0, maxValue: 150, hasOptional: true })
   })
 })
 
@@ -127,5 +127,35 @@ describe('archived quotes', () => {
     const kpis = buildQuoteKpis(list, TODAY)
     expect(kpis.openCount).toBe(1)
     expect(kpis.won90Count).toBe(1)
+  })
+})
+
+describe('monthly-only quotes', () => {
+  const monthlyLine = { id: 'm', description: 'SEO and maintenance', qty: 1, unit_price: 75, type: 'fixed' as const, billing: 'monthly' as const }
+
+  it('carries the monthly fee alongside a zero one-off value', () => {
+    const [row] = rows([q({ id: 'm1', vat_rate: 0, line_items: [monthlyLine] })])
+    expect(row.value).toBe(0)
+    expect(row.monthly).toBe(75)
+  })
+
+  it('keeps monthly fees out of the one-off KPI amounts', () => {
+    const r = rows([
+      q({ id: 'm1', vat_rate: 0, line_items: [monthlyLine] }),
+      q({ id: 'b1', vat_rate: 0, line_items: [{ id: 'l1', description: 'Build', qty: 1, unit_price: 1000, type: 'fixed' }, monthlyLine] }),
+    ])
+    const k = buildQuoteKpis(r, TODAY)
+    expect(k.open).toEqual([{ currency: 'GBP', amount: 1000 }])
+    expect(k.openMonthly).toEqual([{ currency: 'GBP', amount: 150 }])
+    expect(k.openCount).toBe(2)
+  })
+
+  it('uses the accepted selection for the agreed monthly fee', () => {
+    const [row] = rows(
+      [q({ id: 'm2', status: 'accepted', vat_rate: 20, line_items: [monthlyLine] })],
+      [{ quote_id: 'm2', signer_name: 'Lee', accepted_at: '2027-01-10T10:00:00Z', total: 0, manual: false, selected_line_item_ids: ['m'] }]
+    )
+    expect(row.value).toBe(0)
+    expect(row.monthly).toBe(90)
   })
 })

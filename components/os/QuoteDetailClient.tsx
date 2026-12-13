@@ -10,6 +10,7 @@ import QuoteDocument from '@/components/quote/QuoteDocument'
 import type { CompanySettings } from '@/lib/company-settings'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
+import { priceLine } from '@/lib/quotes/price-shape'
 import type { QuoteRow } from '@/lib/quotes/list'
 import { buildPublicItems } from '@/lib/quotes/projection'
 import { defaultSelection } from '@/lib/quotes/selection'
@@ -412,7 +413,15 @@ export default function QuoteDetailClient({
         router.refresh()
       }
       await navigator.clipboard.writeText(link)
-      toast.success(stage === 'draft' ? 'Client link copied. The quote is now marked as sent.' : 'Client link copied')
+      if (stage === 'draft') {
+        // Publishing no longer marks the quote sent. Offer it, for a link shared by hand.
+        toast.success('Client link copied', {
+          description: 'Still a draft. Mark it as sent once you have shared the link.',
+          action: { label: 'Mark as sent', onClick: () => void handleQuoteSent() },
+        })
+      } else {
+        toast.success('Client link copied')
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not copy the link')
     } finally {
@@ -430,7 +439,7 @@ export default function QuoteDetailClient({
   const sentAt = quoteState.sent_at ?? quoteState.published_at ?? null
   const steps = [
     { label: 'Created', at: shortDate(quoteState.created_at), done: true },
-    { label: 'Sent', at: shortDate(sentAt) ?? (stage !== 'draft' ? 'Yes' : null), done: stage !== 'draft' },
+    { label: 'Sent', at: stage !== 'draft' ? shortDate(sentAt) ?? 'Yes' : null, done: stage !== 'draft' },
     { label: 'Viewed', at: shortDate(quoteState.first_viewed_at), done: Boolean(quoteState.first_viewed_at) },
     stage === 'accepted'
       ? { label: quoteState.status === 'converted' ? 'Invoiced' : 'Accepted', at: shortDate(row.decidedOn), done: true }
@@ -446,7 +455,7 @@ export default function QuoteDetailClient({
   const followUp = `Hi${firstName ? ` ${firstName}` : ''},\n\nJust a quick nudge on the proposal for ${quoteState.title}.${quoteState.valid_until ? ` It is valid until ${formatInvoiceDate(quoteState.valid_until.slice(0, 10))}, and` : ' You'} can accept it online in a couple of clicks.\n\nAny questions, just reply.\n\nBest,\nRob`
 
   const amountLabel =
-    stage === 'accepted' ? 'Accepted total' : stage === 'declined' ? 'Declined' : stage === 'expired' ? 'Expired quote' : stage === 'open' ? 'Awaiting reply' : 'Quote total'
+    stage === 'accepted' ? (row.value <= 0 && row.monthly > 0 ? 'Accepted monthly fee' : 'Accepted total') : stage === 'declined' ? 'Declined' : stage === 'expired' ? 'Expired quote' : stage === 'open' ? 'Awaiting reply' : 'Quote total'
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
@@ -663,7 +672,7 @@ export default function QuoteDetailClient({
               {live ? (
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--accent)] bg-[var(--accent-dim)] px-4 py-3">
                   <div>
-                    <p className="text-sm font-semibold text-[color:var(--text)]">Accept {formatMoney(row.value, 'GBP')} online</p>
+                    <p className="text-sm font-semibold text-[color:var(--text)]">Accept {priceLine(row.value, row.monthly)} online</p>
                     <p className="text-xs text-[color:var(--text-2)]">
                       {clientPage.publicUrl
                         ? 'The client switches options on or off and accepts on their page. The link is on the PDF and email.'
@@ -877,8 +886,12 @@ export default function QuoteDetailClient({
                 stage === 'accepted' ? 'text-[color:var(--emerald-strong)]' : stage === 'declined' || stage === 'expired' ? 'text-[color:var(--text-3)]' : 'text-[color:var(--text)]'
               }`}
             >
-              {formatMoney(row.value, 'GBP')}
+              {formatMoney(row.value <= 0 && row.monthly > 0 ? row.monthly : row.value, 'GBP')}
+              {row.value <= 0 && row.monthly > 0 ? <span className="ml-1.5 text-base font-medium text-[color:var(--text-2)]">a month</span> : null}
             </p>
+            {row.value > 0 && row.monthly > 0 ? (
+              <p className="mt-0.5 text-sm font-medium text-[color:var(--text-2)]">then {formatMoney(row.monthly, 'GBP')} a month</p>
+            ) : null}
             {row.maxValue !== null ? (
               <p className="mt-0.5 text-xs text-[color:var(--text-3)]">Up to {formatMoney(row.maxValue, 'GBP')} with every option</p>
             ) : (

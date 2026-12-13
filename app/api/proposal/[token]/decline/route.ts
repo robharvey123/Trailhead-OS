@@ -36,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     .from('quotes')
     .update({ status: 'declined' })
     .eq('id', ctx.quoteId)
-    .eq('status', 'sent')
+    .in('status', ['sent', 'draft', 'review'])
     .is('deleted_at', null)
     .select('id')
   if (error) {

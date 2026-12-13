@@ -108,7 +108,8 @@ export async function getProposalContextByToken(token: string | null | undefined
   }
   const raw = data as unknown as RawRow | null
   if (!raw || raw.public_token !== token) return null
-  if (raw.status === 'draft' || raw.status === 'review') return null
+  // A token only exists once Rob publishes (revoke clears it), so a published
+  // draft is viewable: publishing no longer marks the quote as sent.
   return buildContext(raw)
 }
 
