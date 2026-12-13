@@ -85,3 +85,20 @@ export function CancelBookingButton({ id }: { id: string }) {
     </div>
   )
 }
+
+/** A booking link to send: the address, Copy and Open. */
+export function ShareLink({ label, hint, url }: { label: string; hint?: string; url: string }) {
+  return (
+    <div className="grid gap-1.5 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-[var(--text)]">{label}</div>
+        {hint ? <div className="text-xs text-[var(--text-3)]">{hint}</div> : null}
+      </div>
+      <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="os-input mono w-full min-w-0 text-xs" aria-label={`${label} link`} />
+      <div className="flex gap-2">
+        <CopyLink url={url} />
+        <a href={url} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm no-underline">Open</a>
+      </div>
+    </div>
+  )
+}

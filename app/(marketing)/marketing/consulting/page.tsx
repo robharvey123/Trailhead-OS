@@ -5,8 +5,13 @@ import PlanIcon from '@/components/marketing/PlanIcon'
 import PlateSlot from '@/components/marketing/PlateSlot'
 import Reveal from '@/components/marketing/Reveal'
 import { BreadcrumbJsonLd, ProfessionalServiceJsonLd } from '@/components/JsonLd'
-import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
+import { appOrigin, buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { absoluteUrl, buildMetadata } from '@/lib/seo'
+import { brandBookingUrl } from '@/lib/booking/types'
+
+// The consulting calls on Rob's booking page (Settings > Booking page). A brand
+// link, so renaming a call in the OS never breaks this button.
+const BOOK_CALL = brandBookingUrl(appOrigin(), 'rob', 'trailhead')
 
 export const metadata: Metadata = buildMetadata({
   title: 'Trailhead Commercial: NGP & FMCG Consulting',
@@ -254,11 +259,14 @@ export default async function ConsultingPage() {
               each of them work.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <a href={BOOK_CALL} className="flash justify-center">
+                Book a free call
+              </a>
               <Link
                 href={buildMarketingHref('/contact?track=commercial', isLocalhost)}
-                className="flash justify-center"
+                className="flash-ghost justify-center"
               >
-                Start a conversation
+                Send a message
               </Link>
               <Link
                 href={buildMarketingHref('/studio', isLocalhost)}
@@ -623,13 +631,16 @@ export default async function ConsultingPage() {
               <p className="plan-data text-[var(--ink-3)]">
                 NO FEE FOR THE FIRST CONVERSATION
               </p>
-              <div className="ticket-rule">
+              <div className="ticket-rule flex flex-wrap items-center gap-x-5 gap-y-3">
+                <a href={BOOK_CALL} className="flash">
+                  Book a free 30 minute call
+                  <PlanIcon name="right" />
+                </a>
                 <Link
                   href={buildMarketingHref('/contact?track=commercial', isLocalhost)}
-                  className="flash"
+                  className="plan-body plan-body-sm underline underline-offset-4"
                 >
-                  Start a conversation
-                  <PlanIcon name="right" />
+                  or send a message
                 </Link>
               </div>
             </div>
