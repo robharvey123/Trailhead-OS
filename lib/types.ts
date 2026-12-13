@@ -1,3 +1,4 @@
+import type { NotificationSettings } from '@/lib/push/categories'
 export type WorkstreamColour =
   | 'teal'
   | 'amber'
@@ -331,14 +332,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   team: 'Team member',
 }
 
-export interface NotificationSettings {
-  push_direct_message: boolean
-  push_mention: boolean
-  push_task_assigned: boolean
-  push_new_email: boolean
-  push_reminders: boolean
-  email_reminders: boolean
-}
+export type { NotificationSettings } from '@/lib/push/categories'
 
 export interface Profile {
   id: string

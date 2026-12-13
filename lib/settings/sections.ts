@@ -61,7 +61,14 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     slug: 'account',
     label: 'Your account',
-    description: 'Your name, sign-in and notifications.',
+    description: 'Your name, sign-in and role.',
+    group: 'You',
+    adminOnly: false,
+  },
+  {
+    slug: 'notifications',
+    label: 'Notifications',
+    description: 'Which push alerts reach your phone and computer.',
     group: 'You',
     adminOnly: false,
   },

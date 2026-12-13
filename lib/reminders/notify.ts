@@ -2,6 +2,7 @@ import { BRAND, EMAIL_FONT } from '@/lib/brand'
 import { DEFAULT_RESEND_FROM, resend } from '@/lib/email/resend'
 import { escapeHtml } from '@/lib/escape-html'
 import { pushToUser } from '@/lib/push/server'
+import { resolveNotificationSettings } from '@/lib/push/categories'
 import { appOrigin } from '@/lib/site'
 import { supabaseService } from '@/lib/supabase/service'
 
@@ -101,7 +102,7 @@ export async function sendDueReminders(now: Date = new Date(), limit = 50): Prom
         supabaseService.from('profiles').select('notification_settings').eq('id', userId).maybeSingle(),
         supabaseService.from('workspace_members').select('workspace_id').eq('user_id', userId).limit(1).maybeSingle(),
       ])
-      const settings = (profile?.notification_settings ?? {}) as Record<string, boolean>
+      const settings = resolveNotificationSettings(profile?.notification_settings)
 
       await Promise.allSettled([
         pushToUser(userId, { title: row.title, body: body.slice(0, 180), url: path, tag: `reminder:${row.id}`, category: 'push_reminders' }),
@@ -115,7 +116,7 @@ export async function sendDueReminders(now: Date = new Date(), limit = 50): Prom
               link: path,
             })
           : Promise.resolve(),
-        settings.email_reminders === false ? Promise.resolve(false) : sendEmail(userId, row, who, path),
+        !settings.email_reminders ? Promise.resolve(false) : sendEmail(userId, row, who, path),
       ])
       sent++
     } catch (err) {

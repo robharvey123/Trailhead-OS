@@ -78,6 +78,7 @@ export async function recordInvoiceView(input: {
         pushTitle: `${who} opened ${input.invoiceNumber}`,
         pushBody: 'First view of the invoice page',
         tag: `invoice:${input.invoiceId}:opened`,
+        category: 'push_invoices',
       })
     }
   } catch (err) {

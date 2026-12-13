@@ -25,7 +25,8 @@ export const publicRoutePrefixes = ['/report', '/proposal', '/pay', '/direct-deb
 // seat off the 30-odd service-role API routes and every finance page.
 // /api/gmail and /api/inbox run in the seat's own mailbox (withMailbox) under RLS;
 // /api/auth/google lets a seat connect their own Google account.
-export const SALES_ALLOWED_PREFIXES = ['/sales', '/api/sales', '/auth', '/logout', '/api/gmail', '/api/inbox', '/api/auth/google']
+// /api/push stores the seat's own browser subscription (RLS: user_id = auth.uid()).
+export const SALES_ALLOWED_PREFIXES = ['/sales', '/api/sales', '/auth', '/logout', '/api/gmail', '/api/inbox', '/api/auth/google', '/api/push']
 export const SALES_HOME = '/sales/dashboard'
 // /api/cron/* is invoked by Vercel Cron with no session cookie, so the middleware
 // must not redirect it to /login (that 307 silently blocked every cron since the
