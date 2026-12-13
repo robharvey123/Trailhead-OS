@@ -210,3 +210,12 @@ describe('PayPal in the ledger', () => {
     expect(balance('9999')).toBe(0)
   })
 })
+
+describe('isReportingNotEnabled', () => {
+  it('only matches the Transaction search refusal', async () => {
+    const { PayPalError, REPORTING_NOT_ENABLED, isReportingNotEnabled } = await import('./client')
+    expect(isReportingNotEnabled(new PayPalError('x', 403, REPORTING_NOT_ENABLED))).toBe(true)
+    expect(isReportingNotEnabled(new PayPalError('x', 403, 'NOT_AUTHORIZED'))).toBe(false)
+    expect(isReportingNotEnabled(new Error('x'))).toBe(false)
+  })
+})

@@ -1313,13 +1313,15 @@ body {
   .thmock .sales-shell textarea,
   .thmock .sales-shell select { font-size: 16px; }
 
-  /* Same technique as above, scaled up: a 24px glyph inside a 44px hit box.
-     Layout does grow by 20px here — that is the intended trade on a phone. */
+  /* Touch: a plain 24px checkbox, no transparent-border hit box. iOS and
+     iPadOS Safari paint a native checkbox across its whole border box, so the
+     border trick drew an empty 44px bordered square (the blank box beside
+     the Mail folders button). 24px clears the minimum target on its own. */
   .thmock input[type="checkbox"] {
     width: 24px;
     height: 24px;
-    border-width: 10px;
-    margin: -10px;
+    border: 0;
+    margin: 0;
   }
 }
 

@@ -94,9 +94,15 @@ export async function listThreads(
     const lastInbound = msgs.find((m) => m.direction === 'inbound')
     const account = msgs.find((m) => m.account)?.account ?? null
     const contact = msgs.find((m) => m.contact)?.contact ?? null
-    // A thread is "in inbox" if any of its messages still carries the INBOX label.
-    const inInbox = msgs.some((m) => (m.labels ?? []).includes('INBOX'))
-    const inTrash = msgs.some((m) => (m.labels ?? []).includes('TRASH'))
+    // Gmail semantics: trashing one message does not trash the thread. A
+    // thread is in Trash only when every message is trashed; otherwise its
+    // state comes from the messages that are still live. (Counting any one
+    // trashed message hid a whole thread of new unread mail from the Inbox.)
+    const isTrashed = (m: Row) => (m.labels ?? []).includes('TRASH')
+    const inTrash = msgs.every(isTrashed)
+    const live = inTrash ? msgs : msgs.filter((m) => !isTrashed(m))
+    // A thread is "in inbox" if any live message still carries the INBOX label.
+    const inInbox = live.some((m) => (m.labels ?? []).includes('INBOX'))
     const hasAttachments = msgs.some((m) => (m.attachments ?? []).length > 0)
     threads.push({
       gmail_thread_id: key,
@@ -113,7 +119,7 @@ export async function listThreads(
       from_address: lastInbound?.from_address ?? latest.from_address,
       last_at: tsOf(latest),
       message_count: msgs.length,
-      is_unread: msgs.some((m) => m.is_unread),
+      is_unread: live.some((m) => m.is_unread),
       is_starred: msgs.some((m) => m.is_starred),
       in_inbox: inInbox,
       match_method: (latest.match_method as EmailMatchMethod) ?? null,
