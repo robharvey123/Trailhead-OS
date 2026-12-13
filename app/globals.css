@@ -1351,3 +1351,23 @@ body {
 
   /* The marketing reveal is handled in the block near the top of this file. */
 }
+
+/* ---- full view (z 45/46: above the sidebar, below modals at 50+ so Forward and Pop out compose still show) ----
+   Double click a thread (or "Full view" in the reader) and the conversation
+   opens over the mail like an Apple Mail message window: every message open,
+   list still behind it. Close with ✕, Back, Esc or a click outside. */
+.thmock .thread-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
+.thmock .thread-summary-btn { border: none; background: none; padding: 0; font-size: 12px; font-weight: 600; color: var(--accent-strong); cursor: pointer; }
+.thmock .thread-summary-btn:hover { text-decoration: underline; }
+.thmock .full-view-scrim { position: fixed; inset: 0; z-index: 45; border: none; padding: 0; background: rgb(15 23 42 / 0.45); cursor: default; }
+.thmock .inbox.full-view .reader {
+  display: flex; position: fixed; z-index: 46;
+  top: 24px; bottom: 24px; left: 50%; transform: translateX(-50%);
+  width: min(1120px, calc(100vw - 48px));
+  border: 1px solid var(--border); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
+}
+.thmock .full-view-close { font-size: 15px; }
+@media (max-width: 759px) {
+  .thmock .inbox.full-view .reader { top: 0; bottom: 0; width: 100vw; border-radius: 0; border: none; }
+}
