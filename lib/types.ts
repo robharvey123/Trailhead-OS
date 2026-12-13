@@ -2139,7 +2139,7 @@ export interface SeoLinkTarget {
 
 // ── WhatsApp conversations ────────────────────────────
 
-export type WhatsAppMessageSource = 'business_api' | 'history_backfill' | 'manual_import' | 'personal_export' | 'cowork_capture'
+export type WhatsAppMessageSource = 'business_api' | 'history_backfill' | 'manual_import' | 'personal_export' | 'cowork_capture' | 'live_bridge'
 export type WhatsAppMessageType = 'text' | 'media' | 'system'
 export type WhatsAppPrecision = 'exact' | 'minute' | 'day'
 export type WhatsAppDirection = 'inbound' | 'outbound'
@@ -2153,6 +2153,8 @@ export interface WhatsAppConversation {
   engagement_id: string | null
   is_personal: boolean
   client_visible: boolean
+  /** Live bridge chats (self-hosted WAHA): visible to the owner role only (RLS). */
+  owner_only?: boolean
   last_message_at: string | null
   created_at: string
   updated_at: string
@@ -2165,6 +2167,8 @@ export interface WhatsAppParticipant {
   normalised_name: string
   contact_id: string | null
   is_self: boolean
+  /** WhatsApp id on the live bridge ('447700900123@s.whatsapp.net'); null for imports. */
+  wa_id?: string | null
   joined_at: string | null
   left_at: string | null
   created_at: string
