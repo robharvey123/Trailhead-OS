@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import ProposalView from '@/components/proposal/ProposalView'
+import ProposalView, { type ProposalAgreement } from '@/components/proposal/ProposalView'
+import { loadProposalContractSetup } from '@/lib/contracts/proposal'
 import { canReadQuote } from '@/lib/quotes/os-access'
 import { getPublicQuoteById } from '@/lib/quotes/public'
 import { initialSelection } from '@/lib/quotes/selection'
@@ -38,6 +39,16 @@ export default async function ProposalPreviewPage({
   // quote's status today, so drafts look exactly as they will once sent.
   const quote = { ...ctx.publicQuote, state: 'open' as const, acceptance: null }
   const rawSel = typeof query.sel === 'string' ? query.sel : null
+  const setup = await loadProposalContractSetup(id).catch(() => null)
+  const agreement: ProposalAgreement | null = setup
+    ? {
+        title: setup.template.title,
+        signatoryName: setup.settings.signatory_name,
+        prefill: setup.prefill,
+        signedPdfHref: null,
+        minimumTermMonths: setup.terms.initial_term_months,
+      }
+    : null
 
   return (
     <ProposalView
@@ -45,6 +56,7 @@ export default async function ProposalPreviewPage({
       token={null}
       initialSelected={initialSelection(rawSel, quote.items)}
       mode="preview"
+      agreement={agreement}
       contact={{ phoneLabel: WHATSAPP_NUMBER, phoneHref: `tel:${WHATSAPP_NUMBER.replace(/\s+/g, '')}`, whatsappHref: WHATSAPP_HREF }}
     />
   )

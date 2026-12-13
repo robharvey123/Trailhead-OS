@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PublicQuote } from '@/lib/types'
 import { gbp, longDate, noteLines, shortDate } from '@/lib/quotes/format'
 import { selectionTotals } from '@/lib/quotes/selection'
+import { minimumTermNote, priceShape } from '@/lib/quotes/price-shape'
 import AcceptDialog from './AcceptDialog'
 import DeclineLink from './DeclineLink'
 import FeatureCard from './FeatureCard'
@@ -37,6 +38,8 @@ export interface ProposalAgreement {
   prefill: { legal_name: string; company_number: string; address: string; email: string }
   /** Accepted and signed: where the client downloads their signed copy. */
   signedPdfHref: string | null
+  /** Minimum term on the agreement in months; 0 or null is rolling monthly. */
+  minimumTermMonths?: number | null
 }
 
 const STEPS = ['Accept online', 'We confirm the start date', 'Built and reviewed with you', 'Signed off']
@@ -63,6 +66,10 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
   const pricedTotal = paidItems.length
   const pricedChosen = paidItems.filter((item) => totals.counted_ids.includes(item.id)).length
   const animatedTotal = useCountUp(totals.total)
+  const animatedMonthly = useCountUp(totals.monthly.total)
+  const shape = priceShape(totals.total, totals.monthly.total)
+  const termNote = minimumTermNote(agreement?.minimumTermMonths)
+  const featureNote = `${pricedChosen} of ${pricedTotal} features`
 
   // Keep the choice in the URL so a refresh or a forwarded link keeps it.
   useEffect(() => {
@@ -116,6 +123,9 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
       subtotal={totals.subtotal}
       vat={totals.vat_amount}
       total={totals.total}
+      monthlySubtotal={totals.monthly.subtotal}
+      monthlyVat={totals.monthly.vat_amount}
+      termNote={termNote}
       animatedTotal={animatedTotal}
       monthly={totals.monthly.total}
       mode={mode}
@@ -175,13 +185,43 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
           ) : null}
 
           <div className="mt-6 flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-[color:var(--border)] pt-5">
-            <div>
-              <p className="text-sm text-[color:var(--text-2)]">{quote.state === 'accepted' ? 'Total agreed' : 'Your total'}</p>
-              <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight text-[color:var(--text)] sm:text-5xl">{gbp(animatedTotal)}</p>
-              <p className="mt-1 text-sm text-[color:var(--text-2)]">
-                {pricedChosen} of {pricedTotal} features{quote.vat_rate > 0 ? `, incl. ${gbp(totals.vat_amount)} VAT` : ''}
-              </p>
-            </div>
+            {shape === 'monthly' ? (
+              <div>
+                <p className="text-sm text-[color:var(--text-2)]">{quote.state === 'accepted' ? 'Monthly fee agreed' : 'Your monthly fee'}</p>
+                <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight text-[color:var(--text)] sm:text-5xl">
+                  {gbp(animatedMonthly)}
+                  <span className="ml-2 text-lg font-semibold tracking-normal text-[color:var(--text-2)] sm:text-xl">a month</span>
+                </p>
+                <p className="mt-1 text-sm text-[color:var(--text-2)]">
+                  {[featureNote, quote.vat_rate > 0 ? `incl. ${gbp(totals.monthly.vat_amount)} VAT` : null, termNote ?? 'No upfront cost'].filter(Boolean).join(', ')}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <p className="text-sm text-[color:var(--text-2)]">
+                    {shape === 'both' ? (quote.state === 'accepted' ? 'One-off total agreed' : 'One-off total') : quote.state === 'accepted' ? 'Total agreed' : 'Your total'}
+                  </p>
+                  <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight text-[color:var(--text)] sm:text-5xl">{gbp(animatedTotal)}</p>
+                  <p className="mt-1 text-sm text-[color:var(--text-2)]">
+                    {featureNote}
+                    {quote.vat_rate > 0 ? `, incl. ${gbp(totals.vat_amount)} VAT` : ''}
+                  </p>
+                </div>
+                {shape === 'both' ? (
+                  <div>
+                    <p className="text-sm text-[color:var(--text-2)]">Then each month</p>
+                    <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight text-[color:var(--text)] sm:text-5xl">
+                      {gbp(animatedMonthly)}
+                      <span className="ml-2 text-lg font-semibold tracking-normal text-[color:var(--text-2)] sm:text-xl">a month</span>
+                    </p>
+                    <p className="mt-1 text-sm text-[color:var(--text-2)]">
+                      {[quote.vat_rate > 0 ? `incl. ${gbp(totals.monthly.vat_amount)} VAT` : null, termNote ?? 'By Direct Debit'].filter(Boolean).join(', ')}
+                    </p>
+                  </div>
+                ) : null}
+              </>
+            )}
             <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
               <div>
                 <dt className="text-[color:var(--text-3)]">Issued</dt>
@@ -394,7 +434,10 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
 
       {/* Announce total changes once, not on every animation frame. */}
       <p aria-live="polite" className="sr-only">
-        Total {gbp(totals.total)}{totals.monthly.total > 0 ? `, then ${gbp(totals.monthly.total)} a month` : ''}, {pricedChosen} of {pricedTotal} features.
+        {shape === 'monthly'
+          ? `${gbp(totals.monthly.total)} a month`
+          : `Total ${gbp(totals.total)}${shape === 'both' ? `, then ${gbp(totals.monthly.total)} a month` : ''}`}
+        , {pricedChosen} of {pricedTotal} features.
       </p>
 
       {/* 7. Footer, as on the client invoice page */}
@@ -493,9 +536,10 @@ function Actions({ quote, mode, pdfHref, directDebitHref, canAccept, onAskForUpd
   )
 }
 
-function SummaryCard(props: SummaryProps & { subtotal: number; total: number }) {
-  const { quote, chosen, of, subtotal, vat, animatedTotal, monthly, total } = props
-  const monthlyOnly = monthly > 0 && total <= 0
+function SummaryCard(props: SummaryProps & { subtotal: number; total: number; monthlySubtotal: number; monthlyVat: number; termNote: string | null }) {
+  const { quote, chosen, of, subtotal, vat, animatedTotal, monthly, total, monthlySubtotal, monthlyVat, termNote } = props
+  const shape = priceShape(total, monthly)
+  const monthlyOnly = shape === 'monthly'
   return (
     <div className="os-card p-5">
       <p className="mb-4 text-sm font-medium text-[color:var(--text-2)]">
@@ -503,27 +547,29 @@ function SummaryCard(props: SummaryProps & { subtotal: number; total: number }) 
       </p>
       <dl className="mb-4 space-y-1.5 border-b border-[color:var(--border)] pb-4 text-sm">
         <div className="flex justify-between">
-          <dt className="text-[color:var(--text-2)]">Subtotal</dt>
-          <dd className="tabular-nums text-[color:var(--text)]">{gbp(subtotal)}</dd>
+          <dt className="text-[color:var(--text-2)]">{monthlyOnly ? 'Monthly subtotal' : shape === 'both' ? 'One-off subtotal' : 'Subtotal'}</dt>
+          <dd className="tabular-nums text-[color:var(--text)]">{gbp(monthlyOnly ? monthlySubtotal : subtotal)}</dd>
         </div>
         {quote.vat_rate > 0 ? (
           <div className="flex justify-between">
             <dt className="text-[color:var(--text-2)]">VAT ({quote.vat_rate}%)</dt>
-            <dd className="tabular-nums text-[color:var(--text)]">{gbp(vat)}</dd>
+            <dd className="tabular-nums text-[color:var(--text)]">{gbp(monthlyOnly ? monthlyVat : vat)}</dd>
           </div>
         ) : null}
       </dl>
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--text-3)]">
-        {monthlyOnly ? 'Each month' : monthly > 0 ? 'One-off total' : 'Total'}
+        {monthlyOnly ? 'Each month' : shape === 'both' ? 'One-off total' : 'Total'}
       </p>
-      <p className={`${monthly > 0 && !monthlyOnly ? 'mb-2' : 'mb-5'} text-4xl font-bold tracking-tight tabular-nums text-[color:var(--text)]`}>
+      <p className={`${shape === 'one_off' ? 'mb-5' : 'mb-2'} text-4xl font-bold tracking-tight tabular-nums text-[color:var(--text)]`}>
         {gbp(monthlyOnly ? monthly : animatedTotal)}
       </p>
-      {monthly > 0 && !monthlyOnly ? (
-        <p className="mb-5 text-sm font-medium text-[color:var(--text-2)]">Then {gbp(monthly)} a month</p>
+      {shape === 'both' ? (
+        <p className="mb-2 text-sm font-medium text-[color:var(--text-2)]">Then {gbp(monthly)} a month</p>
       ) : null}
-      {monthly > 0 ? (
-        <p className="-mt-3 mb-5 text-xs text-[color:var(--text-3)]">Monthly fees are invoiced each month and paid by Direct Debit.</p>
+      {shape !== 'one_off' ? (
+        <p className="mb-5 text-xs text-[color:var(--text-3)]">
+          {monthlyOnly ? 'Nothing to pay upfront. ' : ''}Monthly fees are invoiced each month and paid by Direct Debit.{termNote ? ` ${termNote.replace(/^./, (c) => c.toUpperCase())}.` : ''}
+        </p>
       ) : null}
       <Actions {...props} />
       <AgreementNote quote={quote} agreement={props.agreement ?? null} />

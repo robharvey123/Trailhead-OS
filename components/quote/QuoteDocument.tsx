@@ -4,6 +4,7 @@ import { COMPANY } from '@/lib/brand'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
 import { noteLines } from '@/lib/quotes/format'
+import { priceShape } from '@/lib/quotes/price-shape'
 import { selectionTotals } from '@/lib/quotes/selection'
 import type { PublicQuoteItem } from '@/lib/types'
 
@@ -49,6 +50,7 @@ export default function QuoteDocument({
     companySettings?.country,
   ].filter((l): l is string => Boolean(l && l.trim()))
   const totals = selectionTotals(quote.items, quote.selectedIds, quote.vatRate)
+  const shape = priceShape(totals.total, totals.monthly.total)
   const counted = new Set(totals.counted_ids)
   const optionalOff = quote.items.filter((i) => i.optional && !counted.has(i.id))
   const notes = noteLines(quote.notes)
@@ -152,25 +154,35 @@ export default function QuoteDocument({
       </div>
 
       <dl className="ml-auto mt-4 max-w-xs space-y-2 text-sm tabular-nums">
-        <div className="flex justify-between gap-4">
-          <dt className="text-[color:var(--text-2)]">{totals.monthly.total > 0 ? 'One-off subtotal' : 'Subtotal'}</dt>
-          <dd className="text-[color:var(--text)]">{formatMoney(totals.subtotal, currency)}</dd>
-        </div>
-        {quote.vatRate > 0 ? (
-          <div className="flex justify-between gap-4">
-            <dt className="text-[color:var(--text-2)]">VAT ({quote.vatRate}%)</dt>
-            <dd className="text-[color:var(--text)]">{formatMoney(totals.vat_amount, currency)}</dd>
-          </div>
-        ) : null}
-        <div className="flex justify-between gap-4 border-t border-[color:var(--border)] pt-2 font-semibold">
-          <dt className="text-[color:var(--text)]">{totals.monthly.total > 0 ? 'One-off total' : 'Total'}</dt>
-          <dd className="text-[color:var(--text)]">{formatMoney(totals.total, currency)}</dd>
-        </div>
-        {totals.monthly.total > 0 ? (
+        {shape !== 'monthly' ? (
           <>
+            <div className="flex justify-between gap-4">
+              <dt className="text-[color:var(--text-2)]">{shape === 'both' ? 'One-off subtotal' : 'Subtotal'}</dt>
+              <dd className="text-[color:var(--text)]">{formatMoney(totals.subtotal, currency)}</dd>
+            </div>
             {quote.vatRate > 0 ? (
-              <div className="flex justify-between gap-4 pt-2">
-                <dt className="text-[color:var(--text-2)]">Monthly VAT ({quote.vatRate}%)</dt>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[color:var(--text-2)]">VAT ({quote.vatRate}%)</dt>
+                <dd className="text-[color:var(--text)]">{formatMoney(totals.vat_amount, currency)}</dd>
+              </div>
+            ) : null}
+            <div className="flex justify-between gap-4 border-t border-[color:var(--border)] pt-2 font-semibold">
+              <dt className="text-[color:var(--text)]">{shape === 'both' ? 'One-off total' : 'Total'}</dt>
+              <dd className="text-[color:var(--text)]">{formatMoney(totals.total, currency)}</dd>
+            </div>
+          </>
+        ) : null}
+        {shape !== 'one_off' ? (
+          <>
+            {shape === 'monthly' ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-[color:var(--text-2)]">Monthly subtotal</dt>
+                <dd className="text-[color:var(--text)]">{formatMoney(totals.monthly.subtotal, currency)}</dd>
+              </div>
+            ) : null}
+            {quote.vatRate > 0 ? (
+              <div className={`flex justify-between gap-4 ${shape === 'both' ? 'pt-2' : ''}`}>
+                <dt className="text-[color:var(--text-2)]">{shape === 'both' ? 'Monthly VAT' : 'VAT'} ({quote.vatRate}%)</dt>
                 <dd className="text-[color:var(--text)]">{formatMoney(totals.monthly.vat_amount, currency)}</dd>
               </div>
             ) : null}
@@ -178,7 +190,7 @@ export default function QuoteDocument({
               <dt className="text-[color:var(--text)]">Each month</dt>
               <dd className="text-[color:var(--text)]">{formatMoney(totals.monthly.total, currency)}</dd>
             </div>
-            <p className="text-right text-xs text-[color:var(--text-3)]">Invoiced monthly, paid by Direct Debit</p>
+            <p className="text-right text-xs text-[color:var(--text-3)]">{shape === 'monthly' ? 'Nothing upfront. ' : ''}Invoiced monthly, paid by Direct Debit</p>
           </>
         ) : null}
         {optionalOff.length > 0 ? (

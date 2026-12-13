@@ -103,12 +103,20 @@ export default async function ProposalPage({
         signatoryName: signed.provider_signed_name ?? 'Rob Harvey',
         prefill: { legal_name: '', company_number: '', address: '', email: '' },
         signedPdfHref: `/api/proposal/${token}/contract/pdf`,
+        // Signed from the quote's own terms, so the quote's setup carries the term.
+        minimumTermMonths: (await loadProposalContractSetup(ctx.quoteId).catch(() => null))?.terms.initial_term_months ?? null,
       }
     }
   } else if (quote.state === 'open') {
     const setup = await loadProposalContractSetup(ctx.quoteId)
     if (setup) {
-      agreement = { title: setup.template.title, signatoryName: setup.settings.signatory_name, prefill: setup.prefill, signedPdfHref: null }
+      agreement = {
+        title: setup.template.title,
+        signatoryName: setup.settings.signatory_name,
+        prefill: setup.prefill,
+        signedPdfHref: null,
+        minimumTermMonths: setup.terms.initial_term_months,
+      }
     }
   }
 

@@ -143,8 +143,11 @@ export function proposalState(
   if (status === 'accepted' || status === 'converted') return 'accepted'
   if (status === 'declined' || status === 'rejected') return 'declined'
   if (status === 'expired') return 'expired'
-  if (status === 'sent' && validUntil && validUntil.slice(0, 10) < today) return 'expired'
-  if (status === 'sent') return 'open'
+  // Draft and review only reach here through a published link (the token gate),
+  // so they read to the client exactly like a sent quote.
+  const live = status === 'sent' || status === 'draft' || status === 'review'
+  if (live && validUntil && validUntil.slice(0, 10) < today) return 'expired'
+  if (live) return 'open'
   return 'unavailable'
 }
 

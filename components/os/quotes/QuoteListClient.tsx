@@ -24,17 +24,39 @@ const TABS: Array<{ value: Tab; label: string }> = [
   { value: 'archived', label: 'Archived' },
 ]
 
-function Amounts({ amounts, tone = 'text-[color:var(--text)]' }: { amounts: CurrencyAmounts; tone?: string }) {
+function Amounts({ amounts, monthly = [], tone = 'text-[color:var(--text)]' }: { amounts: CurrencyAmounts; monthly?: CurrencyAmounts; tone?: string }) {
+  // Monthly-only: lead with the monthly fee rather than a £0.00 one-off figure.
+  if (amounts.length === 0 && monthly.length > 0) {
+    const [first, ...rest] = monthly
+    return (
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className={`text-2xl font-semibold tabular-nums tracking-tight ${tone}`}>{formatMoney(first.amount, first.currency)}</span>
+        <span className={`text-sm font-medium ${tone}`}>a month</span>
+        {rest.map((a) => (
+          <span key={a.currency} className={`text-sm font-semibold tabular-nums ${tone}`}>
+            + {formatMoney(a.amount, a.currency)} a month
+          </span>
+        ))}
+      </span>
+    )
+  }
   if (amounts.length === 0) return <span className={`text-2xl font-semibold tabular-nums ${tone}`}>£0.00</span>
   const [first, ...rest] = amounts
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2">
-      <span className={`text-2xl font-semibold tabular-nums tracking-tight ${tone}`}>{formatMoney(first.amount, first.currency)}</span>
-      {rest.map((a) => (
-        <span key={a.currency} className={`text-sm font-semibold tabular-nums ${tone}`}>
-          + {formatMoney(a.amount, a.currency)}
+    <span className="block">
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className={`text-2xl font-semibold tabular-nums tracking-tight ${tone}`}>{formatMoney(first.amount, first.currency)}</span>
+        {rest.map((a) => (
+          <span key={a.currency} className={`text-sm font-semibold tabular-nums ${tone}`}>
+            + {formatMoney(a.amount, a.currency)}
+          </span>
+        ))}
+      </span>
+      {monthly.length > 0 ? (
+        <span className="mt-0.5 block text-sm font-medium tabular-nums text-[color:var(--text-2)]">
+          + {monthly.map((a) => formatMoney(a.amount, a.currency)).join(' + ')} a month
         </span>
-      ))}
+      ) : null}
     </span>
   )
 }
@@ -297,7 +319,7 @@ export default function QuoteListClient({
           label="Awaiting reply"
           sub={kpis.openCount === 0 ? 'No quotes out with clients' : `${plural(kpis.openCount, 'quote')} · ${kpis.openViewed} viewed`}
         >
-          <Amounts amounts={kpis.open} />
+          <Amounts amounts={kpis.open} monthly={kpis.openMonthly} />
         </Kpi>
         <Kpi
           label="Expiring in 7 days"
@@ -307,10 +329,10 @@ export default function QuoteListClient({
               : `${plural(kpis.expiringCount, 'quote')} · soonest ${kpis.soonestDays === 0 ? 'today' : `in ${plural(kpis.soonestDays ?? 0, 'day')}`}`
           }
         >
-          <Amounts amounts={kpis.expiring} tone={kpis.expiringCount > 0 ? 'text-[color:var(--amber-strong)]' : 'text-[color:var(--text)]'} />
+          <Amounts amounts={kpis.expiring} monthly={kpis.expiringMonthly} tone={kpis.expiringCount > 0 ? 'text-[color:var(--amber-strong)]' : 'text-[color:var(--text)]'} />
         </Kpi>
         <Kpi label="Won in the last 90 days" sub={plural(kpis.won90Count, 'quote')}>
-          <Amounts amounts={kpis.won90} tone="text-[color:var(--emerald-strong)]" />
+          <Amounts amounts={kpis.won90} monthly={kpis.won90Monthly} tone="text-[color:var(--emerald-strong)]" />
         </Kpi>
         <Kpi label="Win rate" sub={kpis.decided90 ? `${kpis.won90Count} of ${kpis.decided90} decided in 90 days` : 'Nothing decided in 90 days'}>
           <span className="text-2xl font-semibold tabular-nums tracking-tight text-[color:var(--text)]">{kpis.winRate === null ? '-' : `${kpis.winRate}%`}</span>
@@ -463,7 +485,17 @@ export default function QuoteListClient({
                         <Link href={href}>{row.number}</Link>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3.5 text-right tabular-nums">
-                        <span className="font-semibold text-[color:var(--text)]">{formatMoney(row.value, row.currency)}</span>
+                        {row.value <= 0 && row.monthly > 0 ? (
+                          <>
+                            <span className="font-semibold text-[color:var(--text)]">{formatMoney(row.monthly, row.currency)}</span>
+                            <span className="block text-xs text-[color:var(--text-3)]">a month</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-[color:var(--text)]">{formatMoney(row.value, row.currency)}</span>
+                            {row.monthly > 0 ? <span className="block text-xs text-[color:var(--text-3)]">then {formatMoney(row.monthly, row.currency)} a month</span> : null}
+                          </>
+                        )}
                         {row.maxValue !== null ? (
                           <span className="block text-xs text-[color:var(--text-3)]">up to {formatMoney(row.maxValue, row.currency)}</span>
                         ) : null}

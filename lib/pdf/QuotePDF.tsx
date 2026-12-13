@@ -2,6 +2,7 @@ import { Document, Link, Page, StyleSheet, Text, View, renderToBuffer } from '@r
 import { COMPANY, TrailheadMark } from '@/lib/pdf/brand'
 import { gbp, longDate, noteLines } from '@/lib/quotes/format'
 import { selectionTotals } from '@/lib/quotes/selection'
+import { priceLine, priceShape } from '@/lib/quotes/price-shape'
 import type { PublicQuote, PublicQuoteAcceptance, PublicQuoteItem } from '@/lib/types'
 
 /**
@@ -104,6 +105,7 @@ function ProposalDocument({
   // An accepted proposal always prints what was accepted, whatever was asked for.
   const selection = acceptance ? acceptance.selected_line_item_ids : selectedIds
   const totals = selectionTotals(quote.items, selection, quote.vat_rate)
+  const shape = priceShape(totals.total, totals.monthly.total)
   const counted = new Set(totals.counted_ids)
   const chosen = quote.items.filter((item) => counted.has(item.id))
   const notChosen = quote.items.filter((item) => item.optional && !counted.has(item.id))
@@ -169,27 +171,48 @@ function ProposalDocument({
         </View>
 
         <View style={s.summaryBox} wrap={false}>
-          <View style={s.summaryRow}>
-            <Text>Subtotal</Text>
-            <Text>{gbp(totals.subtotal)}</Text>
-          </View>
-          {quote.vat_rate > 0 ? (
-            <View style={s.summaryRow}>
-              <Text>VAT ({quote.vat_rate}%)</Text>
-              <Text>{gbp(totals.vat_amount)}</Text>
-            </View>
-          ) : null}
-          <View style={s.totalRow}>
-            <Text>{totals.monthly.total > 0 ? 'One-off total' : 'Total'}</Text>
-            <Text>{gbp(totals.total)}</Text>
-          </View>
-          {totals.monthly.total > 0 ? (
+          {shape !== 'monthly' ? (
+            <>
+              <View style={s.summaryRow}>
+                <Text>{shape === 'both' ? 'One-off subtotal' : 'Subtotal'}</Text>
+                <Text>{gbp(totals.subtotal)}</Text>
+              </View>
+              {quote.vat_rate > 0 ? (
+                <View style={s.summaryRow}>
+                  <Text>VAT ({quote.vat_rate}%)</Text>
+                  <Text>{gbp(totals.vat_amount)}</Text>
+                </View>
+              ) : null}
+              <View style={s.totalRow}>
+                <Text>{shape === 'both' ? 'One-off total' : 'Total'}</Text>
+                <Text>{gbp(totals.total)}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={s.summaryRow}>
+                <Text>Monthly subtotal</Text>
+                <Text>{gbp(totals.monthly.subtotal)}</Text>
+              </View>
+              {quote.vat_rate > 0 ? (
+                <View style={s.summaryRow}>
+                  <Text>VAT ({quote.vat_rate}%)</Text>
+                  <Text>{gbp(totals.monthly.vat_amount)}</Text>
+                </View>
+              ) : null}
+            </>
+          )}
+          {shape !== 'one_off' ? (
             <View style={s.totalRow}>
               <Text>Each month{quote.vat_rate > 0 ? ' incl. VAT' : ''}</Text>
               <Text>{gbp(totals.monthly.total)}</Text>
             </View>
           ) : null}
-          {totals.monthly.total > 0 ? <Text style={s.extrasNote}>Monthly fees are invoiced each month and paid by Direct Debit.</Text> : null}
+          {shape !== 'one_off' ? (
+            <Text style={s.extrasNote}>
+              {shape === 'monthly' ? 'Nothing to pay upfront. ' : ''}Monthly fees are invoiced each month and paid by Direct Debit.
+            </Text>
+          ) : null}
           {notChosen.length > 0 ? (
             <Text style={s.extrasNote}>
               {notChosen.length} optional extra{notChosen.length === 1 ? '' : 's'} not included, listed below
@@ -202,8 +225,7 @@ function ProposalDocument({
             <View style={s.payBox}>
               <View>
                 <Text style={s.payTitle}>
-                  Accept {totals.total > 0 ? gbp(totals.total) : `${gbp(totals.monthly.total)} a month`}
-                  {totals.total > 0 && totals.monthly.total > 0 ? ` plus ${gbp(totals.monthly.total)} a month` : ''} online
+                  Accept {priceLine(totals.total, totals.monthly.total)} online
                 </Text>
                 <Text style={s.paySub}>Switch options on or off, see the total update, and accept in a couple of clicks.</Text>
               </View>
@@ -280,7 +302,7 @@ function ProposalDocument({
                 Accepted by {acceptance.signer_name} on {longDate(acceptance.accepted_at)}
               </Text>
               <Text style={s.faint}>
-                Accepted online. Total agreed: {gbp(acceptance.total)}
+                Accepted online. {shape === 'monthly' ? 'Agreed' : 'Total agreed'}: {priceLine(acceptance.total, totals.monthly.total)}
                 {quote.vat_rate > 0 ? ' including VAT' : ''}.
               </Text>
             </>

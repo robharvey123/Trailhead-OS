@@ -24,8 +24,10 @@ export interface AcceptInput {
   selectedIds: string[]
   /** updated_at the client saw. Must still match, so edited prices cannot be accepted. */
   seenUpdatedAt: string
-  /** Statuses the flip may start from. Online accept: only 'sent'. */
+  /** Statuses the flip may start from. Online accept: sent, or a published draft/review. */
   fromStatuses: readonly string[]
+  /** Status to put back if the acceptance row cannot be written. Defaults to fromStatuses[0]. */
+  revertStatus?: string
   ip: string | null
   userAgent: string | null
   meta?: Record<string, unknown>
@@ -102,7 +104,7 @@ export async function recordAcceptance(input: AcceptInput): Promise<AcceptResult
     console.error('[proposal] acceptance insert failed, reverting status', insertError.message)
     const { error: revertError } = await supabaseService
       .from('quotes')
-      .update({ status: input.fromStatuses[0] ?? 'sent' })
+      .update({ status: input.revertStatus ?? input.fromStatuses[0] ?? 'sent' })
       .eq('id', input.quoteId)
       .eq('status', 'accepted')
     if (revertError) console.error('[proposal] REVERT FAILED, quote accepted without acceptance row', input.quoteId, revertError.message)

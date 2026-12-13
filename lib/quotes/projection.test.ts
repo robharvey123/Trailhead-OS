@@ -108,7 +108,8 @@ describe('state', () => {
     expect(proposalState('converted', null, '2026-11-19')).toBe('accepted')
     expect(proposalState('rejected', null, '2026-11-19')).toBe('declined')
     expect(proposalState('declined', null, '2026-11-19')).toBe('declined')
-    expect(proposalState('draft', null, '2026-11-19')).toBe('unavailable')
+    expect(proposalState('draft', null, '2026-11-19')).toBe('open')
+    expect(proposalState('review', '2026-11-18', '2026-11-19')).toBe('expired')
   })
 
   it('londonToday uses the London calendar day', () => {

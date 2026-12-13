@@ -12,7 +12,7 @@ import { sendInvoiceEmail } from '@/lib/invoices/emails'
 import { proposalPdfFilename, renderQuotePdf } from '@/lib/pdf/QuotePDF'
 import { getPublicQuoteById } from '@/lib/quotes/public'
 import { buildQuoteEmailHtml, buildQuoteEmailText } from '@/lib/quotes/emails'
-import { proposalUrl, publishQuote } from '@/lib/quotes/publish'
+import { proposalUrl, publishQuote, markQuoteSent } from '@/lib/quotes/publish'
 import { defaultSelection } from '@/lib/quotes/selection'
 import type { Enquiry } from '@/lib/types'
 import { BRAND } from '@/lib/brand'
@@ -184,6 +184,9 @@ export async function POST(request: Request) {
           },
         ],
       })
+
+      // Emailing is what sends a quote: publishing alone leaves the status alone.
+      await markQuoteSent(quote.id)
 
       return NextResponse.json({ success: true })
     }

@@ -106,6 +106,7 @@ export default async function QuoteDetailPage({
             accepted_at: acceptance.accepted_at,
             total: Number(acceptance.total) || 0,
             manual: Boolean(acceptance.meta?.manual),
+            selected_line_item_ids: Array.isArray(acceptance.selected_line_item_ids) ? acceptance.selected_line_item_ids.map(String) : null,
           },
         ]
       : [],
