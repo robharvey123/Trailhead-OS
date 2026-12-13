@@ -8,7 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { reconcileIncoming } from '@/lib/revolut/sync'
 import { roundMoney } from '@/lib/types'
 import { paypalCheckoutEnabled, settleOpenOrders, settlePayPalOrder } from './checkout'
-import { listBalances, listTransactions, paypalConfigured, paypalIsSandbox } from './client'
+import { isReportingNotEnabled, listBalances, listTransactions, paypalConfigured, paypalIsSandbox } from './client'
 import { findTransferPair, normalisePayPalTransaction, PAYPAL_PROVIDER, paypalAccountId, type PayPalBankRow } from './normalise'
 
 const FIRST_SYNC_DAYS = 90
@@ -25,6 +25,8 @@ export interface PayPalSyncResult {
   transfersPaired: number
   matched: number
   suggested: number
+  /** Set while PayPal has not switched Transaction search on: checkout still works, the feed waits. */
+  waiting?: 'transaction_search'
 }
 
 /** Link feed lines to payments already taken through PayPal checkout. */
@@ -211,6 +213,12 @@ export async function syncPayPal(opts: { days?: number } = {}): Promise<PayPalSy
     await admin
       .from('bank_connections')
       .upsert({ provider: PAYPAL_PROVIDER, last_sync_error: message.slice(0, 500) }, { onConflict: 'provider' })
+    // Waiting on PayPal to switch Transaction search on is not a failure: keep
+    // settling checkouts, show the note in Settings, and don't raise an alert.
+    if (isReportingNotEnabled(err)) {
+      const checkoutPayments = await settleOpenOrders().catch(() => 0)
+      return { accounts: 0, transactions: 0, checkoutPayments, transfersPaired: 0, matched: 0, suggested: 0, waiting: 'transaction_search' }
+    }
     throw err
   }
 }
