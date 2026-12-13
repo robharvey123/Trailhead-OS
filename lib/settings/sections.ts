@@ -73,6 +73,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: false,
   },
   {
+    slug: 'planner',
+    label: 'Day planner',
+    description: 'Your working day, lunch, the protected sales block and how long tasks take.',
+    group: 'You',
+    adminOnly: false,
+  },
+  {
     slug: 'notifications',
     label: 'Notifications',
     description: 'Which push alerts reach your phone and computer.',

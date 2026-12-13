@@ -29,6 +29,9 @@ export type IconProps = SVGProps<SVGSVGElement>
 export const IconDashboard = (p: IconProps) => (
   <Base {...p}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></Base>
 )
+export const IconMyDay = (p: IconProps) => (
+  <Base {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Base>
+)
 export const IconCalendar = (p: IconProps) => (
   <Base {...p}><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9h18M8 3v3M16 3v3" /></Base>
 )

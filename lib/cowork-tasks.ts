@@ -113,6 +113,14 @@ function nullableUuid(value: unknown, field: string): string | null {
   return value
 }
 
+/** estimate_minutes for the day planner: whole minutes 1 to 960, or null to clear. */
+function optionalEstimate(value: unknown): number | null {
+  if (value === null || value === '') return null
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < 1 || n > 960) throw new CoworkApiError('estimate_minutes must be a whole number of minutes from 1 to 960', 400)
+  return n
+}
+
 /** remind_at for a follow-up reminder: an ISO date-time, or null to clear. */
 function optionalRemindAt(value: unknown): string | null {
   if (value === null || value === '') return null
@@ -308,6 +316,7 @@ export async function createCoworkTask(body: Record<string, unknown>) {
       due_date: optionalDate(body.due_date, 'due_date') ?? (remindAt ? londonKeyOf(remindAt) : null),
       labels: remindAt && !labels.includes(FOLLOW_UP_LABEL) ? [...labels, FOLLOW_UP_LABEL] : labels,
       ...(remindAt ? { remind_at: remindAt } : {}),
+      ...(body.estimate_minutes != null ? { estimate_minutes: optionalEstimate(body.estimate_minutes) } : {}),
       project_id: projectId,
       engagement_id: engagementId,
       account_id: accountId,
@@ -342,6 +351,7 @@ export async function updateCoworkTask(id: string, body: Record<string, unknown>
   if (body.description !== undefined) patch.description = optionalString(body.description)
   if (body.priority !== undefined) patch.priority = parseTaskPriority(body.priority)
   if (body.due_date !== undefined) patch.due_date = optionalDate(body.due_date, 'due_date')
+  if (body.estimate_minutes !== undefined) patch.estimate_minutes = optionalEstimate(body.estimate_minutes)
   if (body.remind_at !== undefined) {
     const remindAt = optionalRemindAt(body.remind_at)
     patch.remind_at = remindAt

@@ -10,7 +10,7 @@ import {
   IconOutreach, IconEnquiries, IconQuotes, IconRfi,
   IconInvoicing, IconExpenses, IconGrowth, IconReport,
   IconSettings, IconSignOut, IconBuild, IconPersonal,
-  IconMeetings,
+  IconMeetings, IconMyDay,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
 import { MAIL_UNREAD_EVENT, type MailUnreadEventDetail } from '@/lib/mail/unread-count'
@@ -199,6 +199,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     header: 'Today',
     items: [
+      { href: '/today', label: 'My day', icon: <IconMyDay className={ICON_CLASS} />, match: (p) => p === '/today' },
       { href: '/dashboard', label: 'Dashboard', icon: <IconDashboard className={ICON_CLASS} />, match: (p) => p === '/dashboard' },
       { href: '/calendar', label: 'Calendar', icon: <IconCalendar className={ICON_CLASS} />, match: (p) => p === '/calendar' },
       { href: '/inbox', label: 'Inbox', icon: <IconInbox className={ICON_CLASS} />, match: (p) => p.startsWith('/inbox'), badgeKey: 'mail' },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseQuickAdd } from './quick-add'
+import { parseQuickAdd, readEstimate } from './quick-add'
 import { bucketOf, groupByBucket, isMyMove, isWaitingOnOthers, waitingOn } from './grouping'
 import { dueLabel, nextWeekday } from './dates'
 import type { EngagementTaskWithRelations } from '@/lib/types'
@@ -109,5 +109,23 @@ describe('grouping', () => {
     expect(isWaitingOnOthers(['waiting-lee'], 'rob')).toBe(true)
     expect(isWaitingOnOthers(['waiting-rob'], 'rob')).toBe(false)
     expect(isMyMove(['waiting-rob'], 'rob')).toBe(true)
+  })
+})
+
+describe('estimates', () => {
+  it('reads ~45m, ~1h, ~1h30, ~1.5h and ~90 anywhere in the line', () => {
+    expect(readEstimate('~45m')).toBe(45)
+    expect(readEstimate('~1h')).toBe(60)
+    expect(readEstimate('~1h30')).toBe(90)
+    expect(readEstimate('~1h30m')).toBe(90)
+    expect(readEstimate('~1.5h')).toBe(90)
+    expect(readEstimate('~90')).toBe(90)
+    expect(readEstimate('~soon')).toBeNull()
+    expect(readEstimate('~0m')).toBeNull()
+    const r = parseQuickAdd('Write Qola deck ~2h fri !high', { todayKey: '2026-12-14' })
+    expect(r.title).toBe('Write Qola deck')
+    expect(r.estimateMinutes).toBe(120)
+    expect(r.dueDate).toBe('2026-12-18')
+    expect(r.tokens.find((t) => t.kind === 'estimate')?.label).toBe('2h')
   })
 })

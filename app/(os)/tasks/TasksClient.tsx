@@ -580,6 +580,7 @@ function QuickAdd({
         assigneePersonId: parsed.assigneePersonId ?? defaultAssigneeId,
         projectId: parsed.projectId,
         engagementId: parsed.engagementId,
+        estimateMinutes: parsed.estimateMinutes,
       })
       if (res.error || !res.task) {
         toast.error(res.error ?? 'Could not add the task')
@@ -630,7 +631,7 @@ function QuickAdd({
         <div className="mt-2 flex flex-wrap gap-1.5 pl-[30px]" aria-live="polite">
           {parsed.tokens.map((t) => (
             <span key={`${t.kind}-${t.value}`} className={`tag-chip ${t.kind === 'due' ? 'accent' : t.kind === 'priority' ? (t.value === 'urgent' ? 'red' : t.value === 'high' ? 'amber' : 'grey') : 'grey'}`}>
-              {t.kind === 'due' ? `Due ${t.label}` : t.kind === 'assignee' ? `For ${t.label}` : t.label}
+              {t.kind === 'due' ? `Due ${t.label}` : t.kind === 'assignee' ? `For ${t.label}` : t.kind === 'estimate' ? `Takes ${t.label}` : t.label}
             </span>
           ))}
         </div>
@@ -641,6 +642,7 @@ function QuickAdd({
           <p className="m-0"><b>Or anywhere</b> after by, on or due: &ldquo;send deck by thu to Steve&rdquo;</p>
           <p className="m-0"><b>Priority</b>: !urgent, !high, !low (or !u !h !l)</p>
           <p className="m-0"><b>Project</b>: #qola, #addshutters. <b>Person</b>: @fran, @freddie</p>
+          <p className="m-0"><b>Time it takes</b>: ~30m, ~1h, ~1h30 (used by My day)</p>
         </div>
       ) : null}
     </form>

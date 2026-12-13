@@ -129,6 +129,7 @@ export default async function TaskDetailPage({
                 assigneePersonId={task.assignee_person_id}
                 priority={task.priority}
                 dueDate={task.due_date}
+                estimateMinutes={task.estimate_minutes ?? null}
                 labels={task.labels}
                 availableLabels={availableLabels}
                 people={people.map((p) => ({ id: p.id, name: p.full_name }))}
