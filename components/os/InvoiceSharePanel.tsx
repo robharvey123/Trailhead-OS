@@ -36,6 +36,10 @@ function eventText(e: InvoiceEvent): string | null {
       return 'Client opened the invoice'
     case 'card_checkout':
       return 'Client started a card payment'
+    case 'paypal_checkout':
+      return 'Client started a PayPal payment'
+    case 'paid':
+      return e.meta?.provider === 'paypal' ? 'Paid through PayPal' : null
     case 'published':
       return e.meta?.regenerated ? 'New client link created' : 'Client link created'
     case 'revoked':

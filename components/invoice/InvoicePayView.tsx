@@ -19,12 +19,20 @@ export default function InvoicePayView({
   cardReady: cardAvailable,
   returnedFromCard,
   cardError,
+  paypalReady: paypalAvailable = false,
+  paypalSandbox = false,
+  paypalStatus = null,
 }: {
   ctx: InvoiceBundle
   token: string
   cardReady: boolean
   returnedFromCard: boolean
   cardError: 'error' | 'unavailable' | null
+  /** PayPal checkout (PayPal account or card as a guest) is offered. */
+  paypalReady?: boolean
+  /** Sandbox: only shown to a signed-in OS user, labelled as a test. */
+  paypalSandbox?: boolean
+  paypalStatus?: 'paid' | 'pending' | 'cancelled' | 'declined' | 'error' | 'unavailable' | null
 }) {
   const billTo = getInvoiceBillToDisplay(ctx.invoice, ctx.contact, ctx.account)
   const { invoice, totals, amountPaid, balance, companySettings, payments } = ctx
@@ -38,7 +46,8 @@ export default function InvoicePayView({
   const { rows: allBankRows, swift } = bankTransferRows(ctx)
   const bankRows = directDebit ? [] : allBankRows
   const cardReady = !settled && !directDebit && cardAvailable
-  const stripeLink = !settled && !directDebit && !cardReady && currency === 'GBP' && amountPaid === 0 ? invoice.stripe_payment_link ?? null : null
+  const paypalReady = !settled && !directDebit && paypalAvailable
+  const stripeLink = !settled && !directDebit && !cardReady && !paypalReady && currency === 'GBP' && amountPaid === 0 ? invoice.stripe_payment_link ?? null : null
   const lastPaidOn = payments.reduce<string | null>((max, p) => (!max || p.paid_on > max ? p.paid_on : max), null)
 
   const status = settled
@@ -49,7 +58,21 @@ export default function InvoicePayView({
         ? { text: overdueDays === 0 ? 'Due today' : `Due ${formatInvoiceDate(invoice.due_date)}`, cls: 'bg-[var(--accent-dim)] text-[color:var(--accent-strong)]' }
         : { text: 'Awaiting payment', cls: 'bg-[var(--accent-dim)] text-[color:var(--accent-strong)]' }
 
-  const banner = returnedFromCard
+  const paypalBanner =
+    paypalStatus === 'paid'
+      ? settled
+        ? { tone: 'ok', text: 'Thank you. Your PayPal payment has been received and a receipt is on its way to your inbox.' }
+        : { tone: 'ok', text: 'Thank you. Your PayPal payment has been received.' }
+      : paypalStatus === 'pending'
+        ? { tone: 'info', text: 'Thank you. PayPal is still processing your payment. This page will show it as paid once it clears.' }
+        : paypalStatus === 'declined'
+          ? { tone: 'warn', text: 'PayPal could not take the payment. Please try again with another card or account, or pay by bank transfer below.' }
+          : paypalStatus === 'error'
+            ? { tone: 'warn', text: 'PayPal could not be reached just now. Please try again, or pay by bank transfer below.' }
+            : paypalStatus === 'unavailable'
+              ? { tone: 'warn', text: 'PayPal is not available on this invoice. Please pay by bank transfer below.' }
+              : null
+  const banner = paypalBanner ?? (returnedFromCard
     ? settled
       ? { tone: 'ok', text: 'Thank you. Your payment has been received and a receipt is on its way to your inbox.' }
       : { tone: 'info', text: 'Thank you. Your card payment is being processed. This page will show it as paid once it clears, usually within a minute.' }
@@ -57,7 +80,7 @@ export default function InvoicePayView({
       ? { tone: 'warn', text: 'Card payment could not be started just now. Please try again, or pay by bank transfer below.' }
       : cardError === 'unavailable'
         ? { tone: 'warn', text: 'Card payment is not available on this invoice. Please pay by bank transfer below.' }
-        : null
+        : null)
 
   return (
     <main className="thmock min-h-screen bg-[color:var(--surface)] px-4 py-8 sm:py-12">
@@ -134,9 +157,11 @@ export default function InvoicePayView({
             </div>
           ) : null}
 
-          {!settled && (cardReady || stripeLink) ? (
+          {!settled && (cardReady || stripeLink || paypalReady) ? (
             <div className="mt-6 space-y-2 border-t border-[color:var(--border)] pt-5">
-              {bankRows.length > 0 ? <p className="text-sm text-[color:var(--text-2)]">Prefer to pay by card?</p> : null}
+              {bankRows.length > 0 ? (
+                <p className="text-sm text-[color:var(--text-2)]">{paypalReady ? 'Prefer to pay by card or PayPal?' : 'Prefer to pay by card?'}</p>
+              ) : null}
               {cardReady ? (
                 <form action={`/api/pay/${token}/card`} method="post">
                   <button type="submit" className={`btn w-full justify-center py-3 text-base ${bankRows.length > 0 ? 'btn-ghost' : 'btn-primary'}`}>
@@ -147,6 +172,19 @@ export default function InvoicePayView({
                 <a href={stripeLink} className={`btn w-full justify-center py-3 text-base ${bankRows.length > 0 ? 'btn-ghost' : 'btn-primary'}`}>
                   Pay {formatMoney(balance, currency)} by card
                 </a>
+              ) : null}
+              {paypalReady ? (
+                <form action={`/api/pay/${token}/paypal`} method="post">
+                  <button
+                    type="submit"
+                    className={`btn w-full justify-center py-3 text-base ${bankRows.length > 0 || cardReady ? 'btn-ghost' : 'btn-primary'}`}
+                  >
+                    {cardReady ? `Pay ${formatMoney(balance, currency)} with PayPal` : `Pay ${formatMoney(balance, currency)} with PayPal or card`}
+                  </button>
+                </form>
+              ) : null}
+              {paypalReady && paypalSandbox ? (
+                <p className="text-center text-xs font-medium text-[color:var(--amber-strong)]">PayPal test mode. Only you can see this button while signed in.</p>
               ) : null}
               <p className="text-center text-xs text-[color:var(--text-3)]">Secure checkout. Your payment is recorded against this invoice automatically.</p>
             </div>

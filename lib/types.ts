@@ -785,7 +785,7 @@ export interface Invoice {
   deleted_at?: string | null
 }
 
-export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'revoked' | 'paid'
+export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'paypal_checkout' | 'revoked' | 'paid'
 export type InvoiceReminderStage = 'pre_due' | 'due' | 'overdue_7' | 'overdue_14' | 'overdue_30' | 'manual'
 
 export interface InvoiceEvent {
@@ -2214,7 +2214,7 @@ export interface WhatsAppConversationWithMessages extends WhatsAppConversationWi
 
 // ── Invoice payments ledger ────────────────────────────
 
-export type InvoicePaymentMethod = 'bank_transfer' | 'stripe' | 'card' | 'cash' | 'cheque' | 'other' | 'direct_debit'
+export type InvoicePaymentMethod = 'bank_transfer' | 'stripe' | 'card' | 'cash' | 'cheque' | 'other' | 'direct_debit' | 'paypal'
 
 export interface InvoicePayment {
   id: string
