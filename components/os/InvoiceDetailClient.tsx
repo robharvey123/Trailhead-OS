@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { canReviseInvoice, invoiceNumberLabel } from '@/lib/invoices/revision-rules'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -86,7 +87,7 @@ export default function InvoiceDetailClient({
   const [faUrl, setFaUrl] = useState<string | null>(invoice.freeagent_invoice_url ?? null)
   const [faPending, startFa] = useTransition()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [resendOpen, setResendOpen] = useState(false)
+  const [resendOpen, setResendOpen] = useState(openSend && invoice.status !== 'draft' && invoice.status !== 'cancelled')
   const [sendOpen, setSendOpen] = useState(openSend && invoice.status === 'draft')
   const [copying, setCopying] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -111,6 +112,7 @@ export default function InvoiceDetailClient({
   const balance = Math.max(roundMoney(totals.total - amountPaid), 0)
   const stage = row.stage
   const owed = stage === 'awaiting' || stage === 'overdue'
+  const canRevise = canReviseInvoice(invoice.status, amountPaid)
   const recipient = (invoice.sent_to ?? []).join(', ') || billTo.bill_to_email || contact?.email || null
   const manual = reminderCopy('manual', invoice, formatMoney(balance, currency))
   const lastPaidOn = payments.reduce<string | null>((m, p) => (!m || p.paid_on > m ? p.paid_on : m), null)
@@ -311,7 +313,7 @@ export default function InvoiceDetailClient({
         back={{ href: '/invoicing', label: 'Invoices' }}
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {invoice.invoice_number}
+            {invoiceNumberLabel(invoice.invoice_number, invoice.revision)}
             <span className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 font-sans text-xs font-semibold tracking-normal ${STAGE_PILL[stage]}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
               {row.statusLabel}
@@ -327,6 +329,10 @@ export default function InvoiceDetailClient({
             {stage === 'draft' ? (
               <Link href={`/invoicing/${invoice.id}/edit`} className="btn btn-ghost">
                 Edit
+              </Link>
+            ) : canRevise ? (
+              <Link href={`/invoicing/${invoice.id}/edit`} className="btn btn-ghost">
+                Revise
               </Link>
             ) : null}
             {owed ? (
@@ -438,8 +444,12 @@ export default function InvoiceDetailClient({
           dialogTitle={`Email ${invoice.invoice_number} again`}
           hint="The email carries a View and pay button (card or bank transfer), your bank details and the PDF."
           defaultRecipient={recipient}
-          defaultSubject={`Invoice ${invoice.invoice_number} from ${SENDER}`}
-          defaultMessage={`Hi,\n\nPlease find invoice ${invoice.invoice_number} below. You can view and pay it online, by card or bank transfer, using the button.\n\nThanks,\nRob`}
+          defaultSubject={`${(invoice.revision ?? 1) > 1 ? 'Revised invoice' : 'Invoice'} ${invoice.invoice_number} from ${SENDER}`}
+          defaultMessage={
+            (invoice.revision ?? 1) > 1
+              ? `Hi,\n\nPlease find the revised invoice ${invoice.invoice_number} below. It replaces the earlier version. You can view and pay it online using the button.\n\nThanks,\nRob`
+              : `Hi,\n\nPlease find invoice ${invoice.invoice_number} below. You can view and pay it online, by card or bank transfer, using the button.\n\nThanks,\nRob`
+          }
           remindersDefault={Boolean(invoice.auto_reminders)}
           submitLabel="Send"
           open={resendOpen}
@@ -450,7 +460,7 @@ export default function InvoiceDetailClient({
 
       {warning === 'edit-blocked' ? (
         <div className="rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-5 py-3 text-sm text-[color:var(--amber-strong)]">
-          Only draft invoices can be edited. Cancel this one and raise a new invoice to change it.
+          This invoice has a payment against it or is cancelled, so it can&apos;t be revised. Cancel it and raise a new invoice to change it.
         </div>
       ) : null}
       {error ? (
