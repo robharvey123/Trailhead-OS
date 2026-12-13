@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { FollowUpPrompt } from './Reminders'
 import SyncMailButton from '../SyncMailButton'
 import MeetingNoteRematch from '../MeetingNoteRematch'
 import WhatsAppImportModal from '../WhatsAppImportModal'
@@ -74,12 +75,15 @@ export default function ActivityFeed({
   contactId = null,
   accountId = null,
   emailLabel = 'Email',
+  followUpTitle,
 }: {
   items: FeedItem[]
   contactId?: string | null
   accountId?: string | null
   /** Shown on the empty state, e.g. the contact's first name. */
   emailLabel?: string
+  /** When set, logging something offers a one-tap follow-up reminder with this title. */
+  followUpTitle?: string
 }) {
   const router = useRouter()
   const [added, setAdded] = useState<FeedItem[]>([])
@@ -88,6 +92,7 @@ export default function ActivityFeed({
   const [limit, setLimit] = useState(PAGE)
   const [menuOpen, setMenuOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [askFollowUp, setAskFollowUp] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -170,9 +175,15 @@ export default function ActivityFeed({
           onLogged={(tp) => {
             setAdded((a) => [{ kind: 'touchpoint', id: `tp-${tp.id}`, at: tp.occurred_at, group: tp.type === 'call' ? 'calls' : tp.type === 'meeting' ? 'meetings' : tp.type === 'email' ? 'emails' : tp.type === 'message' ? 'messages' : 'notes', data: tp }, ...a])
             setFilter('all')
+            if (followUpTitle && tp.type !== 'note') setAskFollowUp(true)
             router.refresh()
           }}
         />
+        {askFollowUp && followUpTitle ? (
+          <div className="mt-2">
+            <FollowUpPrompt contactId={contactId} accountId={accountId} defaultTitle={followUpTitle} onDone={() => setAskFollowUp(false)} />
+          </div>
+        ) : null}
       </div>
 
       {all.length ? (

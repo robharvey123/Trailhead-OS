@@ -40,6 +40,8 @@ export const RetainerBody = z.object({
   account_id: z.string().uuid().nullable().optional(),
   contact_id: z.string().uuid().nullable().optional(),
   workstream_id: z.string().uuid().nullable().optional(),
+  engagement_id: z.string().uuid().nullable().optional(),
+  project_id: z.string().uuid().nullable().optional(),
   collection_method: z.enum(['direct_debit', 'bank_transfer']).default('direct_debit'),
   billing_day: z.coerce.number().int().min(1).max(28).default(1),
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

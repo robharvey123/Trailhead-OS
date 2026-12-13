@@ -336,6 +336,8 @@ export interface NotificationSettings {
   push_mention: boolean
   push_task_assigned: boolean
   push_new_email: boolean
+  push_reminders: boolean
+  email_reminders: boolean
 }
 
 export interface Profile {
@@ -395,6 +397,9 @@ export interface EngagementTask {
   contact_id?: string | null
   /** Project plan phase, set by the AI planner. */
   phase_id?: string | null
+  /** Follow-up reminder (20261213090000_crm_reminders): when to nudge, and when the nudge went out. */
+  remind_at?: string | null
+  reminded_at?: string | null
   title: string
   description: string | null
   status: EngagementTaskStatus
@@ -780,7 +785,7 @@ export interface Invoice {
   deleted_at?: string | null
 }
 
-export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'revoked' | 'paid'
+export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'paypal_checkout' | 'revoked' | 'paid'
 export type InvoiceReminderStage = 'pre_due' | 'due' | 'overdue_7' | 'overdue_14' | 'overdue_30' | 'manual'
 
 export interface InvoiceEvent {
@@ -830,6 +835,8 @@ export interface Quote {
   workstream_id?: string
   enquiry_id?: string
   project_id?: string
+  /** The engagement the work belongs to. An accepted quote hands it to its retainer. */
+  engagement_id?: string
   pricing_tier_id?: string
   pricing_tier?: PricingTier
   status: QuoteStatus
@@ -2211,7 +2218,7 @@ export interface WhatsAppConversationWithMessages extends WhatsAppConversationWi
 
 // ── Invoice payments ledger ────────────────────────────
 
-export type InvoicePaymentMethod = 'bank_transfer' | 'stripe' | 'card' | 'cash' | 'cheque' | 'other' | 'direct_debit'
+export type InvoicePaymentMethod = 'bank_transfer' | 'stripe' | 'card' | 'cash' | 'cheque' | 'other' | 'direct_debit' | 'paypal'
 
 export interface InvoicePayment {
   id: string
@@ -2408,6 +2415,10 @@ export interface Retainer {
   contact_id: string | null
   workstream_id: string | null
   quote_id: string | null
+  /** The engagement this retainer bills for (the commercials). */
+  engagement_id: string | null
+  /** Optional: the project delivering the work. Its engagement fills engagement_id when that is blank. */
+  project_id: string | null
   status: RetainerStatus
   collection_method: RetainerCollectionMethod
   vat_rate: number

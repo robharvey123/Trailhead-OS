@@ -3,6 +3,7 @@ import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { getAcceptedSelection } from '@/lib/quotes/publish'
 import { londonToday } from '@/lib/quotes/projection'
 import { createRetainerFromQuote, replaceRetainerLines } from '@/lib/retainers/data'
+import { resolveRetainerLinks } from '@/lib/retainers/links'
 import { RetainerBody } from '@/lib/retainers/packages'
 import { firstBillingDate } from '@/lib/retainers/schedule'
 import type { QuoteLineItem } from '@/lib/types'
@@ -32,11 +33,15 @@ export async function POST(request: Request) {
 
     const parsed = RetainerBody.safeParse(body)
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid retainer' }, { status: 400 })
-    const { lines, ...fields } = parsed.data
+    const { lines, engagement_id, project_id, ...fields } = parsed.data
+    const links = await resolveRetainerLinks(auth.supabase, { engagement_id, project_id })
     const { data, error } = await auth.supabase
       .from('retainers')
       .insert({
         ...fields,
+        // Only written when set, so a retainer still saves before the link SQL is run.
+        ...(links.engagement_id ? { engagement_id: links.engagement_id } : {}),
+        ...(links.project_id ? { project_id: links.project_id } : {}),
         notes: fields.notes || null,
         end_date: fields.end_date || null,
         status: 'active',

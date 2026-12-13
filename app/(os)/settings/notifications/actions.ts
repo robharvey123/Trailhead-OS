@@ -10,6 +10,8 @@ const DEFAULTS: NotificationSettings = {
   push_mention: true,
   push_task_assigned: true,
   push_new_email: true,
+  push_reminders: true,
+  email_reminders: true,
 }
 const VALID = new Set(Object.keys(DEFAULTS))
 

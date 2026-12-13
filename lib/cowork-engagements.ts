@@ -24,6 +24,7 @@ import { unbilledExpensesFor } from '@/lib/cowork-expenses'
 import { currentBillingPeriod } from '@/lib/engagements/periods'
 import { getMilestone, listMilestones, markMilestoneInvoiced, upsertMilestone } from '@/lib/db/tier1'
 import { createInvoice } from '@/lib/db/invoices'
+import { listRetainerLinks } from '@/lib/retainers/link-list'
 import type { EngagementStatus, EngagementType, Tier1MilestoneWithAccount } from '@/lib/types'
 
 /**
@@ -328,13 +329,14 @@ export async function listEngagements(
 
 export async function getEngagementDetail(ref: string) {
   const e = await getEngagementRow(ref)
-  const [contributors, hoursBy, summaryRes, billingRes, milestones, projectsRes] = await Promise.all([
+  const [contributors, hoursBy, summaryRes, billingRes, milestones, projectsRes, retainers] = await Promise.all([
     listContributors(e.id, svc),
     currentPeriodHoursByEngagement([e], svc),
     supabaseService.from('tier1_milestone_summary').select('*').eq('engagement_id', e.id).maybeSingle(),
     supabaseService.from('engagement_billing_summary').select('*').eq('engagement_id', e.id).maybeSingle(),
     listMilestones(e.id, svc),
     supabaseService.from('projects').select('id, name, status').eq('engagement_id', e.id).order('created_at', { ascending: true }),
+    listRetainerLinks(supabaseService, { engagementId: e.id }).catch(() => []),
   ])
 
   const hoursRow = hoursBy.get(e.id)
@@ -386,6 +388,8 @@ export async function getEngagementDetail(ref: string) {
     expenses: await engagementExpensesBlock(e),
     milestones: milestones.map((m) => formatMilestone(m as Tier1MilestoneWithAccount)),
     projects: (projectsRes.data ?? []) as Array<{ id: string; name: string; status: string }>,
+    // Retainers billing this engagement, and proposals with monthly lines that will become one.
+    retainers: retainers.map((r) => ({ kind: r.kind, title: r.title, monthly: r.monthly, status: r.status, url: `https://app.trailheadholdings.uk${r.href}` })),
   }
 }
 

@@ -16,6 +16,7 @@ import ProjectDetailClient, { type ProjectEngagementInfo } from '@/components/os
 import ProjectDetailsPanel from '@/components/os/projects/ProjectDetailsPanel'
 import MeetingsTimeline from '@/components/os/MeetingsTimeline'
 import { listMeetingsForProject } from '@/lib/db/meetings'
+import { listRetainerLinks } from '@/lib/retainers/link-list'
 
 export const metadata = { title: 'Project' }
 
@@ -28,7 +29,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const profile = await getCurrentProfile(supabase).catch(() => null)
   const isAdmin = roleIsAdmin(profile?.role)
 
-  const [engagements, projectTasks, people, projectTime, importsRes, meetings, accounts] = await Promise.all([
+  const [engagements, projectTasks, people, projectTime, importsRes, meetings, accounts, retainers] = await Promise.all([
     listEngagements({ excludeTerminal: true }, supabase).catch(() => []),
     listProjectTasks(id, supabase).catch(() => []),
     listPeople({ activeOnly: true }, supabase).catch(() => []),
@@ -38,6 +39,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       : Promise.resolve({ data: [] }),
     listMeetingsForProject(id, supabase).catch(() => []),
     isAdmin ? getAccounts({}, supabase).catch(() => []) : Promise.resolve([]),
+    // Retainers on this project, or on the engagement it sits under.
+    isAdmin ? listRetainerLinks(supabase, { projectId: id, engagementId: project.engagement_id ?? null }).catch(() => []) : Promise.resolve([]),
   ])
 
   // The linked engagement: for the header chip, the ledger's billing months and the task board.
@@ -109,6 +112,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         milestoneDependentCounts={milestoneDependentCounts}
         engagement={ledgerEngagement}
         engagementInfo={engagementInfo}
+        retainers={retainers}
         engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status }))}
         tasks={projectTasks}
         minutesByTask={minutesByTask}

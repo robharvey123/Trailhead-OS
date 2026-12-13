@@ -19,6 +19,7 @@ import EngagementDetailsPanel from '@/components/os/engagements/EngagementDetail
 import MeetingsTimeline from '@/components/os/MeetingsTimeline'
 import { listMeetingsForEngagement } from '@/lib/db/meetings'
 import { driveConfigured } from '@/lib/google/drive'
+import { listRetainerLinks } from '@/lib/retainers/link-list'
 
 export const metadata = { title: 'Engagement' }
 
@@ -46,6 +47,7 @@ export default async function EngagementDetailPage({ params }: { params: Promise
     approvals,
     tasks,
     invoicesRes,
+    retainers,
   ] = await Promise.all([
     listTimeEntries({ engagement_id: id, limit: 2000 }, supabase).catch(() => []),
     supabase.from('projects').select('id, name, title, status, start_date, end_date, estimated_end_date').eq('engagement_id', id).order('created_at', { ascending: false }),
@@ -66,6 +68,7 @@ export default async function EngagementDetailPage({ params }: { params: Promise
     listApprovals(id, supabase).catch(() => []),
     listEngagementTasks(id, supabase).catch(() => []),
     supabase.from('invoices').select('*').eq('engagement_id', id).is('deleted_at', null).order('issue_date', { ascending: false }),
+    listRetainerLinks(supabase, { engagementId: id }).catch(() => []),
   ])
 
   const projectRows = (projectsRes.data ?? []) as Array<{ id: string; name: string; title: string | null; status: string; start_date: string | null; end_date: string | null; estimated_end_date: string | null }>
@@ -140,6 +143,7 @@ export default async function EngagementDetailPage({ params }: { params: Promise
         tasks={tasks}
         minutesByTask={minutesByTask}
         invoices={invoiceRows}
+        retainers={retainers}
         detailsPanel={<EngagementDetailsPanel engagement={detail.engagement} accounts={accountOptions} />}
         meetingCount={meetings.length}
         meetingsPanel={

@@ -193,6 +193,7 @@ function sanitizeQuotePayload(data: QuoteMutationInput) {
   if ('workstream_id' in data) payload.workstream_id = idOrNull(data.workstream_id)
   if ('enquiry_id' in data) payload.enquiry_id = idOrNull(data.enquiry_id)
   if ('project_id' in data) payload.project_id = idOrNull(data.project_id)
+  if ('engagement_id' in data) payload.engagement_id = idOrNull(data.engagement_id)
   if ('pricing_tier_id' in data) payload.pricing_tier_id = idOrNull(data.pricing_tier_id)
   if ('status' in data) payload.status = data.status
   if ('pricing_type' in data) payload.pricing_type = data.pricing_type
@@ -230,6 +231,21 @@ function sanitizeQuotePayload(data: QuoteMutationInput) {
   return payload
 }
 
+/**
+ * A quote on a project under an engagement takes that engagement when it has
+ * none, so its proposal shows on the engagement and an accepted retainer links
+ * to both. Skipped before the link SQL is run (the row has no engagement_id key).
+ */
+async function inheritProjectEngagement(supabase: SupabaseClient, row: QuoteRow): Promise<QuoteRow> {
+  const record = row as unknown as Record<string, unknown>
+  if (!('engagement_id' in record) || record.engagement_id || !record.project_id) return row
+  const { data: project } = await supabase.from('projects').select('engagement_id').eq('id', record.project_id as string).maybeSingle()
+  const engagementId = (project?.engagement_id as string | null | undefined) ?? null
+  if (!engagementId) return row
+  const { error } = await supabase.from('quotes').update({ engagement_id: engagementId }).eq('id', record.id as string)
+  return error ? row : ({ ...record, engagement_id: engagementId } as unknown as QuoteRow)
+}
+
 export async function createQuote(
   data: Omit<Quote, 'id' | 'quote_number' | 'created_at' | 'updated_at'>,
   client?: SupabaseClient
@@ -251,7 +267,7 @@ export async function createQuote(
     throw new Error(error.message || 'Failed to create quote')
   }
 
-  return mapQuote(quote as QuoteRow)
+  return mapQuote(await inheritProjectEngagement(supabase, quote as QuoteRow))
 }
 
 export async function updateQuote(
@@ -277,7 +293,7 @@ export async function updateQuote(
     throw new Error(error.message || 'Failed to update quote')
   }
 
-  return mapQuote(quote as QuoteRow)
+  return mapQuote(await inheritProjectEngagement(supabase, quote as QuoteRow))
 }
 
 /** Soft-delete: stamp deleted_at. Never hard-deletes (matches softDeleteInvoice).

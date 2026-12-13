@@ -12,6 +12,8 @@ const CATEGORIES: { key: keyof NotificationSettings; label: string }[] = [
   { key: 'push_mention', label: 'Mentions' },
   { key: 'push_task_assigned', label: 'Tasks assigned to me' },
   { key: 'push_new_email', label: 'New emails' },
+  { key: 'push_reminders', label: 'Follow-up reminders' },
+  { key: 'email_reminders', label: 'Email me follow-up reminders too' },
 ]
 
 export default function NotificationsSettings({ initialSettings }: { initialSettings: NotificationSettings }) {

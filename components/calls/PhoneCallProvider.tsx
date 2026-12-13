@@ -7,6 +7,7 @@ import { logPhoneCall } from '@/lib/calls/phone-actions'
 import { callMinutes, type CallTimes } from '@/lib/calls/phone-timing'
 import { useRecorder } from '@/components/recorder/RecorderProvider'
 import { canCaptureCallAudio } from '@/lib/recorder/capture'
+import { FollowUpPrompt } from '@/components/os/crm/Reminders'
 
 // Phone calls go out through the user's own phone (tap on a phone, or an
 // iPhone ringing from a Mac). We can't see the call itself, so we time how
@@ -143,6 +144,7 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
   const canLog = Boolean(call.contactId || call.accountId)
   const recorder = useRecorder()
   const recordTitle = `Call with ${call.label}`
@@ -177,7 +179,9 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
       setError(res.error)
       return
     }
-    close(true)
+    // Offer a follow-up before closing; the timeline refreshes either way.
+    setSaved(true)
+    router.refresh()
   }
 
   const input = 'os-input w-full px-3 py-2 text-sm'
@@ -235,6 +239,16 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
           <button type="button" className="btn btn-primary btn-sm w-full" onClick={end}>
             Call ended, log it
           </button>
+        </div>
+      ) : saved ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs font-semibold text-[color:var(--green-strong)]">Saved to the timeline.</p>
+          <FollowUpPrompt
+            contactId={call.contactId ?? null}
+            accountId={call.accountId ?? null}
+            defaultTitle={`Follow up with ${call.label.split(/\s+/)[0] || call.label}`}
+            onDone={() => close(false)}
+          />
         </div>
       ) : call.salesScope && call.contactId ? (
         <div className="mt-3">

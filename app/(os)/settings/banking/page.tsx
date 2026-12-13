@@ -1,3 +1,4 @@
+import { PayPalConnection } from '@/components/os/PayPalSettings'
 import RemittanceAccountsSection from '@/components/os/RemittanceAccountsSection'
 import { RevolutConnection } from '@/components/os/RevolutSettings'
 import SectionHeading from '@/components/os/settings/SectionHeading'
@@ -5,6 +6,7 @@ import SettingsCard, { Field, SettingsPill } from '@/components/os/settings/Sett
 import SettingsForm from '@/components/os/settings/SettingsForm'
 import { getCompanySettings } from '@/lib/company-settings'
 import { listRemittanceAccounts } from '@/lib/db/remittance-accounts'
+import { getPayPalStatus } from '@/lib/paypal/sync'
 import { revolutIsSandbox } from '@/lib/revolut/client'
 import { getRevolutStatus } from '@/lib/revolut/sync'
 import { requireSettingsAdmin } from '@/lib/settings/guard'
@@ -15,11 +17,19 @@ export const dynamic = 'force-dynamic'
 
 export default async function BankingSettingsPage() {
   const { supabase } = await requireSettingsAdmin()
-  const [company, remittanceAccounts, revolut] = await Promise.all([
+  const [company, remittanceAccounts, revolut, paypal] = await Promise.all([
     getCompanySettings(supabase),
     listRemittanceAccounts(supabase).catch(() => []),
     getRevolutStatus().catch(() => null),
+    getPayPalStatus().catch(() => null),
   ])
+  const paypalPill = !paypal?.configured
+    ? { tone: 'grey' as const, text: 'Not set up' }
+    : paypal.lastSyncError
+      ? { tone: 'amber' as const, text: 'Sync failing' }
+      : paypal.lastSyncedAt
+        ? { tone: 'green' as const, text: paypal.sandbox ? 'Connected (sandbox)' : 'Connected' }
+        : { tone: 'amber' as const, text: 'Not synced yet' }
 
   const sandbox = revolutIsSandbox()
   const revolutPill = !revolut?.configured
@@ -80,6 +90,19 @@ export default async function BankingSettingsPage() {
           lastSyncedAt={revolut?.lastSyncedAt ?? null}
           lastSyncError={revolut?.lastSyncError ?? null}
           receiptsNote={revolut?.receiptsNote ?? null}
+        />
+      </SettingsCard>
+
+      <SettingsCard
+        title="PayPal"
+        description="Your PayPal balance as a bank account in Books. Payments in are matched to invoices, PayPal fees go to bank charges, and withdrawals to Revolut are transfers, not income."
+        status={<SettingsPill tone={paypalPill.tone}>{paypalPill.text}</SettingsPill>}
+      >
+        <PayPalConnection
+          configured={Boolean(paypal?.configured)}
+          webhookConfigured={Boolean(paypal?.webhookConfigured)}
+          lastSyncedAt={paypal?.lastSyncedAt ?? null}
+          lastSyncError={paypal?.lastSyncError ?? null}
         />
       </SettingsCard>
     </div>

@@ -1109,7 +1109,7 @@ export const listTasksTool = defineTool({
 export const createTaskTool = defineTool({
   name: 'create_task',
   description:
-    'Create a task. Needs project_id (preferred, use list_projects), engagement_id, or a CRM link (account_id / contact_id); the engagement is taken from the project. Assigned to Rob unless assignee_person_id is given. status backlog|in_progress|review|done (default backlog), priority low|normal|high|urgent (default normal).',
+    'Create a task. Needs project_id (preferred, use list_projects), engagement_id, or a CRM link (account_id / contact_id); the engagement is taken from the project. Assigned to Rob unless assignee_person_id is given. status backlog|in_progress|review|done (default backlog), priority low|normal|high|urgent (default normal). For a follow-up reminder ("chase Lee in 2 weeks") link contact_id/account_id and set remind_at (ISO with offset, e.g. 09:00 Europe/London): a browser notification, bell notice and email fire at that time.',
   inputSchema: z.object({
     title: z.string().min(1),
     project_id: z.string().uuid().optional(),
@@ -1120,6 +1120,7 @@ export const createTaskTool = defineTool({
     status: engagementTaskStatus.optional(),
     priority: taskPriority.optional(),
     due_date: isoDate.optional(),
+    remind_at: z.string().datetime({ offset: true }).optional(),
     labels: z.array(z.string()).optional(),
     assignee_person_id: z.string().uuid().optional(),
   }),
@@ -1140,7 +1141,7 @@ export const createTaskTool = defineTool({
 export const updateTaskTool = defineTool({
   name: 'update_task',
   description:
-    'Patch a task. Any of: title, description, status (backlog|in_progress|review|done|cancelled; done stamps completed_at), priority (low|normal|high|urgent), due_date, labels, project_id (also moves it to that project\'s engagement), engagement_id, account_id, contact_id, assignee_person_id. null clears a nullable field.',
+    'Patch a task. Any of: title, description, status (backlog|in_progress|review|done|cancelled; done stamps completed_at), priority (low|normal|high|urgent), due_date, remind_at (snooze or set a follow-up reminder; null clears), labels, project_id (also moves it to that project\'s engagement), engagement_id, account_id, contact_id, assignee_person_id. null clears a nullable field.',
   inputSchema: z.object({
     id: z.string().min(1),
     title: z.string().optional(),
@@ -1148,6 +1149,7 @@ export const updateTaskTool = defineTool({
     status: engagementTaskStatus.optional(),
     priority: taskPriority.optional(),
     due_date: isoDate.nullable().optional(),
+    remind_at: z.string().datetime({ offset: true }).nullable().optional(),
     labels: z.array(z.string()).optional(),
     project_id: z.string().uuid().nullable().optional(),
     engagement_id: z.string().uuid().nullable().optional(),
@@ -1450,6 +1452,7 @@ const quoteItem = z.object({
   optional: z.boolean().optional().describe('true = the client can switch this item off on the proposal page. Default false (required)'),
   default_selected: z.boolean().optional().describe('only when optional: whether it starts switched on. Default true'),
   detail: z.string().max(1000).optional().describe('client-facing card text on the proposal page; overrides description there'),
+  billing: z.enum(['monthly']).optional().describe('monthly = billed every month on a retainer once the client accepts (they then set up GoCardless Direct Debit). Omit for one-off'),
 })
 const quoteLineItem = z.object({
   id: z.string().optional().describe('keep the existing id when replacing line items, so scope links and proposal selections survive'),
@@ -1460,6 +1463,8 @@ const quoteLineItem = z.object({
   optional: z.boolean().optional().describe('true = the client can switch this item off on the proposal page. Default false (required)'),
   default_selected: z.boolean().optional().describe('only when optional: whether it starts switched on. Default true'),
   detail: z.string().max(1000).optional().describe('client-facing card text on the proposal page; falls back to the linked scope description'),
+  billing: z.enum(['monthly']).optional().describe('monthly = billed every month on a retainer once the client accepts (they then set up GoCardless Direct Debit). Omit for one-off'),
+  package_id: z.string().uuid().optional().describe('the monthly package this line came from; keep it when replacing line items'),
 })
 const quoteScopeEntry = z.object({
   phase: z.string().min(1),
@@ -1543,6 +1548,7 @@ export const createQuoteTool = defineTool({
     contact_name: z.string().optional().describe('exact (case-insensitive) existing contact name'),
     workstream: z.string().optional().describe('workstream slug: brand-sales, ecommerce, app-dev, mvp-cricket, consulting'),
     project_id: z.string().uuid().optional(),
+    engagement: z.string().optional().describe('engagement code (e.g. ADDSH-SEO-27) or uuid. Left blank, a project under an engagement fills it. An accepted quote\'s retainer links to it'),
     summary: z.string().optional().describe('intro paragraph shown above the scope'),
     ...quoteItemFields,
     pricing_type: enumOf(QUOTE_PRICING_TYPES).optional().describe('default fixed'),
@@ -1569,7 +1575,7 @@ export const createQuoteTool = defineTool({
 export const updateQuoteTool = defineTool({
   name: 'update_quote',
   description:
-    'Update a quote by number (QT-0007) or uuid. Send only the fields to change. items REPLACES both line_items and scope in full (same shape as create_quote); line_items or scope alone replace just that list. null clears account_name, contact_name, workstream, project_id, valid_until, summary, notes, internal_notes, estimated_timeline. The public link, published_at and view counts cannot be set here: use publish_quote and revoke_quote_link. status can move to any value except converted (conversion happens only from the quote page in the OS); moving to sent stamps sent_at. A converted quote (status converted, or linked to an invoice) is LOCKED: only notes and internal_notes may change, anything else is a 409.',
+    'Update a quote by number (QT-0007) or uuid. Send only the fields to change. items REPLACES both line_items and scope in full (same shape as create_quote); line_items or scope alone replace just that list. null clears account_name, contact_name, workstream, project_id, engagement, valid_until, summary, notes, internal_notes, estimated_timeline. The public link, published_at and view counts cannot be set here: use publish_quote and revoke_quote_link. status can move to any value except converted (conversion happens only from the quote page in the OS); moving to sent stamps sent_at. A converted quote (status converted, or linked to an invoice) is LOCKED: only notes and internal_notes may change, anything else is a 409.',
   inputSchema: z.object({
     quote: quoteRef,
     title: z.string().min(1).optional(),
@@ -1577,6 +1583,7 @@ export const updateQuoteTool = defineTool({
     contact_name: z.string().nullable().optional().describe('exact existing contact name; null clears'),
     workstream: z.string().nullable().optional().describe('workstream slug; null clears'),
     project_id: z.string().uuid().nullable().optional(),
+    engagement: z.string().nullable().optional().describe('engagement code or uuid; null clears'),
     summary: z.string().nullable().optional(),
     ...quoteItemFields,
     pricing_type: enumOf(QUOTE_PRICING_TYPES).optional(),

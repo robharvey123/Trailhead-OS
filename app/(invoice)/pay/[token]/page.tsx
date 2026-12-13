@@ -8,6 +8,8 @@ import { COMPANY } from '@/lib/brand'
 import { getInvoiceBillToDisplay } from '@/lib/invoice-bill-to'
 import { recordInvoiceView } from '@/lib/invoices/events'
 import { getInvoiceContextByToken } from '@/lib/invoices/public'
+import { paypalIsSandbox } from '@/lib/paypal/client'
+import { paypalOfferedForInvoice } from '@/lib/paypal/checkout'
 import { cardOfferedForInvoice, listCardLinks, settleOrder } from '@/lib/revolut/card-links'
 import { createClient } from '@/lib/supabase/server'
 
@@ -77,11 +79,21 @@ export default async function InvoicePayPage({
     after(() => recordInvoiceView({ invoiceId, token, ip, invoiceNumber, client: billTo.bill_to_name ?? null }))
   }
 
+  const paypalFlag = typeof query.paypal === 'string' ? query.paypal : null
+  const paypalReady = await paypalOfferedForInvoice(ctx.invoice.currency ?? 'GBP', Boolean(user)).catch(() => false)
+
   return (
     <InvoicePayView
       ctx={ctx}
       token={token}
       cardReady={await cardOfferedForInvoice(ctx.invoice.id)}
+      paypalReady={paypalReady}
+      paypalSandbox={paypalReady && paypalIsSandbox()}
+      paypalStatus={
+        paypalFlag === 'paid' || paypalFlag === 'pending' || paypalFlag === 'cancelled' || paypalFlag === 'declined' || paypalFlag === 'error' || paypalFlag === 'unavailable'
+          ? paypalFlag
+          : null
+      }
       returnedFromCard={returnedFromCard}
       cardError={query.card === 'error' ? 'error' : query.card === 'unavailable' ? 'unavailable' : null}
     />

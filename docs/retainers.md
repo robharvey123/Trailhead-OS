@@ -31,6 +31,18 @@ Monthly packages (SEO, hosting, maintenance or anything else) billed every month
 
 Every step is idempotent: one invoice per retainer per month (unique index), idempotency keys on GoCardless writes, and each webhook event stored once.
 
+## Engagements and projects
+
+A retainer links to the engagement it bills for (the commercials) and, optionally, the project delivering the work:
+
+- Pick them on the retainer form, or on the quote (Engagement and Project). An accepted quote hands both to the retainer it creates.
+- Leave the engagement blank and a project under one fills it in.
+- Retainer invoices carry the engagement, so they show on its page and in its billing totals. Changing a retainer's engagement moves the invoices it already raised.
+- The engagement page has a Retainers card (retainers plus proposals with monthly lines that have not been accepted yet). The project page lists the same under its engagement.
+- SQL: `supabase/migrations/20261212210000_retainer_links.sql`.
+
+To prepare a retainer now and send it later, make a draft quote with monthly lines. Publish it when ready. A retainer made by hand starts billing straight away.
+
 ## Books
 
 | Event | Debit | Credit |

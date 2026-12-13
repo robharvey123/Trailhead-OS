@@ -3,6 +3,7 @@ import QuoteForm from '@/components/os/QuoteForm'
 import { getAccounts } from '@/lib/db/accounts'
 import { getContacts } from '@/lib/db/contacts'
 import { getProjectById, getProjects } from '@/lib/db/projects'
+import { loadRetainerLinkNames, resolveRetainerLinks } from '@/lib/retainers/links'
 import type { ProjectPhase } from '@/lib/types'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
@@ -30,11 +31,13 @@ export default async function NewQuotePage({
     enquiry_id?: string
     pricing_tier_id?: string
     project_id?: string
+    engagement_id?: string
   }>
 }) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined
   const supabase = await createClient()
   const selectedProjectId = resolvedSearchParams?.project_id ?? ''
+  const engagementParam = resolvedSearchParams?.engagement_id ?? ''
   const [accounts, contacts, workstreams, projects, selectedProject, companySettings] = await Promise.all([
     getAccounts({}, supabase).catch(() => []),
     getContacts({}, supabase).catch(() => []),
@@ -43,6 +46,12 @@ export default async function NewQuotePage({
     selectedProjectId ? getProjectById(selectedProjectId, supabase).catch(() => null) : Promise.resolve(null),
     getCompanySettings(supabase).catch(() => null),
   ])
+  // "New proposal" from an engagement, or a project under one, starts linked to it.
+  const links = await resolveRetainerLinks(supabase, {
+    engagement_id: /^[0-9a-f-]{36}$/i.test(engagementParam) ? engagementParam : null,
+    project_id: selectedProject?.id ?? null,
+  }).catch(() => ({ engagement_id: null, project_id: null }))
+  const { engagement: initialEngagement } = await loadRetainerLinkNames(supabase, { engagement_id: links.engagement_id }).catch(() => ({ engagement: null }))
 
   return (
     <QuoteForm
@@ -56,6 +65,7 @@ export default async function NewQuotePage({
       initialEnquiryId={resolvedSearchParams?.enquiry_id ?? ''}
       initialPricingTierId={resolvedSearchParams?.pricing_tier_id ?? ''}
       initialProjectId={selectedProjectId}
+      initialEngagement={initialEngagement}
       initialProjectScope={mapProjectPhasesToScope(selectedProject?.phases)}
     />
   )

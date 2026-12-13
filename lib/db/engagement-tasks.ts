@@ -391,3 +391,37 @@ export async function listLinkedTasks(
   if (error) throw new Error(error.message || 'Failed to load linked tasks')
   return (data ?? []) as unknown as EngagementTaskWithRelations[]
 }
+
+export interface ReminderRow {
+  id: string
+  title: string
+  remind_at: string
+  contact_id: string | null
+  account_id: string | null
+  contact: { id: string; name: string } | null
+  account: { id: string; name: string } | null
+}
+
+/**
+ * Open follow-up reminders due within `days` (overdue included), for one
+ * person plus unassigned ones. Empty, not an error, before the reminders SQL
+ * has been run.
+ */
+export async function listUpcomingReminders(
+  personId: string | null,
+  days = 7,
+  client?: SupabaseClient
+): Promise<ReminderRow[]> {
+  const supabase = await getSupabase(client)
+  const until = new Date(Date.now() + days * 86_400_000).toISOString()
+  let query = supabase
+    .from('engagement_tasks')
+    .select('id, title, remind_at, contact_id, account_id, contact:contacts(id, name), account:accounts(id, name)')
+    .not('remind_at', 'is', null)
+    .lte('remind_at', until)
+    .in('status', ['backlog', 'in_progress', 'review'])
+  if (personId) query = query.or(`assignee_person_id.eq.${personId},assignee_person_id.is.null`)
+  const { data, error } = await query.order('remind_at', { ascending: true }).limit(30)
+  if (error) return []
+  return (data ?? []) as unknown as ReminderRow[]
+}

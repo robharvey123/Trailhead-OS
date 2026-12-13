@@ -90,6 +90,8 @@ export async function raiseRetainerInvoice(
       notes: [note, retainer.notes].filter(Boolean).join('\n\n'),
       retainer_id: retainer.id,
       retainer_period_start: billingDate,
+      // Shows the invoice on the engagement's page and in its billing totals.
+      ...(retainer.engagement_id ? { engagement_id: retainer.engagement_id } : {}),
       // Direct Debit collects itself; reminders would only confuse the client.
       auto_reminders: !dd,
     })

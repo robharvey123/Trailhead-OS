@@ -8,6 +8,7 @@ import { bulkUpdateTasks, createTask } from '@/app/(os)/my-work/actions'
 import { dueLabel, londonTodayKey } from '@/lib/tasks/dates'
 import { compareTasks, isOpen } from '@/lib/tasks/grouping'
 import { parseQuickAdd } from '@/lib/tasks/quick-add'
+import { ReminderChip, SnoozeButton } from '@/components/os/crm/Reminders'
 import {
   ENGAGEMENT_TASK_PRIORITY_LABELS,
   type EngagementTaskStatus,
@@ -125,7 +126,12 @@ export default function LinkedTasks({
             ) : null}
           </div>
         </div>
-        {t.due_date ? (
+        {t.remind_at && !isDone ? (
+          <div className="flex shrink-0 flex-col items-end gap-0.5">
+            <ReminderChip remindAt={t.remind_at} />
+            <SnoozeButton taskId={t.id} remindAt={t.remind_at} />
+          </div>
+        ) : t.due_date ? (
           <span className={`shrink-0 whitespace-nowrap text-xs font-semibold ${late ? 'text-[var(--red-strong)]' : 'text-[var(--text-2)]'}`}>
             {dueLabel(t.due_date, todayKey)}
           </span>
