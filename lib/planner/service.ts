@@ -23,6 +23,7 @@ import {
   type BlockKind,
 } from './engine'
 import { resolvePlannerSettings, type PlannerSettings } from './settings'
+import { taskIsLive } from './live'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
@@ -158,8 +159,8 @@ type TaskRow = {
   remind_at: string | null
   contact_id: string | null
   account_id: string | null
-  engagement: Rel<{ id: string; name: string }>
-  project: Rel<{ id: string; name: string }>
+  engagement: Rel<{ id: string; name: string; status: string | null }>
+  project: Rel<{ id: string; name: string; status: string | null }>
   contact: Rel<{ id: string; name: string }>
   account: Rel<{ id: string; name: string }>
 }
@@ -197,7 +198,7 @@ async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: s
     .from('engagement_tasks')
     .select(
       'id, title, priority, status, due_date, estimate_minutes, engagement_id, assignee_person_id, labels, remind_at, contact_id, account_id, ' +
-        'engagement:engagements(id, name), project:projects(id, name), contact:contacts(id, name), account:accounts(id, name)'
+        'engagement:engagements(id, name, status), project:projects(id, name, status), contact:contacts(id, name), account:accounts(id, name)'
     )
     .in('status', ['backlog', 'in_progress', 'review'])
     .or(`due_date.lte.${weekOut},priority.in.(urgent,high),status.eq.in_progress,remind_at.lt.${end}`)
@@ -208,6 +209,8 @@ async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: s
   return ((data ?? []) as unknown as TaskRow[])
     // Mine, plus unassigned: in this business an unassigned task is the owner's.
     .filter((t) => !t.assignee_person_id || t.assignee_person_id === user.personId)
+    // Live work only: nothing from a paused, completed or cancelled project or engagement.
+    .filter((t) => taskIsLive(one(t.engagement)?.status, one(t.project)?.status))
     .map((t) => {
       const labels = t.labels ?? []
       const contact = one(t.contact)
