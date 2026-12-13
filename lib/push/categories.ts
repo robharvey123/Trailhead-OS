@@ -51,6 +51,13 @@ export const PUSH_CATEGORIES = [
     adminOnly: true,
   },
   {
+    key: 'push_whatsapp',
+    label: 'WhatsApp messages',
+    hint: 'A contact, or a group with a contact in it, messages you on WhatsApp.',
+    defaultOn: true,
+    adminOnly: true,
+  },
+  {
     key: 'push_new_email',
     label: 'New emails',
     hint: 'Every new message in the Inbox. Off by default, as it gets noisy.',

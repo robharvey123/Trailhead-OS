@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { accountByExternalId, describeSession } from '@/lib/messaging/accounts'
 import { ingestChat } from '@/lib/messaging/ingest'
+import { notifyWhatsAppMessage, shouldNotify } from '@/lib/messaging/notify'
 import { verifyWahaSignature } from '@/lib/messaging/waha/client'
 import { wahaToInbound } from '@/lib/messaging/waha/inbound'
 import { mapSessionStatus } from '@/lib/messaging/waha/normalise'
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest) {
     })
     if (!msg) return NextResponse.json({ received: true, skipped: 'event' })
     const result = await ingestChat(supabase, account, [msg])
+    if (result.stored && shouldNotify(msg, result.inserted)) await notifyWhatsAppMessage(supabase, msg, result.conversationId)
     return NextResponse.json({ received: true, stored: result.stored })
   } catch (err) {
     // 500 so WAHA retries; the Sync button is the backstop.
