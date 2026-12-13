@@ -1,13 +1,12 @@
 // Parsing the Settings > Booking forms. Pure, so the rules are tested.
 
-import type { BookingBrand, BookingLocation, BookingQuestion } from './types'
+import type { BookingLocation, BookingQuestion } from './types'
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,39}$/
 /** Taken by the app's own routes under /book. */
 export const RESERVED_SLUGS = new Set(['manage', 'new', 'admin', 'api'])
 
 const LOCATIONS: BookingLocation[] = ['google_meet', 'trailhead_call', 'phone', 'in_person']
-const BRANDS: BookingBrand[] = ['trailhead', 'engineer_os', 'mvp_cricket']
 
 export function slugify(text: string): string {
   return text
@@ -73,7 +72,7 @@ export interface TypeInput {
   notice_minutes: number
   horizon_days: number
   use_sales_block: boolean
-  brand: BookingBrand
+  brand: string
   active: boolean
 }
 
@@ -82,7 +81,8 @@ function int(v: string | null, fallback: number): number {
   return v !== null && v.trim() !== '' && Number.isFinite(n) ? Math.round(n) : fallback
 }
 
-export function parseTypeForm(get: FieldGet): { error: string } | { value: TypeInput } {
+/** brandKeys: the owner's brands; a call must belong to one of them. */
+export function parseTypeForm(get: FieldGet, brandKeys: string[] = ['trailhead', 'engineer_os', 'mvp_cricket']): { error: string } | { value: TypeInput } {
   const name = (get('name') ?? '').trim().slice(0, 120)
   if (!name) return { error: 'Give the call a name' }
   const slug = ((get('slug') ?? '').trim().toLowerCase() || slugify(name))
@@ -93,8 +93,8 @@ export function parseTypeForm(get: FieldGet): { error: string } | { value: TypeI
   if (!LOCATIONS.includes(location)) return { error: 'Pick where the call happens' }
   const detail = (get('location_detail') ?? '').trim().slice(0, 300) || null
   if (location === 'in_person' && !detail) return { error: 'Add the address for an in-person meeting' }
-  const brand = (get('brand') as BookingBrand) || 'trailhead'
-  if (!BRANDS.includes(brand)) return { error: 'Pick a brand' }
+  const brand = get('brand') || brandKeys[0] || 'trailhead'
+  if (!brandKeys.includes(brand)) return { error: 'Pick a brand' }
   const buffer = int(get('buffer_minutes'), 10)
   const noticeHours = int(get('notice_hours'), 4)
   const horizon = int(get('horizon_days'), 21)
@@ -118,4 +118,30 @@ export function parseTypeForm(get: FieldGet): { error: string } | { value: TypeI
       active: get('active') === 'on',
     },
   }
+}
+
+export interface BrandInput {
+  name: string
+  link: string
+  site_url: string | null
+}
+
+/** A brand: its name, the ?for= link name, and the website it belongs to. */
+export function parseBrandForm(get: FieldGet): { error: string } | { value: BrandInput } {
+  const name = (get('name') ?? '').trim().slice(0, 80)
+  if (!name) return { error: 'Give the brand a name' }
+  const link = (get('link') ?? '').trim().toLowerCase() || slugify(name)
+  if (!SLUG_RE.test(link)) return { error: 'The link name needs 2 to 40 letters, numbers or dashes' }
+  let site = (get('site_url') ?? '').trim()
+  if (site) {
+    if (!/^https?:\/\//i.test(site)) site = `https://${site}`
+    try {
+      const u = new URL(site)
+      if (!u.hostname.includes('.')) return { error: 'That website address doesn’t look right' }
+      site = u.origin
+    } catch {
+      return { error: 'That website address doesn’t look right' }
+    }
+  }
+  return { value: { name, link, site_url: site || null } }
 }

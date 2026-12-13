@@ -11,7 +11,7 @@ import { brandBookingUrl } from '@/lib/booking/types'
 
 // The consulting calls on Rob's booking page (Settings > Booking page). A brand
 // link, so renaming a call in the OS never breaks this button.
-const BOOK_CALL = brandBookingUrl(appOrigin(), 'rob', 'trailhead')
+const BOOK_CALL = brandBookingUrl(appOrigin(), 'rob', 'consulting')
 
 export const metadata: Metadata = buildMetadata({
   title: 'Trailhead Commercial: NGP & FMCG Consulting',

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState, useSyncExternalStore, useTransition } from 'react'
 import BookHeader from '@/components/booking/BookHeader'
 import { bookAction, rescheduleAction } from '@/app/(book)/book/actions'
-import type { BookingBrand, BookingLocation, BookingQuestion } from '@/lib/booking/types'
+import type { BookingLocation, BookingQuestion } from '@/lib/booking/types'
 
 export interface BookingTypeView {
   slug: string
@@ -14,7 +14,8 @@ export interface BookingTypeView {
   location: BookingLocation
   locationLabel: string
   questions: BookingQuestion[]
-  brand: BookingBrand
+  /** The brand's display name. */
+  brand: string
 }
 
 const UK = 'Europe/London'

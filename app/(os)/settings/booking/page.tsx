@@ -3,14 +3,16 @@ import { redirect } from 'next/navigation'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { SettingsPill } from '@/components/os/settings/SettingsCard'
 import SettingsForm from '@/components/os/settings/SettingsForm'
+import BrandsEditor from '@/components/os/settings/BrandsEditor'
 import { CancelBookingButton, CopyLink, DeleteTypeButton, ShareLink } from '@/components/os/settings/BookingButtons'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { questionsToText } from '@/lib/booking/forms'
 import {
-  BRAND_LABEL,
+  DEFAULT_BRANDS,
   LOCATION_LABEL,
   brandBookingUrl,
-  type BookingBrand,
+  brandName,
+  type BrandRow,
   normaliseQuestions,
   type Booking,
   type BookingPage,
@@ -49,7 +51,7 @@ function Toggle({ name, checked, label, hint }: { name: string; checked: boolean
 const input = 'os-input w-full min-w-0'
 
 /** The fields of one meeting type, blank for a new one. */
-function TypeFields({ t }: { t: BookingType | null }) {
+function TypeFields({ t, brands }: { t: BookingType | null; brands: BrandRow[] }) {
   return (
     <div className="grid gap-5">
       {t ? <input type="hidden" name="id" value={t.id} /> : null}
@@ -70,8 +72,8 @@ function TypeFields({ t }: { t: BookingType | null }) {
           </select>
         </Field>
         <Field label="Brand">
-          <select name="brand" defaultValue={t?.brand ?? 'trailhead'} className="os-select w-full">
-            {Object.entries(BRAND_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          <select name="brand" defaultValue={t?.brand ?? brands[0]?.key} className="os-select w-full">
+            {brands.map((b) => <option key={b.key} value={b.key}>{b.name}</option>)}
           </select>
         </Field>
         <Field label="Address" hint="In person only"><input name="location_detail" maxLength={300} defaultValue={t?.location_detail ?? ''} className={input} /></Field>
@@ -98,7 +100,7 @@ export default async function BookingSettingsPage() {
   if (!profile) redirect('/login')
   if (!roleIsAdmin(profile.role)) redirect('/settings')
 
-  const [pageRes, typesRes, bookingsRes] = await Promise.all([
+  const [pageRes, typesRes, bookingsRes, brandsRes] = await Promise.all([
     supabase.from('booking_pages').select('*').eq('user_id', profile.id).maybeSingle(),
     supabase.from('booking_types').select('*').eq('user_id', profile.id).order('sort_order').order('created_at'),
     supabase
@@ -109,13 +111,17 @@ export default async function BookingSettingsPage() {
       .gt('end_at', new Date().toISOString())
       .order('start_at')
       .limit(50),
+    supabase.from('booking_brands').select('id, key, link, name, site_url, sort_order').eq('user_id', profile.id).order('sort_order').order('created_at'),
   ])
+  const brandsMissing = Boolean(brandsRes.error && /does not exist|schema cache/.test(brandsRes.error.message))
+  const brands = (brandsRes.data?.length ? brandsRes.data : DEFAULT_BRANDS) as BrandRow[]
   const missingSql = [pageRes.error, typesRes.error, bookingsRes.error].some((e) => e && /does not exist|schema cache/.test(e.message))
   const page = pageRes.data as BookingPage | null
   const types = ((typesRes.data ?? []) as BookingType[]).map((t) => ({ ...t, questions: normaliseQuestions(t.questions) }))
   const bookings = (bookingsRes.data ?? []) as Booking[]
   const url = page ? `${appOrigin()}/book/${page.slug}` : null
-  const brands = [...new Set(types.filter((t) => t.active).map((t) => t.brand))] as BookingBrand[]
+  const liveBrands = brands.filter((b) => types.some((t) => t.active && t.brand === b.key))
+  const usage = Object.fromEntries(brands.map((b) => [b.key, types.filter((t) => t.brand === b.key).length]))
 
   return (
     <div className="space-y-5">
@@ -151,6 +157,17 @@ export default async function BookingSettingsPage() {
         </SettingsForm>
       </SettingsCard>
 
+      <SettingsCard
+        title="Brands"
+        description="Each brand gets its own link (…/book/your-page?for=link-name) that shows only its calls, and its name on the booking page. Put the link on that brand’s website as a button, or embed the page."
+      >
+        {brandsMissing ? (
+          <p className="m-0 text-sm text-[var(--amber-strong)]">Run <code>20261214110000_booking_brands.sql</code> in Supabase to add your own brands.</p>
+        ) : (
+          <BrandsEditor brands={brands} usage={usage} />
+        )}
+      </SettingsCard>
+
       {page ? (
         <SettingsCard
           title="Links to send"
@@ -158,8 +175,8 @@ export default async function BookingSettingsPage() {
         >
           <div className="grid gap-4">
             <ShareLink label="All calls" hint="Everything you offer" url={url!} />
-            {brands.map((b) => (
-              <ShareLink key={b} label={BRAND_LABEL[b]} hint="Just this brand’s calls" url={brandBookingUrl(appOrigin(), page.slug, b)} />
+            {liveBrands.map((b) => (
+              <ShareLink key={b.key} label={b.name} hint="Just this brand’s calls" url={brandBookingUrl(appOrigin(), page.slug, b.link)} />
             ))}
             {types.filter((t) => t.active).map((t) => (
               <ShareLink key={t.id} label={t.name} hint={`${t.minutes} min, straight to the times`} url={`${url}/${t.slug}`} />
@@ -201,12 +218,12 @@ export default async function BookingSettingsPage() {
           key={t.id}
           id={`type-${t.slug}`}
           title={t.name}
-          description={`${t.minutes} min · ${LOCATION_LABEL[t.location]} · ${BRAND_LABEL[t.brand]}${page ? ` · /book/${page.slug}/${t.slug}` : ''}`}
+          description={`${t.minutes} min · ${LOCATION_LABEL[t.location]} · ${brandName(brands, t.brand)}${page ? ` · /book/${page.slug}/${t.slug}` : ''}`}
           status={<SettingsPill tone={t.active ? 'green' : 'grey'}>{t.active ? 'Open' : 'Hidden'}</SettingsPill>}
           actions={<DeleteTypeButton id={t.id} />}
         >
           <SettingsForm save={saveBookingType}>
-            <TypeFields t={t} />
+            <TypeFields t={t} brands={brands} />
           </SettingsForm>
         </SettingsCard>
       ))}
@@ -217,7 +234,7 @@ export default async function BookingSettingsPage() {
       >
         <SettingsForm key={types.length} save={saveBookingType} saveLabel="Add">
           <input type="hidden" name="sort_order" value={types.length} />
-          <TypeFields t={null} />
+          <TypeFields t={null} brands={brands} />
         </SettingsForm>
       </SettingsCard>
 

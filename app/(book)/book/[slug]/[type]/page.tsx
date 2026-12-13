@@ -4,7 +4,8 @@ import BookingClient from '@/components/booking/BookingClient'
 import { availability } from '@/lib/booking/slots'
 import {
   LOCATION_LABEL,
-  brandFromLink,
+  brandByLink,
+  brandName,
   bookingByToken,
   horizonEnd,
   loadBusy,
@@ -32,10 +33,10 @@ export default async function BookTypePage({
 }) {
   const { slug, type: typeSlug } = await params
   const { reschedule, for: forBrand } = await searchParams
-  const brand = brandFromLink(forBrand)
   const found = await loadPublicPage(slug)
   const type = found?.types.find((t) => t.slug === typeSlug)
   if (!found || !type) notFound()
+  const brand = brandByLink(found.brands, forBrand)?.key ?? null
 
   let moving: { token: string; start: string } | null = null
   let ignoreEventId: string | null = null
@@ -67,7 +68,7 @@ export default async function BookTypePage({
         location: type.location,
         locationLabel: type.location === 'in_person' && type.location_detail ? type.location_detail : LOCATION_LABEL[type.location],
         questions: type.questions,
-        brand: type.brand,
+        brand: brandName(found.brands, type.brand),
       }}
       days={days}
       moving={moving}

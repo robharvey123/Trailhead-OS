@@ -12,15 +12,11 @@ const nextConfig: NextConfig = {
     ]
     return [
       { source: '/proposal/:path*', headers: proposalHeaders },
-      // The booking page can sit inside Rob's own websites (iframe embed), and nowhere else.
+      // The booking page can be embedded on any HTTPS website (brands are added
+      // in Settings, so there is no fixed list). Plain HTTP pages can't frame it.
       {
         source: '/book/:path*',
-        headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: "frame-ancestors 'self' https://*.trailheadholdings.uk https://trailheadholdings.uk https://*.engineeros.uk https://engineeros.uk https://*.mvpcricket.app https://mvpcricket.app",
-          },
-        ],
+        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'self' https:" }],
       },
       { source: '/api/proposal/:path*', headers: proposalHeaders },
     ]
