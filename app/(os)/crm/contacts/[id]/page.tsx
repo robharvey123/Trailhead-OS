@@ -14,6 +14,8 @@ import { listLinkedTasks } from '@/lib/db/engagement-tasks'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
 import { getPhoneCallPolicy } from '@/lib/calls/phone-policy'
+import { canSendWhatsApp } from '@/lib/messaging/accounts'
+import { wahaConfigured } from '@/lib/messaging/waha/client'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Workstream } from '@/lib/types'
 
@@ -38,7 +40,7 @@ export default async function ContactDetailPage({
     .order('occurred_at', { ascending: false })
     .order('created_at', { ascending: false })
 
-  const [contact, workstreams, accounts, linkedTasks, enquiryResult, touchpointsResult, projects, quotes, meetingNotes, meetings, whatsappConversations, emailThreads, companySettings, userResult, phonePolicy] = await Promise.all([
+  const [contact, workstreams, accounts, linkedTasks, enquiryResult, touchpointsResult, projects, quotes, meetingNotes, meetings, whatsappConversations, emailThreads, companySettings, userResult, phonePolicy, whatsAppSend] = await Promise.all([
     getContactById(id, supabase).catch(() => null),
     getWorkstreams(supabase).catch(() => []),
     getAccounts({}, supabase).catch(() => []),
@@ -54,6 +56,7 @@ export default async function ContactDetailPage({
     getCompanySettings(supabase).catch(() => null),
     supabase.auth.getUser(),
     getPhoneCallPolicy(supabase as unknown as SupabaseClient, id),
+    wahaConfigured() ? canSendWhatsApp(supabase as unknown as SupabaseClient).catch(() => false) : false,
   ])
 
   if (!contact) {
@@ -88,6 +91,7 @@ export default async function ContactDetailPage({
       sourceEnquiryId={enquiryResult.data?.id ?? null}
       initialTouchpoints={touchpointsResult.data ?? []}
       phonePolicy={phonePolicy}
+      canWhatsApp={whatsAppSend}
       meetingNotes={meetingNotes}
       meetings={meetings}
       whatsappConversations={whatsappConversations}

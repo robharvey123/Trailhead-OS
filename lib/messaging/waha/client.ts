@@ -183,3 +183,19 @@ export async function groupSubject(groupId: string): Promise<string | null> {
     return null
   }
 }
+
+// ── Sending (one chat per call; there is no bulk send) ─────────────────────
+
+/** Send one text to one chat. Returns WAHA's message object (its id shape varies by engine). */
+export async function sendText(chatId: string, text: string): Promise<Record<string, unknown>> {
+  const r = await call<Record<string, unknown> | null>('POST', '/api/sendText', { session: wahaSession(), chatId, text })
+  return r && typeof r === 'object' ? r : {}
+}
+
+/** Whether a number is on WhatsApp, and its phone chat id when WAHA gives one. */
+export async function checkNumber(digits: string): Promise<{ exists: boolean; pn: string | null }> {
+  const q = new URLSearchParams({ phone: digits, session: wahaSession() })
+  const r = await call<{ numberExists?: boolean; pn?: string | null; chatId?: string | null }>('GET', `/api/contacts/check-exists?${q}`)
+  const pn = r?.pn || (r?.chatId && !r.chatId.endsWith('@lid') ? r.chatId : null)
+  return { exists: Boolean(r?.numberExists), pn }
+}

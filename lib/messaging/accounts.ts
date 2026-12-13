@@ -18,3 +18,19 @@ export function describeSession(session: Pick<WahaSessionInfo, 'me'> | null) {
     self_provider_id: phone ? `${phone.slice(1)}@c.us` : meId,
   }
 }
+
+/**
+ * Whether this viewer can send WhatsApp from the OS. messaging_accounts is
+ * owner-only under RLS, so with the viewer's own client a connected row only
+ * comes back for the owner.
+ */
+export async function canSendWhatsApp(supabase: SupabaseClient): Promise<boolean> {
+  const { data } = await supabase
+    .from('messaging_accounts')
+    .select('id')
+    .eq('provider', 'waha')
+    .eq('channel', 'whatsapp')
+    .eq('status', 'connected')
+    .limit(1)
+  return (data?.length ?? 0) > 0
+}

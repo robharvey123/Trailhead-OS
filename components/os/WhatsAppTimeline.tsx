@@ -108,6 +108,9 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
   const [messages, setMessages] = useState(conversation.messages)
   const [error, setError] = useState('')
   const [linking, setLinking] = useState<string | null>(null)
+  // Live bridge chats can be replied to from here, one chat at a time.
+  const canReply = !!conversation.wa_chat_id?.startsWith('waha:')
+  const stickToBottom = useRef(false)
 
   const byId = useMemo(() => new Map(participants.map((p) => [p.id, p])), [participants])
   const visible = useMemo(() => {
@@ -134,7 +137,10 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
       didInitialScroll.current = false
       return
     }
-    if (restoreFromBottom.current !== null) {
+    if (stickToBottom.current) {
+      el.scrollTop = el.scrollHeight
+      stickToBottom.current = false
+    } else if (restoreFromBottom.current !== null) {
       el.scrollTop = el.scrollHeight - restoreFromBottom.current
       restoreFromBottom.current = null
     } else if (!didInitialScroll.current) {
@@ -187,6 +193,39 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to discard draft')
     }
+  }
+
+  function onSent(message: WhatsAppMessage | null, text: string) {
+    stickToBottom.current = true
+    const now = new Date().toISOString()
+    // No id back from WhatsApp: show it now; the synced copy replaces it on refresh.
+    const row: WhatsAppMessage = message ?? {
+      id: `pending-${now}`,
+      wa_message_id: '',
+      conversation_id: conversation.id,
+      sender_participant_id: null,
+      direction: 'outbound',
+      wa_id: null,
+      display_name: 'You',
+      contact_id: null,
+      account_id: conversation.account_id,
+      engagement_id: null,
+      type: 'text',
+      body: text,
+      media_filename: null,
+      source: 'live_bridge',
+      is_personal: false,
+      client_visible: false,
+      is_draft: false,
+      occurred_at: now,
+      occurred_at_precision: 'exact',
+      revoked_at: null,
+      edited_at: null,
+      import_batch_id: null,
+      created_at: now,
+      updated_at: now,
+    }
+    setMessages((cur) => (cur.some((m) => m.id === row.id) ? cur : [row, ...cur]))
   }
 
   const hidden = messages.length - Math.min(messages.length, COLLAPSED_LIMIT)
@@ -298,6 +337,80 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
         {error ? <p className="mt-2 text-xs text-[color:var(--red-strong)]">{error}</p> : null}
       </div>
       ) : null}
+
+      {expanded && canReply ? (
+        <div className="border-t border-[var(--border)] px-4 py-3">
+          <WhatsAppComposer target={{ conversationId: conversation.id }} placeholder={conversation.is_group ? `Message ${conversation.title}` : 'Reply on WhatsApp'} onSent={onSent} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * One message to one chat over the live WhatsApp bridge. Enter sends,
+ * Shift+Enter adds a line. Sends as you, from your own number.
+ */
+export function WhatsAppComposer({
+  target,
+  placeholder = 'Message on WhatsApp',
+  autoFocus,
+  onSent,
+}: {
+  target: { conversationId: string } | { contactId: string }
+  placeholder?: string
+  autoFocus?: boolean
+  onSent: (message: WhatsAppMessage | null, text: string, conversationId: string | null) => void
+}) {
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function send() {
+    const body = text.trim()
+    if (!body || sending) return
+    setSending(true)
+    setError('')
+    try {
+      const res = await apiFetch<{ conversationId: string | null; message: WhatsAppMessage | null }>('/api/messaging/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...target, text: body }),
+      })
+      setText('')
+      onSent(res.message, body, res.conversationId)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Send failed')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-end gap-2">
+        <textarea
+          className="os-input min-h-[40px] flex-1 resize-none py-2 text-sm"
+          rows={Math.min(6, Math.max(1, text.split('\n').length))}
+          value={text}
+          maxLength={4096}
+          placeholder={placeholder}
+          autoFocus={autoFocus}
+          disabled={sending}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void send()
+            }
+          }}
+        />
+        <button type="button" className="btn btn-primary btn-sm h-10" disabled={sending || !text.trim()} onClick={() => void send()}>
+          {sending ? 'Sending…' : 'Send'}
+        </button>
+      </div>
+      {error ? <p className="mt-1.5 text-xs text-[color:var(--red-strong)]">{error}</p> : null}
+      <p className="mt-1 text-[11px] text-[color:var(--text-3)]">Sends from your WhatsApp to this chat only. Enter to send, Shift+Enter for a new line.</p>
     </div>
   )
 }
