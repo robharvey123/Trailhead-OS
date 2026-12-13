@@ -48,6 +48,8 @@ export interface CreateTaskInput {
   /** CRM links: the task shows on that account's or contact's page too. */
   accountId?: string | null
   contactId?: string | null
+  /** How long it takes, for the day planner. */
+  estimateMinutes?: number | null
 }
 
 export async function createTask(input: CreateTaskInput): Promise<{ task?: EngagementTask; error?: string }> {
@@ -81,6 +83,8 @@ export async function createTask(input: CreateTaskInput): Promise<{ task?: Engag
       account_id: input.accountId || null,
       contact_id: input.contactId || null,
       created_by: user.id,
+      // Only sent when given, so quick add keeps working before the planner SQL is run.
+      ...(input.estimateMinutes ? { estimate_minutes: Math.round(input.estimateMinutes) } : {}),
     })
     .select('*')
     .single()

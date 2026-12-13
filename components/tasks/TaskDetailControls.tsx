@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { assignTask, deleteTasks, moveTask, updateTask } from '@/app/(os)/my-work/actions'
 import LabelPicker from '@/components/tasks/LabelPicker'
+import { setTaskEstimate } from '@/app/(os)/today/actions'
+import { durationLabel, ESTIMATE_CHOICES } from '@/lib/planner/settings'
 import { dueLabel, londonTodayKey, reschedulePresets } from '@/lib/tasks/dates'
 import {
   ENGAGEMENT_TASK_PRIORITIES,
@@ -28,6 +30,7 @@ export default function TaskDetailControls({
   assigneePersonId,
   priority,
   dueDate,
+  estimateMinutes = null,
   labels,
   availableLabels = [],
   people,
@@ -40,6 +43,8 @@ export default function TaskDetailControls({
   assigneePersonId: string | null
   priority: EngagementTaskPriority
   dueDate: string | null
+  /** How long it takes, for My day. Null = the default for its priority. */
+  estimateMinutes?: number | null
   labels: string[]
   availableLabels?: string[]
   people: Named[]
@@ -74,7 +79,7 @@ export default function TaskDetailControls({
   const lab = 'os-label'
   return (
     <div className="card grid gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <label className={field}>
           <span className={lab}>Status</span>
           <select className={sel} value={status} disabled={pending} onChange={(e) => run(() => moveTask(taskId, e.target.value as EngagementTaskStatus, position))}>
@@ -97,6 +102,15 @@ export default function TaskDetailControls({
         <label className={field}>
           <span className={lab}>Due{dueDate ? ` · ${dueLabel(dueDate, todayKey)}` : ''}</span>
           <input type="date" className="os-input w-full min-w-0" value={dueDate ?? ''} disabled={pending} onChange={(e) => run(() => updateTask(taskId, { dueDate: e.target.value || null }))} />
+        </label>
+        <label className={field}>
+          <span className={lab}>Takes</span>
+          <select className={sel} value={estimateMinutes ?? ''} disabled={pending} onChange={(e) => run(() => setTaskEstimate(taskId, e.target.value ? Number(e.target.value) : null))}>
+            <option value="">Default</option>
+            {[...new Set([...ESTIMATE_CHOICES, ...(estimateMinutes ? [estimateMinutes] : [])])].sort((a, b) => a - b).map((m) => (
+              <option key={m} value={m}>{durationLabel(m)}</option>
+            ))}
+          </select>
         </label>
       </div>
 

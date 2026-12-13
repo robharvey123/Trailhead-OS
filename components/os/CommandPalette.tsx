@@ -15,6 +15,7 @@ import type { SearchHit } from '@/app/api/search/route'
  */
 
 const QUICK_ACTIONS: Array<{ label: string; sub: string; href: string }> = [
+  { label: 'My day', sub: 'Day planner', href: '/today' },
   { label: 'Dashboard', sub: 'Daily brief', href: '/dashboard' },
   { label: 'Tasks', sub: 'My work', href: '/tasks' },
   { label: 'Inbox', sub: 'Email', href: '/inbox' },

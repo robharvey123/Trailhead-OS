@@ -6,6 +6,7 @@ import { addDays, nextWeekday } from './dates'
 //   Chase Ash for cost breakdown fri !high #qola @fran
 //
 //   !urgent !high !low (or !u !h !l)    priority
+//   ~45m ~1h ~1h30 ~1.5h               how long it takes (for the day planner)
 //   @fran                               assignee, by first name or start of a name
 //   #qola                               project, or engagement if no project matches
 //   today, tomorrow, mon..sun, next week, in 3 days, 12/12, 12 dec
@@ -24,6 +25,7 @@ export type QuickAddToken =
   | { kind: 'assignee'; label: string; value: string }
   | { kind: 'project'; label: string; value: string; engagementId: string | null }
   | { kind: 'engagement'; label: string; value: string }
+  | { kind: 'estimate'; label: string; value: number }
 
 export interface QuickAddResult {
   title: string
@@ -32,6 +34,8 @@ export interface QuickAddResult {
   assigneePersonId: string | null
   projectId: string | null
   engagementId: string | null
+  /** Minutes, from ~45m / ~1h30. */
+  estimateMinutes: number | null
   tokens: QuickAddToken[]
 }
 
@@ -59,6 +63,21 @@ const MONTHS: Record<string, number> = {
 }
 
 const DATE_LEADS = new Set(['by', 'on', 'due'])
+
+/** "~45m", "~1h", "~1h30", "~1.5h", "~90" to minutes, or null. */
+export function readEstimate(word: string): number | null {
+  const m = word.toLowerCase().match(/^~(?:(\d+(?:\.\d+)?)h(?:(\d{1,2})m?)?|(\d+)(?:m|min|mins)?)$/)
+  if (!m) return null
+  const minutes = m[1] != null ? Math.round(Number(m[1]) * 60) + Number(m[2] ?? 0) : Number(m[3])
+  return minutes > 0 && minutes <= 960 ? minutes : null
+}
+
+function estimateLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`
+  const h = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${h}h${String(rest).padStart(2, '0')}` : `${h}h`
+}
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '')
@@ -193,6 +212,7 @@ export function parseQuickAdd(
     assigneePersonId: null,
     projectId: null,
     engagementId: null,
+    estimateMinutes: null,
     tokens: [],
   }
 
@@ -210,6 +230,14 @@ export function parseQuickAdd(
       }
     }
     if (word === '!!!') { result.priority = 'urgent'; continue }
+    if (word.startsWith('~')) {
+      const minutes = readEstimate(word)
+      if (minutes) {
+        result.estimateMinutes = minutes
+        result.tokens.push({ kind: 'estimate', label: estimateLabel(minutes), value: minutes })
+        continue
+      }
+    }
     if (word.startsWith('@') && word.length > 1 && people.length) {
       const person = matchPerson(word.slice(1), people)
       if (person) {

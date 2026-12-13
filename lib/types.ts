@@ -394,6 +394,8 @@ export interface EngagementTask {
   /** Follow-up reminder (20261213090000_crm_reminders): when to nudge, and when the nudge went out. */
   remind_at?: string | null
   reminded_at?: string | null
+  /** How long it takes, for the day planner (20261213200000_day_planner). Null = default by priority. */
+  estimate_minutes?: number | null
   title: string
   description: string | null
   status: EngagementTaskStatus
