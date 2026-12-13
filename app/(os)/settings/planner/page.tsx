@@ -106,6 +106,7 @@ export default async function PlannerSettingsPage() {
                   <Field label="Morning plan at"><input type="time" name="morningAt" step={900} defaultValue={s.morningAt} className={num} /></Field>
                 </div>
                 <Toggle name="autoReplan" checked={s.autoReplan} label="Replan when a meeting is added, moved or cancelled" hint="Only the rest of today. Pinned, ticked and started blocks stay put." />
+                <Toggle name="googleWriteBack" checked={s.googleWriteBack} label="Show my plan in Google Calendar" hint="Planned blocks go in as free, private events in their own colours, so they never block anyone booking you. Your meetings are never changed." />
                 <Toggle name="wrapUp" checked={s.wrapUp} label="Wrap up at the end of the day" hint="What got done, what carries to tomorrow, and client time to log. Sent when the day ends." />
               </div>
             </div>

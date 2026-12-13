@@ -38,6 +38,8 @@ export interface PlannerSettings {
   autoReplan: boolean
   /** At the end of the day: what got done, what carries over, time to log. */
   wrapUp: boolean
+  /** Copy planned blocks into Google Calendar as free, private events. */
+  googleWriteBack: boolean
 }
 
 export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
@@ -58,6 +60,7 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   morningAt: '06:45',
   autoReplan: true,
   wrapUp: true,
+  googleWriteBack: true,
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -133,6 +136,7 @@ export function resolvePlannerSettings(raw: unknown): PlannerSettings {
     morningAt: isTime(r.morningAt) ? r.morningAt : d.morningAt,
     autoReplan: bool(r.autoReplan, d.autoReplan),
     wrapUp: bool(r.wrapUp, d.wrapUp),
+    googleWriteBack: bool(r.googleWriteBack, d.googleWriteBack),
   }
 }
 

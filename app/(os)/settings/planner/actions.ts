@@ -37,6 +37,7 @@ export async function savePlannerSettings(form: FormData): Promise<{ error?: str
     morningAt: str('morningAt'),
     autoReplan: form.get('autoReplan') === 'on',
     wrapUp: form.get('wrapUp') === 'on',
+    googleWriteBack: form.get('googleWriteBack') === 'on',
     defaultMinutes: {
       urgent: num('default_urgent'),
       high: num('default_high'),
