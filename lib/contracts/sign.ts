@@ -2,7 +2,7 @@ import { BRAND, COMPANY, EMAIL_FONT } from '@/lib/brand'
 import { DEFAULT_RESEND_FROM, resend } from '@/lib/email/resend'
 import { escapeHtml } from '@/lib/escape-html'
 import { recordEngagementDriveDoc } from '@/lib/drive/files'
-import { driveConfigured, getStoredFolder, uploadToFolder } from '@/lib/google/drive'
+import { driveConfigured, ensureFolder, uploadToFolder } from '@/lib/google/drive'
 import { renderContractPdf, type ContractPdfInput } from '@/lib/pdf/ContractPDF'
 import { appOrigin } from '@/lib/site'
 import { supabaseService } from '@/lib/supabase/service'
@@ -186,26 +186,8 @@ export async function finalizeSignedContract(contractId: string, options: { emai
     await logContractEvent(contract.id, 'pdf_stored', { path, sha256: digest })
   }
 
-  // Drive: under the engagement folder, else the account folder, when one exists.
-  if (driveConfigured()) {
-    try {
-      const engagementFolder = contract.engagement_id ? await getStoredFolder('engagement', contract.engagement_id) : null
-      const folder = engagementFolder ?? (contract.account_id ? await getStoredFolder('account', contract.account_id) : null)
-      if (folder) {
-        const file = await uploadToFolder(folder.folderId, filename, 'application/pdf', pdf)
-        // Shows on the engagement's Documents tab as well.
-        if (engagementFolder && contract.engagement_id) {
-          await recordEngagementDriveDoc(contract.engagement_id, file, `${contract.title} (${contract.contract_number}), signed`).catch((err: unknown) =>
-            console.error('[contracts] engagement document record failed', err)
-          )
-        }
-        await supabaseService.from('contracts').update({ drive_file_id: file.id, drive_web_url: file.webViewLink ?? null }).eq('id', contract.id)
-        await logContractEvent(contract.id, 'drive_filed', { file_id: file.id, folder_id: folder.folderId })
-      }
-    } catch (err) {
-      console.error('[contracts] drive filing failed', err)
-    }
-  }
+  // Drive: always filed, under the engagement folder, else the client's account folder.
+  if (driveConfigured()) await fileContractToDrive(contract, pdf, filename).catch((err: unknown) => console.error('[contracts] drive filing failed', err))
 
   await Promise.allSettled([
     emailRobSignedCopy(contract, pdf, filename),
@@ -222,7 +204,7 @@ async function emailRobSignedCopy(contract: ContractRecord, pdf: Buffer, filenam
   const lines = [
     `${client} signed ${contract.title} (${contract.contract_number}).`,
     `Signed by ${contract.client_signed_name}${contract.client_signed_role ? `, ${contract.client_signed_role}` : ''}, ${contract.client_signed_email ?? ''}, on ${contract.client_signed_at ? contractDate(contract.client_signed_at.slice(0, 10)) : ''}.`,
-    'The signed copy with its signing certificate is attached, stored in the OS and filed to Drive where the engagement has a folder.',
+    'The signed copy with its signing certificate is attached, stored in the OS and filed to Google Drive.',
   ]
   const { error } = await resend.emails.send({
     from: process.env.RESEND_FROM_EMAIL ?? DEFAULT_RESEND_FROM,
@@ -261,4 +243,26 @@ async function emailClientSignedCopy(contract: ContractRecord, pdf: Buffer, file
 
 export async function loadSettingsForSigning(): Promise<ContractSettings> {
   return getContractSettings()
+}
+
+/**
+ * File the signed PDF in Google Drive. Creates the engagement (or account)
+ * folder if it does not exist yet, so a signed agreement always lands in Drive
+ * when the client is known. Returns the Drive link, or null when there is no
+ * engagement or account to file under.
+ */
+export async function fileContractToDrive(contract: ContractRecord, pdf: Buffer, filename: string): Promise<string | null> {
+  const engagementFolder = contract.engagement_id ? await ensureFolder('engagement', contract.engagement_id).catch(() => null) : null
+  const folder = engagementFolder ?? (contract.account_id ? await ensureFolder('account', contract.account_id) : null)
+  if (!folder) return null
+  const file = await uploadToFolder(folder.folderId, filename, 'application/pdf', pdf)
+  // Shows on the engagement's Documents tab as well.
+  if (engagementFolder && contract.engagement_id) {
+    await recordEngagementDriveDoc(contract.engagement_id, file, `${contract.title} (${contract.contract_number}), signed`).catch((err: unknown) =>
+      console.error('[contracts] engagement document record failed', err)
+    )
+  }
+  await supabaseService.from('contracts').update({ drive_file_id: file.id, drive_web_url: file.webViewLink ?? null }).eq('id', contract.id)
+  await logContractEvent(contract.id, 'drive_filed', { file_id: file.id, folder_id: folder.folderId })
+  return file.webViewLink ?? folder.url
 }

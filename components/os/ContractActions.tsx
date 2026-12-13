@@ -120,7 +120,16 @@ export default function ContractActions({
               <a href={driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
                 Open in Drive
               </a>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy !== null}
+                onClick={() => run('drive', () => post(`/api/contracts/${id}/drive`, {}), 'Filed to Google Drive.')}
+              >
+                {busy === 'drive' ? 'Filing…' : 'Save to Drive'}
+              </button>
+            )}
             <a href={`/api/contracts/${id}/pdf`} className="btn btn-primary">
               Download signed PDF
             </a>
