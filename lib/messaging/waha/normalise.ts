@@ -46,6 +46,8 @@ export interface WahaContext {
   /** @lid → phone JID, from the LIDs endpoint. */
   lidPhones: Map<string, string>
   chatName?: string | null
+  /** The chat a history pull read this message from. Used when an own message has no usable 'to'. */
+  chatId?: string | null
 }
 
 const EVENT_KIND: Record<string, InboundMessage['kind']> = {
@@ -75,6 +77,8 @@ function canonical(jid: string, ctx: WahaContext, alts: string[]): string {
   return resolved.replace(/@s\.whatsapp\.net$/, '@c.us')
 }
 
+const digitsOf = (jid: string) => jid.split('@')[0].replace(/\D/g, '')
+
 function party(id: string, name: string | null, isSelf: boolean): Party {
   return { providerId: id, name, phone: whatsappPhone(id), profileUrl: null, isSelf }
 }
@@ -102,7 +106,12 @@ export function fromWaha(event: string, payload: unknown, sessionName: string, c
   if (!rawId || !from) return null
 
   const fromMe = p.fromMe === true
-  const rawChat = fromMe ? to ?? from : from
+  // An own message's chat is its 'to'. Some engines leave 'to' empty or set it
+  // to our own number in history, which would file the chat under ourselves:
+  // fall back to the chat the history pull came from.
+  const selfDigits = ctx.selfId ? digitsOf(canonical(ctx.selfId, ctx, [])) : null
+  const isSelfJid = (jid: string | null) => !!jid && !!selfDigits && !isGroupJid(jid) && digitsOf(canonical(jid, ctx, [])) === selfDigits
+  const rawChat = fromMe ? (to && !isSelfJid(to) ? to : ctx.chatId ?? to ?? from) : from
   if (!rawChat || skipChat(rawChat)) return null
   const alts = altJids(p)
   const isGroup = isGroupJid(rawChat)

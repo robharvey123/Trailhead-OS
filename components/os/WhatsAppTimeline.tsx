@@ -108,6 +108,8 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
   const [messages, setMessages] = useState(conversation.messages)
   const [error, setError] = useState('')
   const [linking, setLinking] = useState<string | null>(null)
+  const [account, setAccount] = useState(conversation.account)
+  const [filingAccount, setFilingAccount] = useState(false)
   // Live bridge chats can be replied to from here, one chat at a time.
   const canReply = !!conversation.wa_chat_id?.startsWith('waha:')
   const stickToBottom = useRef(false)
@@ -168,6 +170,23 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
       onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to link contact')
+    }
+  }
+
+  /** File the whole chat (typically a group) under an account, so it shows on that account's Activity. */
+  async function fileUnderAccount(accountId: string | null, accountName: string) {
+    setError('')
+    try {
+      await apiFetch(`/api/whatsapp/conversations/${conversation.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account_id: accountId }),
+      })
+      setAccount(accountId ? { id: accountId, name: accountName } : null)
+      setFilingAccount(false)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to link account')
     }
   }
 
@@ -245,17 +264,40 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
             {!expanded && conversation.last_message_at ? <span className="text-[11px] text-[color:var(--text-3)]">last {fmtDate(conversation.last_message_at)}</span> : null}
           </div>
           <p className="mt-1 text-xs text-[color:var(--text-2)]">
-            {conversation.account ? <Link className="underline-offset-2 hover:underline" href={`/crm/accounts/${conversation.account.id}`}>{conversation.account.name}</Link> : 'No account'}
+            {account ? <Link className="underline-offset-2 hover:underline" href={`/crm/accounts/${account.id}`}>{account.name}</Link> : 'No account'}
             {' · '}
             {conversation.engagement ? <Link className="underline-offset-2 hover:underline" href={`/engagements/${conversation.engagement.id}`}>{conversation.engagement.code ?? conversation.engagement.name}</Link> : 'No engagement'}
           </p>
         </button>
         {expanded ? (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowParticipants((v) => !v)}>
-            {showParticipants ? 'Hide participants' : 'Participants'}
-          </button>
+          <div className="flex items-center gap-1">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilingAccount((v) => !v)}>
+              {account ? 'Change account' : 'Link to account'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowParticipants((v) => !v)}>
+              {showParticipants ? 'Hide participants' : 'Participants'}
+            </button>
+          </div>
         ) : null}
       </div>
+
+      {expanded && filingAccount ? (
+        <div className="border-b border-[var(--border)] px-4 py-3">
+          <p className="mb-2 text-xs text-[color:var(--text-2)]">
+            File this {conversation.is_group ? 'group' : 'chat'} under an account. It then shows in that account&apos;s Activity as well as on each linked contact.
+          </p>
+          <div className="max-w-sm">
+            <EntityCombobox
+              label="Account"
+              entity="account"
+              value={account?.id ?? ''}
+              selectedLabel={account?.name ?? ''}
+              clearable
+              onChange={(opt) => void fileUnderAccount(opt.id || null, opt.label ?? '')}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {expanded && showParticipants ? (
         <div className="border-b border-[var(--border)] px-4 py-3">

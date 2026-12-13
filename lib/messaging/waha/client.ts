@@ -154,6 +154,15 @@ export async function phoneForLid(lid: string): Promise<string | null> {
   }
 }
 
+export async function lidForPhone(digits: string): Promise<string | null> {
+  try {
+    const r = await call<{ lid?: string | null }>('GET', `/api/${s()}/lids/pn/${encodeURIComponent(digits)}`)
+    return r?.lid ?? null
+  } catch {
+    return null
+  }
+}
+
 // ── Chats and messages (history pull) ──────────────────────────────────────
 
 export interface WahaChat {

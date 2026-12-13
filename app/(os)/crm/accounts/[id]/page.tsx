@@ -14,6 +14,9 @@ import { listThreads } from '@/lib/db/inbox'
 import { getCompanySettings } from '@/lib/company-settings'
 import { mockupFontVars } from '@/lib/fonts'
 import { createClient } from '@/lib/supabase/server'
+import { canSendWhatsApp } from '@/lib/messaging/accounts'
+import { wahaConfigured } from '@/lib/messaging/waha/client'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const metadata = { title: 'Account' }
 
@@ -25,7 +28,7 @@ export default async function AccountDetailPage({
   const { id } = await params
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  const [account, workstreams, projects, activities, timeEntries, tags, emailThreads, meetingNotes, meetings, whatsappConversations, engagements] =
+  const [account, workstreams, projects, activities, timeEntries, tags, emailThreads, meetingNotes, meetings, whatsappConversations, engagements, whatsAppLive] =
     await Promise.all([
       getAccountById(id, supabase).catch(() => null),
       getWorkstreams(supabase).catch(() => []),
@@ -38,6 +41,7 @@ export default async function AccountDetailPage({
       listMeetingsForAccount(id, supabase).catch(() => []),
       listConversationsForAccount(id, supabase).then((c) => withMessages(c, { includeDrafts: true, limit: 500 }, supabase)).catch(() => []),
       listEngagements({ accountId: id }, supabase).catch(() => []),
+      wahaConfigured() ? canSendWhatsApp(supabase as unknown as SupabaseClient).catch(() => false) : false,
     ])
   const settings = await getCompanySettings(supabase).catch(() => null)
 
@@ -58,6 +62,7 @@ export default async function AccountDetailPage({
         meetingNotes={meetingNotes}
         meetings={meetings}
         whatsappConversations={whatsappConversations}
+        whatsAppLive={whatsAppLive}
         engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status, code: e.code ?? null }))}
         selfEmail={user?.email ?? ''}
         signature={settings?.email_signature ?? ''}
