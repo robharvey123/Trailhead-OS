@@ -30,6 +30,14 @@ export interface PlannerSettings {
   clientBlockMax: number
   /** Work days, used to spread retainer hours over the days left. */
   workDays: number[]
+  /** Build the plan by itself each work day morning and send a summary. */
+  autoPlan: boolean
+  /** "HH:MM" London time for the morning plan. */
+  morningAt: string
+  /** Replan the rest of today when a meeting is added, moved or cancelled. */
+  autoReplan: boolean
+  /** At the end of the day: what got done, what carries over, time to log. */
+  wrapUp: boolean
 }
 
 export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
@@ -46,6 +54,10 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   defaultMinutes: { urgent: 60, high: 60, normal: 30, low: 15 },
   clientBlockMax: 180,
   workDays: [1, 2, 3, 4, 5],
+  autoPlan: true,
+  morningAt: '06:45',
+  autoReplan: true,
+  wrapUp: true,
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -70,6 +82,13 @@ function int(value: unknown, fallback: number, min: number, max: number): number
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
   if (!Number.isFinite(n)) return fallback
   return Math.max(min, Math.min(max, Math.round(n)))
+}
+
+function bool(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value
+  if (value === 'on' || value === 'true') return true
+  if (value === 'off' || value === 'false') return false
+  return fallback
 }
 
 function days(value: unknown, fallback: number[]): number[] {
@@ -110,6 +129,10 @@ export function resolvePlannerSettings(raw: unknown): PlannerSettings {
     },
     clientBlockMax: int(r.clientBlockMax, d.clientBlockMax, 30, 480),
     workDays: days(r.workDays, d.workDays),
+    autoPlan: bool(r.autoPlan, d.autoPlan),
+    morningAt: isTime(r.morningAt) ? r.morningAt : d.morningAt,
+    autoReplan: bool(r.autoReplan, d.autoReplan),
+    wrapUp: bool(r.wrapUp, d.wrapUp),
   }
 }
 
