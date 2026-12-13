@@ -73,6 +73,8 @@ export interface PlanTask {
   /** Who the follow-up is with, for the sales block list. */
   who: string | null
   href: string
+  /** On an earlier day's plan and not finished, so it goes ahead of new work. */
+  carried?: boolean
 }
 
 export interface PlanEngagement {
@@ -190,6 +192,7 @@ export function taskScore(task: PlanTask, dateKey: string, myFirstName: string |
     else if (days <= 7) s += 30 - days * 3
   }
   if (task.status === 'in_progress') s += 15
+  if (task.carried) s += 25
   if (myFirstName && task.labels.includes(`waiting-${myFirstName}`)) s += 10
   return s
 }
@@ -491,7 +494,7 @@ export function planDay(input: EngineInput): EngineOutput {
     const start = slot.start
     if (u.kind === 'task') {
       const t = u.task
-      const where = t.projectName ?? t.engagementName
+      const where = [t.carried ? 'Carried over' : null, t.projectName ?? t.engagementName].filter(Boolean).join(' · ') || null
       blocks.push(block({ kind: 'task', start, end: start + length, title: t.title, detail: where, taskId: t.id, engagementId: t.engagementId }))
       taskMinutesTotal += length
     } else {

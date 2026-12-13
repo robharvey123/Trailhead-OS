@@ -16,6 +16,13 @@ export const PUSH_CATEGORIES = [
     adminOnly: false,
   },
   {
+    key: 'push_day_plan',
+    label: 'My day',
+    hint: 'The morning plan, changes when a meeting moves, and the end-of-day wrap-up.',
+    defaultOn: true,
+    adminOnly: true,
+  },
+  {
     key: 'push_task_assigned',
     label: 'Tasks assigned to me',
     hint: 'When someone else gives you a task.',
@@ -76,6 +83,13 @@ export const EMAIL_SETTINGS = [
     hint: 'A short email as well as the push.',
     defaultOn: true,
     adminOnly: false,
+  },
+  {
+    key: 'email_day_plan',
+    label: 'Email me the morning plan',
+    hint: 'The day laid out in your inbox, as well as the push.',
+    defaultOn: false,
+    adminOnly: true,
   },
 ] as const
 

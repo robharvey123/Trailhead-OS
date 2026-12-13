@@ -40,6 +40,8 @@ export interface DayPlanBlockRow {
   engagement_id: string | null
   locked: boolean
   status: 'planned' | 'done'
+  /** Time logged from this block at wrap-up (after the phase 2 SQL). */
+  time_entry_id?: string | null
 }
 
 export interface DayPlanRow {
@@ -50,6 +52,9 @@ export interface DayPlanRow {
   overflow: OverflowItem[]
   stats: Partial<PlanStats> & { allDay?: { id: string; title: string }[] }
   event_signature: string | null
+  morning_sent_at?: string | null
+  wrap_sent_at?: string | null
+  auto_replans?: number
 }
 
 export interface DayPlanView {
@@ -65,7 +70,9 @@ export interface PlannerUser {
   displayName: string | null
 }
 
-const BLOCK_SELECT = 'id, plan_id, start_at, end_at, kind, title, detail, items, task_id, event_id, engagement_id, locked, status'
+// '*' so columns added by later SQL come through, and nothing breaks before it is run.
+const BLOCK_SELECT = '*'
+const PLAN_SELECT = '*'
 
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false
@@ -83,7 +90,7 @@ export async function loadPlannerSettings(supabase: SupabaseClient, userId: stri
 
 // ── Inputs ───────────────────────────────────────────────────────────────────
 
-type EventRow = {
+export type EventRow = {
   id: string
   title: string
   start_at: string
@@ -157,7 +164,33 @@ type TaskRow = {
   account: Rel<{ id: string; name: string }>
 }
 
-async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: string): Promise<PlanTask[]> {
+/**
+ * Tasks on the last plan before this day (within a week) that were not
+ * finished: their own blocks not ticked, and tasks listed inside bigger blocks.
+ * Open ones get a lift in tomorrow's plan; finished ones drop out anyway as
+ * only open tasks are loaded.
+ */
+export async function loadCarriedTaskIds(supabase: SupabaseClient, userId: string, dateKey: string): Promise<Set<string>> {
+  const out = new Set<string>()
+  const { data: prev } = await supabase
+    .from('day_plans')
+    .select('id')
+    .eq('user_id', userId)
+    .lt('plan_date', dateKey)
+    .gte('plan_date', addDays(dateKey, -7))
+    .order('plan_date', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (!prev) return out
+  const { data: blocks } = await supabase.from('day_plan_blocks').select('task_id, status, items').eq('plan_id', prev.id)
+  for (const b of (blocks ?? []) as { task_id: string | null; status: string; items: PlanItem[] | null }[]) {
+    if (b.task_id && b.status !== 'done') out.add(b.task_id)
+    for (const i of Array.isArray(b.items) ? b.items : []) if (i.id && i.type !== 'link') out.add(i.id)
+  }
+  return out
+}
+
+async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: string, carried: Set<string> = new Set()): Promise<PlanTask[]> {
   const weekOut = addDays(dateKey, 7)
   const { end } = dayBounds(dateKey)
   const { data, error } = await supabase
@@ -197,6 +230,7 @@ async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: s
         isFollowUp,
         who,
         href,
+        carried: carried.has(t.id),
       }
     })
 }
@@ -242,7 +276,7 @@ async function loadSales(supabase: SupabaseClient, userId: string): Promise<Sale
 export async function getDayPlan(supabase: SupabaseClient, userId: string, dateKey: string): Promise<DayPlanView> {
   const { data: plan, error } = await supabase
     .from('day_plans')
-    .select('id, plan_date, generated_at, warnings, overflow, stats, event_signature')
+    .select(PLAN_SELECT)
     .eq('user_id', userId)
     .eq('plan_date', dateKey)
     .maybeSingle()
@@ -257,7 +291,7 @@ export async function getDayPlan(supabase: SupabaseClient, userId: string, dateK
     .eq('plan_id', plan.id)
     .order('start_at', { ascending: true })
   if (blockError) throw new Error(blockError.message || 'Could not load the day plan')
-  return { plan: plan as DayPlanRow, blocks: (blocks ?? []) as DayPlanBlockRow[], needsSql: false }
+  return { plan: plan as unknown as DayPlanRow, blocks: (blocks ?? []) as DayPlanBlockRow[], needsSql: false }
 }
 
 function rowToBlock(row: DayPlanBlockRow, dateKey: string): PlannedBlock {
@@ -281,6 +315,9 @@ function rowToBlock(row: DayPlanBlockRow, dateKey: string): PlannedBlock {
 export interface GenerateResult {
   output: EngineOutput
   planId: string
+  /** The day's calendar as planned around, and the plan's signature before this run. */
+  events: EventRow[]
+  previousSignature: string | null
 }
 
 /**
@@ -307,10 +344,11 @@ export async function generateDayPlan(
     return false
   })
 
+  const carried = await loadCarriedTaskIds(supabase, user.userId, dateKey).catch(() => new Set<string>())
   const [settings, events, tasks, engagements, sales] = await Promise.all([
     loadPlannerSettings(supabase, user.userId),
     loadDayEvents(supabase, user.userId, dateKey),
-    loadTasks(supabase, user, dateKey),
+    loadTasks(supabase, user, dateKey, carried),
     loadEngagements(supabase, dateKey).catch(() => [] as PlanEngagement[]),
     loadSales(supabase, user.userId),
   ])
@@ -372,5 +410,5 @@ export async function generateDayPlan(
     if (insError) throw new Error(insError.message || 'Could not save the plan')
   }
 
-  return { output, planId: plan.id }
+  return { output, planId: plan.id, events, previousSignature: existing.plan?.event_signature ?? null }
 }

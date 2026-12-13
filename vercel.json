@@ -85,6 +85,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/day-planner",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/personal-sync",
       "schedule": "10 */8 * * *"
     }

@@ -21,6 +21,8 @@ import { durationLabel, fromMinutes } from '@/lib/planner/settings'
 import { minutesOnDay } from '@/lib/planner/time'
 import { addDays } from '@/lib/tasks/dates'
 import { BLOCK_STYLE, clock } from './blockStyle'
+import WrapUpPanel from './WrapUpPanel'
+import PlannerChat from './PlannerChat'
 
 const PX = 1.5 // pixels per minute on the timeline
 const SNAP = 5
@@ -77,6 +79,12 @@ export interface TodayClientProps {
   calendarChanged: boolean
   dayStart: number
   dayEnd: number
+  /** Tasks on this plan still open in the task list. */
+  openTaskIds: string[]
+  /** Show the wrap-up: past days, after the working day, or from the evening push. */
+  wrapOpen: boolean
+  autoPlan: boolean
+  morningAt: string
 }
 
 export default function TodayClient(props: TodayClientProps) {
@@ -89,6 +97,7 @@ export default function TodayClient(props: TodayClientProps) {
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ id: string; start: string; end: string } | null>(null)
   const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set())
+  const [wrap, setWrap] = useState(props.wrapOpen)
   const drag = useRef<Drag | null>(null)
   const isToday = dateKey === todayKey
 
@@ -291,7 +300,9 @@ export default function TodayClient(props: TodayClientProps) {
         description={
           plan
             ? `${statLine || 'Planned'}. Last planned ${clock(plan.generated_at)}.`
-            : 'Meetings fixed, sales time protected, client hours on pace, then tasks by urgency.'
+            : props.autoPlan && !needsSql
+              ? `Plans itself at ${props.morningAt} on work days. Meetings fixed, sales time protected, client hours on pace, then tasks by urgency.`
+              : 'Meetings fixed, sales time protected, client hours on pace, then tasks by urgency.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -305,6 +316,9 @@ export default function TodayClient(props: TodayClientProps) {
               <Link href={`/today?date=${addDays(dateKey, 1)}`} className="px-3 py-1.5 text-sm text-[var(--text-2)] no-underline hover:text-[var(--text)]" aria-label="Next day">›</Link>
             </div>
             <Link href="/settings/planner" className="btn btn-secondary btn-sm">Settings</Link>
+            {plan && blocks.length && !wrap ? (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWrap(true)}>Wrap up</button>
+            ) : null}
             <button type="button" className="btn btn-primary btn-sm" disabled={pending || needsSql} onClick={plan_}>
               {pending ? 'Planning…' : !plan ? 'Plan my day' : isToday ? 'Replan from now' : 'Replan day'}
             </button>
@@ -329,6 +343,10 @@ export default function TodayClient(props: TodayClientProps) {
         <ul className="m-0 list-none space-y-1 rounded-card border border-[color-mix(in_srgb,var(--amber)_45%,var(--bg))] bg-[var(--amber-dim)] p-3 text-sm text-[var(--amber-strong)]">
           {plan.warnings.map((w) => <li key={w}>{w}</li>)}
         </ul>
+      ) : null}
+
+      {plan && wrap && blocks.length ? (
+        <WrapUpPanel dateKey={dateKey} blocks={blocks} openTaskIds={props.openTaskIds} onClose={() => setWrap(false)} />
       ) : null}
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -528,6 +546,7 @@ export default function TodayClient(props: TodayClientProps) {
         </section>
 
         <aside className="grid min-w-0 content-start gap-4">
+          {!needsSql ? <PlannerChat dateKey={dateKey} /> : null}
           <section className="os-card min-w-0 p-4">
             <h2 className="m-0 flex items-center justify-between text-sm font-semibold text-[var(--text)]">
               Didn&apos;t fit

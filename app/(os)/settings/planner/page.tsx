@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard from '@/components/os/settings/SettingsCard'
@@ -46,6 +47,18 @@ function DayPicker({ name, selected, label }: { name: string; selected: number[]
   )
 }
 
+function Toggle({ name, checked, label, hint }: { name: string; checked: boolean; label: string; hint: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input type="checkbox" name={name} defaultChecked={checked} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent-strong)]" />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-[var(--text)]">{label}</span>
+        <span className="block text-xs text-[var(--text-3)]">{hint}</span>
+      </span>
+    </label>
+  )
+}
+
 export default async function PlannerSettingsPage() {
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase)
@@ -81,6 +94,20 @@ export default async function PlannerSettingsPage() {
                 <Field label="Length" hint="Minutes, 0 to turn off"><input type="number" name="salesMinutes" min={0} max={480} step={15} defaultValue={s.salesMinutes} className={num} /></Field>
               </div>
               <DayPicker name="salesDays" selected={s.salesDays} label="Sales days" />
+            </div>
+
+            <div className="grid gap-4 border-t border-[var(--border)] pt-5">
+              <p className="m-0 text-sm text-[var(--text-2)]">
+                <b className="text-[var(--text)]">On its own.</b> Notices come as a push (turn them on or off under <Link href="/settings/notifications" className="text-[var(--accent-strong)]">Notifications</Link>, where you can also have the morning plan emailed).
+              </p>
+              <div className="grid gap-3">
+                <Toggle name="autoPlan" checked={s.autoPlan} label="Plan my day every work day morning" hint="Builds the plan and sends a summary. A plan you made the night before is kept unless the calendar moved." />
+                <div className="max-w-[200px]">
+                  <Field label="Morning plan at"><input type="time" name="morningAt" step={900} defaultValue={s.morningAt} className={num} /></Field>
+                </div>
+                <Toggle name="autoReplan" checked={s.autoReplan} label="Replan when a meeting is added, moved or cancelled" hint="Only the rest of today. Pinned, ticked and started blocks stay put." />
+                <Toggle name="wrapUp" checked={s.wrapUp} label="Wrap up at the end of the day" hint="What got done, what carries to tomorrow, and client time to log. Sent when the day ends." />
+              </div>
             </div>
 
             <div className="grid gap-4 border-t border-[var(--border)] pt-5">

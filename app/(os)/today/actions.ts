@@ -202,3 +202,145 @@ export async function setTaskEstimate(taskId: string, minutes: number | null): P
   revalidateTasks(taskId)
   return {}
 }
+
+/** Move several tasks to the next work day (the wrap-up's "Move all"). */
+export async function pushTasksToTomorrow(taskIds: string[], dateKey: string): Promise<{ error?: string; moved?: number; to?: string }> {
+  if (!Array.isArray(taskIds) || taskIds.length > 100) return { error: 'Bad tasks' }
+  let moved = 0
+  let to: string | undefined
+  for (const id of taskIds) {
+    const res = await pushTaskToTomorrow(id, dateKey)
+    if (res.error) return { error: res.error, moved, to }
+    moved++
+    to = res.to
+  }
+  return { moved, to }
+}
+
+/**
+ * Log a client block (or a task block on an engagement) to that engagement's
+ * timesheet, once. The entry is dated the block's day; a task block links the task.
+ */
+export async function logBlockTime(id: string, minutes: number, note?: string): Promise<{ error?: string }> {
+  if (!Number.isInteger(minutes) || minutes <= 0 || minutes > 12 * 60) return { error: 'Pick a length up to 12 hours' }
+  if (!UUID_RE.test(id)) return { error: 'Bad block' }
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in' }
+  const { data, error } = await supabase.from('day_plan_blocks').select('*').eq('id', id).maybeSingle()
+  if (error || !data) return { error: 'That block has gone. Refresh the page.' }
+  const block = data as {
+    kind: string
+    title: string
+    start_at: string
+    task_id: string | null
+    engagement_id: string | null
+    items: { title: string; type: string }[] | null
+    time_entry_id?: string | null
+  }
+  if (!('time_entry_id' in data)) return { error: 'Run the day planner phase 2 SQL first' }
+  if (block.time_entry_id) return { error: 'Already logged' }
+  if (!block.engagement_id || (block.kind !== 'client' && block.kind !== 'task')) return { error: 'Only client time can be logged from here' }
+
+  const itemTitles = (Array.isArray(block.items) ? block.items : []).filter((i) => i.type !== 'link').map((i) => i.title)
+  const description = note?.trim() || (itemTitles.length ? `${block.title}: ${itemTitles.join(', ')}` : block.title)
+
+  const { createTimeEntry } = await import('@/lib/db/timesheet')
+  try {
+    const entry = await createTimeEntry(
+      {
+        engagement_id: block.engagement_id,
+        task_id: block.kind === 'task' ? block.task_id : null,
+        entry_date: londonKeyOf(block.start_at),
+        duration_minutes: minutes,
+        description: description.slice(0, 500),
+      },
+      supabase
+    )
+    const { error: linkError } = await supabase.from('day_plan_blocks').update({ time_entry_id: entry.id }).eq('id', id)
+    if (linkError) return { error: linkError.message }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Could not log the time' }
+  }
+  revalidatePath(`/engagements/${block.engagement_id}`)
+  revalidatePath('/timesheet')
+  revalidate()
+  return {}
+}
+
+/**
+ * Put a block on a day's plan by hand (or from the planner chat): time held
+ * for something, optionally a task. It's pinned, so replanning works around it.
+ */
+export async function addBlock(input: {
+  dateKey: string
+  start: string
+  end: string
+  title: string
+  taskId?: string | null
+  kind?: 'task' | 'admin' | 'sales' | 'client' | 'prep'
+  engagementId?: string | null
+  detail?: string | null
+}): Promise<{ error?: string; id?: string }> {
+  const { dateKey, start, end } = input
+  if (!DATE_RE.test(dateKey) || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return { error: 'Bad time' }
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  if (toMin(end) <= toMin(start)) return { error: 'End must be after start' }
+  const title = input.title.trim().slice(0, 200)
+  if (!title) return { error: 'Give it a title' }
+  if (input.taskId && !UUID_RE.test(input.taskId)) return { error: 'Bad task' }
+  if (input.engagementId && !UUID_RE.test(input.engagementId)) return { error: 'Bad engagement' }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in' }
+
+  let { data: plan } = await supabase.from('day_plans').select('id').eq('user_id', user.id).eq('plan_date', dateKey).maybeSingle()
+  if (!plan) {
+    const { data: created, error } = await supabase
+      .from('day_plans')
+      .insert({ user_id: user.id, plan_date: dateKey, warnings: [], overflow: [], stats: {} })
+      .select('id')
+      .single()
+    if (error || !created) return { error: error?.message ?? 'Could not start a plan for that day' }
+    plan = created
+  }
+
+  let engagementId = input.engagementId ?? null
+  if (input.taskId && !engagementId) {
+    const { data: task } = await supabase.from('engagement_tasks').select('engagement_id').eq('id', input.taskId).maybeSingle()
+    engagementId = (task?.engagement_id as string | null | undefined) ?? null
+  }
+
+  const { data, error } = await supabase
+    .from('day_plan_blocks')
+    .insert({
+      plan_id: plan.id,
+      user_id: user.id,
+      start_at: minutesToIso(dateKey, toMin(start)),
+      end_at: minutesToIso(dateKey, toMin(end)),
+      kind: input.kind ?? 'task',
+      title,
+      detail: input.detail?.trim().slice(0, 300) || null,
+      items: [],
+      task_id: input.taskId ?? null,
+      event_id: null,
+      engagement_id: engagementId,
+      locked: true,
+      status: 'planned',
+    })
+    .select('id')
+    .single()
+  if (error || !data) return { error: error?.message ?? 'Could not add the block' }
+
+  if (input.taskId) {
+    // Off the "didn't fit" list now it has a slot.
+    const { data: p } = await supabase.from('day_plans').select('overflow').eq('id', plan.id).maybeSingle()
+    const overflow = (Array.isArray(p?.overflow) ? p.overflow : []) as OverflowItem[]
+    if (overflow.some((o) => o.taskId === input.taskId)) {
+      await supabase.from('day_plans').update({ overflow: overflow.filter((o) => o.taskId !== input.taskId) }).eq('id', plan.id)
+    }
+  }
+  revalidate()
+  return { id: data.id as string }
+}

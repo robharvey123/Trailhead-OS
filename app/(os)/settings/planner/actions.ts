@@ -33,6 +33,10 @@ export async function savePlannerSettings(form: FormData): Promise<{ error?: str
     prepMinutes: num('prepMinutes'),
     adminThreshold: num('adminThreshold'),
     clientBlockMax: num('clientBlockMax'),
+    autoPlan: form.get('autoPlan') === 'on',
+    morningAt: str('morningAt'),
+    autoReplan: form.get('autoReplan') === 'on',
+    wrapUp: form.get('wrapUp') === 'on',
     defaultMinutes: {
       urgent: num('default_urgent'),
       high: num('default_high'),

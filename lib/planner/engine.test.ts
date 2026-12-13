@@ -220,6 +220,12 @@ describe('helpers', () => {
     expect(today).toBeGreaterThan(urgentNoDate)
   })
 
+  it('puts work carried over from the last plan ahead of the same task fresh', () => {
+    const fresh = taskScore(task({ id: 'a', dueDate: MON, priority: 'normal' }), MON, 'rob')
+    const carried = taskScore(task({ id: 'b', dueDate: MON, priority: 'normal', carried: true }), MON, 'rob')
+    expect(carried).toBeGreaterThan(fresh)
+  })
+
   it('spreads retainer hours over the work days left', () => {
     expect(retainerMinutesToday({ id: 'q', name: 'Q', includedHours: 10, usedHours: 10, periodEnd: '2026-12-31' }, MON, [1, 2, 3, 4, 5])).toBe(0)
     expect(retainerMinutesToday({ id: 'q', name: 'Q', includedHours: 10, usedHours: 5, periodEnd: '2026-12-18' }, MON, [1, 2, 3, 4, 5])).toBe(60)
