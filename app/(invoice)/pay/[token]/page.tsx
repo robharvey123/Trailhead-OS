@@ -80,7 +80,7 @@ export default async function InvoicePayPage({
   }
 
   const paypalFlag = typeof query.paypal === 'string' ? query.paypal : null
-  const paypalReady = await paypalOfferedForInvoice(ctx.invoice.currency ?? 'GBP', Boolean(user)).catch(() => false)
+  const paypalReady = await paypalOfferedForInvoice(ctx.invoice.currency ?? 'GBP', Boolean(user), ctx.invoice.paypal_payment_override ?? null).catch(() => false)
 
   return (
     <InvoicePayView

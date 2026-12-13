@@ -7,6 +7,7 @@ import { getContactById } from '@/lib/db/contacts'
 import { createInvoice, getInvoices } from '@/lib/db/invoices'
 import { parseInvoiceRemittanceChoice } from '@/lib/db/remittance-accounts'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { parsePaymentChoices } from '@/lib/invoices/payment-choices'
 import { getCompanySettings } from '@/lib/company-settings'
 import { parseInvoiceCurrencyFields, CoworkApiError } from '@/lib/cowork-api'
 import { fetchWiseRate } from '@/lib/fx/wise'
@@ -235,6 +236,8 @@ export async function POST(request: NextRequest) {
     // Only sent when chosen, so creating works before the VAT codes migration.
     ...(isVatCode(body.vat_code) ? { vat_code: body.vat_code } : {}),
     remittance_account_id: remittanceChoice.value,
+    // How the client can pay. Only sent when it differs from Settings.
+    ...parsePaymentChoices(body),
     notes: sanitizeText(body.notes),
     is_recurring: body.is_recurring === true,
     recurring_interval:

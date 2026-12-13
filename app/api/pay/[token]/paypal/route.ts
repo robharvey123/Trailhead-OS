@@ -30,7 +30,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
     data: { user },
   } = await supabase.auth.getUser()
   const currency = ctx.invoice.currency ?? 'GBP'
-  if (!(await paypalOfferedForInvoice(currency, Boolean(user)))) return NextResponse.redirect(`${back}?paypal=unavailable`, 303)
+  if (!(await paypalOfferedForInvoice(currency, Boolean(user), ctx.invoice.paypal_payment_override ?? null))) return NextResponse.redirect(`${back}?paypal=unavailable`, 303)
 
   try {
     const checkout = await startInvoiceCheckout({

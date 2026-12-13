@@ -58,7 +58,7 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
           <a href="${escapeHtml(payUrl)}" style="display:inline-block;padding:13px 28px;font-weight:600;font-size:15px;color:${BRAND.paper};text-decoration:none;border-radius:999px">View and pay invoice</a>
         </td></tr>
       </table>
-      <p style="margin:0;font-size:12px;color:${BRAND.slate}">Bank details with copy buttons, plus ${bundle.paypal ? 'card or PayPal' : 'card payment'} if you prefer. Link: ${escapeHtml(payUrl)}</p>`
+      <p style="margin:0;font-size:12px;color:${BRAND.slate}">${bundle.bankTransfer === false ? `Pay securely by ${bundle.paypal ? 'card or PayPal' : 'card'}.` : `Bank details with copy buttons, plus ${bundle.paypal ? 'card or PayPal' : 'card payment'} if you prefer.`} Link: ${escapeHtml(payUrl)}</p>`
     : payUrl
       ? `<p style="margin:14px 0 0"><a href="${escapeHtml(payUrl)}" style="color:${BRAND.blueInk}">View invoice online</a></p>`
       : ''
@@ -119,7 +119,7 @@ function buildInvoiceEmailText(message: string, bundle: InvoiceBundle, payUrl: s
     const { rows } = bankTransferRows(bundle)
     if (rows.length > 0) lines.push('', `Pay by bank transfer, in ${currency}:`, ...rows.map(([k, v]) => `${k}: ${v}`))
   }
-  if (payUrl) lines.push('', `View and pay online (bank details or ${bundle.paypal ? 'card or PayPal' : 'card'}): ${payUrl}`)
+  if (payUrl) lines.push('', `View and pay online (${bundle.bankTransfer === false ? '' : 'bank details or '}${bundle.paypal ? 'card or PayPal' : 'card'}): ${payUrl}`)
   return lines.join('\n')
 }
 

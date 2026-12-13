@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { paypalOfferedToClients } from '@/lib/paypal/checkout'
+import { clientPaymentOptions } from '@/lib/invoices/payment-options'
 import { getBankAccountForCurrency, getCompanySettings, type CompanyBankAccount, type CompanySettings } from '@/lib/company-settings'
 import { listPayments } from '@/lib/db/invoice-payments'
 import { getRemittanceAccountsForInvoice } from '@/lib/db/remittance-accounts'
@@ -32,6 +32,8 @@ export interface InvoiceBundle {
   directDebit: { chargeDate: string | null } | null
   /** PayPal is offered to clients on the online invoice (live mode, switch on). Mentioned in the email and PDF. */
   paypal?: boolean
+  /** False when this invoice hides bank details because card or PayPal is offered instead. */
+  bankTransfer?: boolean
 }
 
 type RemittanceClient = Parameters<typeof getRemittanceAccountsForInvoice>[1]
@@ -57,8 +59,23 @@ export async function loadInvoiceBundle(invoice: Invoice, client: SupabaseClient
   const amountPaid = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0))
   const balance = Math.max(roundMoney(totals.total - amountPaid), 0)
   const directDebit = balance > 0.005 ? await loadDirectDebit(invoice, client).catch(() => null) : null
-  const paypal = balance > 0.005 && !directDebit ? await paypalOfferedToClients(currency) : false
-  return { invoice, contact, account, workstream, companySettings, bankAccount, payments, remittanceAccounts, totals, amountPaid, balance, directDebit, paypal }
+  const options = balance > 0.005 && !directDebit ? await clientPaymentOptions(invoice) : null
+  return {
+    invoice,
+    contact,
+    account,
+    workstream,
+    companySettings,
+    bankAccount,
+    payments,
+    remittanceAccounts,
+    totals,
+    amountPaid,
+    balance,
+    directDebit,
+    paypal: options?.paypal ?? false,
+    bankTransfer: options?.bankTransfer ?? true,
+  }
 }
 
 const LIVE_COLLECTION = new Set(['pending_customer_approval', 'pending_submission', 'submitted', 'confirmed'])

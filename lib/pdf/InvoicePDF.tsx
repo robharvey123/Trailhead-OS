@@ -250,6 +250,7 @@ function InvoiceDocument({
   remittanceAccounts = [],
   payUrl = null,
   paypal = false,
+  bankTransfer = true,
 }: {
   invoice: Invoice
   contact: Contact | null
@@ -263,6 +264,8 @@ function InvoiceDocument({
   payUrl?: string | null
   /** PayPal is offered on the online invoice. */
   paypal?: boolean
+  /** False hides the bank details: the invoice asks for card or PayPal instead. */
+  bankTransfer?: boolean
 }) {
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
   const billTo = getInvoiceBillToDisplay(invoice, contact, account)
@@ -291,8 +294,8 @@ function InvoiceDocument({
     : null)
   // Remittance accounts (Settings, per currency and rail) supersede the legacy
   // bank block for their currency. Never both; nothing prints when neither exists.
-  const hasRemittance = remittanceAccounts.length > 0
-  const showPayment = !hasRemittance && Boolean(bank && (bank.account_number || bank.iban))
+  const hasRemittance = bankTransfer && remittanceAccounts.length > 0
+  const showPayment = bankTransfer && !hasRemittance && Boolean(bank && (bank.account_number || bank.iban))
   const currency = invoice.currency ?? 'GBP'
   const fxRate = invoice.fx_rate_to_gbp ?? 1
   const isForeign = currency !== 'GBP'
@@ -418,7 +421,7 @@ function InvoiceDocument({
             <View style={styles.payBox}>
               <View>
                 <Text style={styles.payTitle}>Pay {formatMoney(amountDue, currency)} online</Text>
-                <Text style={styles.paySub}>{paypal ? 'Bank transfer details with copy buttons, or pay by card or PayPal.' : 'Bank transfer details with copy buttons, or pay by card.'}</Text>
+                <Text style={styles.paySub}>{!bankTransfer ? (paypal ? 'Pay securely by card or PayPal.' : 'Pay securely by card.') : paypal ? 'Bank transfer details with copy buttons, or pay by card or PayPal.' : 'Bank transfer details with copy buttons, or pay by card.'}</Text>
               </View>
               <Link src={payUrl} style={styles.payButton}>
                 Pay now
@@ -553,12 +556,13 @@ export async function renderInvoicePdf(
   payments: InvoicePayment[] = [],
   remittanceAccounts: RemittanceAccount[] = [],
   payUrl: string | null = null,
-  paypal = false
+  options: { paypal?: boolean; bankTransfer?: boolean } = {}
 ) {
   return renderToBuffer(
     <InvoiceDocument
       payUrl={payUrl}
-      paypal={paypal}
+      paypal={Boolean(options.paypal)}
+      bankTransfer={options.bankTransfer !== false}
       invoice={invoice}
       contact={contact}
       account={account}
@@ -583,6 +587,6 @@ export function renderInvoiceBundlePdf(bundle: InvoiceBundle, payUrl: string | n
     bundle.payments,
     bundle.remittanceAccounts,
     payUrl,
-    Boolean(bundle.paypal)
+    { paypal: Boolean(bundle.paypal), bankTransfer: bundle.bankTransfer !== false }
   )
 }

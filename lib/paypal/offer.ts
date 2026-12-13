@@ -18,8 +18,11 @@ export function resolvePayPalOffer(input: {
   sandbox: boolean
   currency: string
   viewerSignedIn: boolean
+  /** The invoice's own choice; null follows the Settings switch. */
+  override?: boolean | null
 }): boolean {
-  if (!input.configured || !input.enabled) return false
+  if (!input.configured) return false
+  if (!(input.override ?? input.enabled)) return false
   if (!paypalSupportsCurrency(input.currency)) return false
   if (input.sandbox && !input.viewerSignedIn) return false
   return true

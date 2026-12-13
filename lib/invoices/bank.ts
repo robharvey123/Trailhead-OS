@@ -6,10 +6,12 @@ import type { InvoiceBundle } from '@/lib/invoices/bundle'
  * payment reference. Remittance accounts win; the legacy settings block is the
  * fallback, exactly as on the PDF. Empty when there is nothing to pay into.
  */
-export function bankTransferRows(bundle: Pick<InvoiceBundle, 'invoice' | 'remittanceAccounts' | 'bankAccount' | 'companySettings'>): {
+export function bankTransferRows(bundle: Pick<InvoiceBundle, 'invoice' | 'remittanceAccounts' | 'bankAccount' | 'companySettings' | 'bankTransfer'>): {
   rows: Array<[string, string]>
   swift: boolean
 } {
+  // The invoice asks for card or PayPal instead.
+  if (bundle.bankTransfer === false) return { rows: [], swift: false }
   const { invoice, remittanceAccounts, bankAccount, companySettings } = bundle
   const currency = invoice.currency ?? 'GBP'
   let rows: Array<[string, string]> = []
