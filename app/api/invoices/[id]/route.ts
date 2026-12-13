@@ -7,6 +7,7 @@ import { getContactById } from '@/lib/db/contacts'
 import { getInvoiceById, updateInvoice } from '@/lib/db/invoices'
 import { parseInvoiceRemittanceChoice } from '@/lib/db/remittance-accounts'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { parsePaymentChoices } from '@/lib/invoices/payment-choices'
 import { parseInvoiceCurrencyFields, CoworkApiError } from '@/lib/cowork-api'
 import { calculateTotals, type InvoiceStatus, type LineItem } from '@/lib/types'
 
@@ -276,6 +277,7 @@ export async function PATCH(
   if (body.vat_note !== undefined) {
     patch.vat_note = sanitizeText(body.vat_note)
   }
+  Object.assign(patch, parsePaymentChoices(body))
   if (body.vat_code !== undefined) {
     if (body.vat_code !== null && !isVatCode(body.vat_code)) {
       return NextResponse.json({ error: 'Invalid VAT treatment' }, { status: 400 })

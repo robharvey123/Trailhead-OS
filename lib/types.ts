@@ -758,6 +758,12 @@ export interface Invoice {
   vat_code?: 'standard' | 'reduced' | 'zero' | 'exempt' | 'outside_scope' | 'reverse_charge' | null
   /** Bank account chosen for this invoice; null = default for its currency. */
   remittance_account_id?: string | null
+  /** Card on the online invoice: true / false, or null to follow Settings. */
+  card_payment_override?: boolean | null
+  /** PayPal on the online invoice: true / false, or null to follow Settings. */
+  paypal_payment_override?: boolean | null
+  /** False hides bank details when card or PayPal is offered instead. */
+  bank_transfer_offered?: boolean
   notes: string | null
   freeagent_invoice_url?: string | null
   freeagent_synced_at?: string | null

@@ -8,6 +8,7 @@ import { getCompanySettings } from '@/lib/company-settings'
 import { listRemittanceAccounts } from '@/lib/db/remittance-accounts'
 import { legacyBankLabel } from '@/lib/remittance'
 import { createClient } from '@/lib/supabase/server'
+import { invoicePaymentDefaults } from '@/lib/invoices/payment-defaults'
 
 export const metadata = { title: 'Edit invoice' }
 
@@ -28,12 +29,13 @@ export default async function EditInvoicePage({
     redirect(`/invoicing/${invoice.id}?warning=edit-blocked`)
   }
 
-  const [accounts, contacts, workstreams, companySettings, remittanceAccounts] = await Promise.all([
+  const [accounts, contacts, workstreams, companySettings, remittanceAccounts, paymentDefaults] = await Promise.all([
     getAccounts({}, supabase).catch(() => []),
     getContacts({}, supabase).catch(() => []),
     getWorkstreams(supabase).catch(() => []),
     getCompanySettings(supabase).catch(() => null),
     listRemittanceAccounts(supabase).catch(() => []),
+    invoicePaymentDefaults().catch(() => null),
   ])
 
   return (
@@ -46,6 +48,7 @@ export default async function EditInvoicePage({
       remittanceAccounts={remittanceAccounts.filter((a) => a.active)}
       legacyBankLabel={legacyBankLabel(companySettings)}
       companySettings={companySettings}
+      paymentDefaults={paymentDefaults}
     />
   )
 }

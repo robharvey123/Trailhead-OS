@@ -22,6 +22,7 @@ import {
   type UnbilledTimeGroup,
   type Workstream,
 } from '@/lib/types'
+import type { InvoicePaymentDefaults } from '@/lib/invoices/payment-defaults'
 import { formatMoney, SUPPORTED_CURRENCIES } from '@/lib/money'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 
@@ -110,6 +111,7 @@ export default function InvoiceForm({
   remittanceAccounts = [],
   legacyBankLabel = null,
   companySettings = null,
+  paymentDefaults = null,
 }: {
   accounts: Account[]
   contacts: Contact[]
@@ -126,6 +128,8 @@ export default function InvoiceForm({
   legacyBankLabel?: string | null
   /** For the live preview's From block. */
   companySettings?: CompanySettings | null
+  /** Which online payment routes exist and are on by default (Settings). */
+  paymentDefaults?: InvoicePaymentDefaults | null
 }) {
   const router = useRouter()
   const initialContact =
@@ -194,10 +198,29 @@ export default function InvoiceForm({
   const [vatCode, setVatCode] = useState<VatCode | ''>(initialInvoice?.vat_code ?? '')
   // Bank account printed on the invoice. '' = the default for the currency.
   const [remittanceAccountId, setRemittanceAccountId] = useState(initialInvoice?.remittance_account_id ?? '')
+  const cardConfigured = paymentDefaults?.cardConfigured ?? false
+  const cardDefault = paymentDefaults?.cardDefault ?? false
+  const paypalAvailable = paymentDefaults?.paypalConfigured ?? false
+  const paypalDefault = paymentDefaults?.paypalDefault ?? false
+  const [offerBank, setOfferBank] = useState(initialInvoice?.bank_transfer_offered ?? true)
+  const [offerCard, setOfferCard] = useState(initialInvoice?.card_payment_override ?? cardDefault)
+  const [offerPaypal, setOfferPaypal] = useState(initialInvoice?.paypal_payment_override ?? paypalDefault)
+  const onlineOffered = (cardConfigured && offerCard) || (paypalAvailable && offerPaypal)
   const [isRecurring, setIsRecurring] = useState(initialInvoice?.is_recurring ?? false)
   const [recurringInterval, setRecurringInterval] = useState<'month' | 'year'>(initialInvoice?.recurring_interval ?? 'month')
   const selectionSyncReadyRef = useRef(false)
   // Once the due date has been edited by hand it stops tracking the issue date.
+  function paymentChoicePayload(): Record<string, boolean | null> {
+    const out: Record<string, boolean | null> = {}
+    const card = offerCard === cardDefault ? null : offerCard
+    if (card !== null || initialInvoice?.card_payment_override != null) out.card_payment_override = card
+    const paypal = offerPaypal === paypalDefault ? null : offerPaypal
+    if (paypal !== null || initialInvoice?.paypal_payment_override != null) out.paypal_payment_override = paypal
+    const bank = offerBank || !onlineOffered
+    if (!bank || initialInvoice?.bank_transfer_offered === false) out.bank_transfer_offered = bank
+    return out
+  }
+
   const dueDateTouched = useRef(Boolean(initialInvoice?.due_date))
   const prevAccountIdRef = useRef(accountId)
 
@@ -433,6 +456,9 @@ export default function InvoiceForm({
         // Left out unless chosen, so saving works before the VAT codes migration.
         ...(vatCode ? { vat_code: vatCode } : initialInvoice?.vat_code ? { vat_code: null } : {}),
         remittance_account_id: effectiveRemittanceAccountId || null,
+        // Payment choices: null means "follow Settings". Left out when unchanged
+        // from the default, so saving works before the payment options migration.
+        ...paymentChoicePayload(),
         notes,
         line_items: outLineItems,
         currency,
@@ -865,6 +891,46 @@ export default function InvoiceForm({
                   </select>
                 </label>
               ) : null}
+              <div className="space-y-2 md:col-span-2">
+                <span className="field-label block">How the client can pay</span>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <label className={`flex items-center gap-2 ${onlineOffered ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={offerBank || !onlineOffered}
+                      disabled={!onlineOffered}
+                      onChange={(event) => setOfferBank(event.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm text-[color:var(--text-2)]">Bank transfer</span>
+                  </label>
+                  <label className={`flex items-center gap-2 ${cardConfigured ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={cardConfigured && offerCard}
+                      disabled={!cardConfigured}
+                      onChange={(event) => setOfferCard(event.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm text-[color:var(--text-2)]">Card</span>
+                  </label>
+                  <label className={`flex items-center gap-2 ${paypalAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={paypalAvailable && offerPaypal}
+                      disabled={!paypalAvailable}
+                      onChange={(event) => setOfferPaypal(event.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm text-[color:var(--text-2)]">PayPal</span>
+                  </label>
+                </div>
+                <p className="text-xs text-[color:var(--text-3)]">
+                  {!onlineOffered
+                    ? 'Bank transfer stays on while no card or PayPal option is ticked, so the client always has a way to pay.'
+                    : 'Defaults come from Settings > Invoicing. Changes here apply to this invoice only.'}
+                </p>
+              </div>
               <label className="space-y-2">
                 <span className="field-label block">
                   PO number{poRequired ? <span className="text-[color:var(--red-strong)]"> *</span> : null}
