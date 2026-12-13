@@ -135,17 +135,18 @@ const BULK_ACTIONS: Array<{ action: string; label: string }> = [
 const SHORTCUTS: Array<{ keys: string; desc: string }> = [
   { keys: 'j / k', desc: 'Move down / up' },
   { keys: 'Enter / o', desc: 'Open thread' },
+  { keys: 'Double click / v', desc: 'Open in full view' },
   { keys: 'e', desc: 'Archive' },
   { keys: 's', desc: 'Star' },
-  { keys: 'r', desc: 'Reply' },
-  { keys: 'a', desc: 'Reply all' },
-  { keys: 'f', desc: 'Forward' },
-  { keys: 'Shift + U', desc: 'Mark unread' },
-  { keys: '#', desc: 'Trash' },
+  { keys: 'r or ⌘R', desc: 'Reply' },
+  { keys: 'a or ⌘⇧R', desc: 'Reply all' },
+  { keys: 'f or ⌘⇧F', desc: 'Forward' },
+  { keys: 'Shift + U or ⌘⇧U', desc: 'Mark unread' },
+  { keys: '# or Delete', desc: 'Trash' },
   { keys: 'x', desc: 'Select / deselect' },
   { keys: '/', desc: 'Search' },
   { keys: 'c', desc: 'Compose' },
-  { keys: 'Esc', desc: 'Close / deselect' },
+  { keys: 'Esc', desc: 'Leave full view / close / deselect' },
   { keys: '?', desc: 'This help' },
 ]
 
@@ -243,6 +244,9 @@ export default function InboxClient({
   // Narrow screens: folders live in a drawer, and the message replaces the list.
   const [foldersOpen, setFoldersOpen] = useState(false)
   const [readerMenuOpen, setReaderMenuOpen] = useState(false)
+  // Full view: the open conversation takes the whole mail panel (folders and
+  // list hidden). Entered by double-clicking a row, left by Back or Esc.
+  const [fullView, setFullView] = useState(false)
   // Call invite: who it's for. `null` = closed.
   const [invite, setInvite] = useState<{ to: string[]; title: string; greetingName: string | null; contactId: string | null; accountId: string | null } | null>(null)
   const listScrollRef = useRef(0)
@@ -495,6 +499,27 @@ export default function InboxClient({
         if (activeIdRef.current === id) setLoadingMessages(false)
       }
     })()
+  }
+
+  /** Double click on a row: open the conversation across the whole mail panel. */
+  function openFullView(t: RemoteThread) {
+    // A double click also selects the word under the pointer; drop that.
+    window.getSelection()?.removeAllRanges()
+    if (activeIdRef.current !== t.gmail_thread_id) openThread(t)
+    setFullView(true)
+  }
+
+  /** Every message in the open conversation is unfolded. */
+  const allExpanded = messages.length <= 1 || messages.slice(0, -1).every((m) => expandedMsgs.has(m.id))
+  function toggleExpandAll() {
+    setExpandedMsgs((s) => {
+      const next = new Set(s)
+      for (const m of messages) {
+        if (allExpanded) next.delete(m.id)
+        else next.add(m.id)
+      }
+      return next
+    })
   }
 
   // Deep link from a contact or account activity feed: /inbox?thread=<id>.
@@ -818,6 +843,7 @@ export default function InboxClient({
   /** Back to the list (narrow screens), where the reader had replaced it. */
   function closeThread() {
     setActiveId(null)
+    setFullView(false)
     setReaderMenuOpen(false)
     // The list was display:none, which drops its scroll; put it back.
     requestAnimationFrame(() => {
@@ -830,6 +856,7 @@ export default function InboxClient({
     setSelected(new Set())
     setFoldersOpen(false)
     setActiveId(null)
+    setFullView(false)
   }
 
   /** Invite whoever this conversation is with to a video call. */
@@ -869,10 +896,18 @@ export default function InboxClient({
   // Latest-ref pattern: the listener is attached once but always runs the freshest
   // closure, so shortcuts see current `active`/`reply`/selection without re-binding.
   keyHandlerRef.current = (e: KeyboardEvent) => {
-    // Never swallow browser/OS shortcuts.
-    if (e.metaKey || e.ctrlKey || e.altKey) return
     const el = e.target as HTMLElement | null
     const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+    // Apple Mail shortcuts with an open conversation: Cmd+R reply, Cmd+Shift+R
+    // reply all, Cmd+Shift+F forward, Cmd+Shift+U read/unread. Anything else
+    // with a modifier is left to the browser.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && active && !typing) {
+      const k = e.key.toLowerCase()
+      if (k === 'r') { e.preventDefault(); setReplyAllMode(e.shiftKey); replyRef.current?.focus(); return }
+      if (k === 'f' && e.shiftKey) { e.preventDefault(); void startForward(); return }
+      if (k === 'u' && e.shiftKey) { e.preventDefault(); threadAction(active.is_unread ? 'read' : 'unread'); return }
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return
     if (typing) {
       if (e.key === 'Escape') el!.blur()
       return
@@ -886,9 +921,16 @@ export default function InboxClient({
       case 'j': e.preventDefault(); setKbdNav(true); setCursorIndex((i) => Math.min(list.length - 1, i + 1)); break
       case 'k': e.preventDefault(); setKbdNav(true); setCursorIndex((i) => Math.max(0, i - 1)); break
       case 'o': case 'Enter': if (cursorThread) { e.preventDefault(); openThread(cursorThread) } break
+      case 'v':
+        if (fullView) { e.preventDefault(); setFullView(false) }
+        else if (active) { e.preventDefault(); setFullView(true) }
+        else if (cursorThread) { e.preventDefault(); openFullView(cursorThread) }
+        break
       case 'e': if (target) { e.preventDefault(); actOnThread(target.gmail_thread_id, target.in_inbox ? 'archive' : 'unarchive') } break
       case 's': if (target) { e.preventDefault(); actOnThread(target.gmail_thread_id, target.is_starred ? 'unstar' : 'star') } break
       case '#': if (target) { e.preventDefault(); actOnThread(target.gmail_thread_id, target.in_trash ? 'untrash' : 'trash') } break
+      // Delete / Backspace bins the open conversation, as in Apple Mail.
+      case 'Delete': case 'Backspace': if (active && !active.in_trash) { e.preventDefault(); actOnThread(active.gmail_thread_id, 'trash'); closeThread() } break
       case 'U': if (e.shiftKey && target) { e.preventDefault(); actOnThread(target.gmail_thread_id, 'unread') } break
       case 'r': if (active) { e.preventDefault(); setReplyAllMode(false); replyRef.current?.focus() } break
       case 'a': if (active) { e.preventDefault(); setReplyAllMode(true); replyRef.current?.focus() } break
@@ -901,6 +943,7 @@ export default function InboxClient({
         if (showHelp) setShowHelp(false)
         else if (foldersOpen) setFoldersOpen(false)
         else if (readerMenuOpen) setReaderMenuOpen(false)
+        else if (fullView && active) setFullView(false)
         else if (active) closeThread()
         else if (selected.size) setSelected(new Set())
         break
@@ -1052,9 +1095,11 @@ export default function InboxClient({
       </Modal>
 
       <div className="inbox-frame">
-      <div ref={inboxRef} className={`inbox ${active ? 'has-active' : ''} ${foldersOpen ? 'folders-open' : ''}`}>
+      <div ref={inboxRef} className={`inbox ${active ? 'has-active' : ''} ${active && fullView ? 'full-view' : ''} ${foldersOpen ? 'folders-open' : ''}`}>
         {/* Narrow screens: tap outside the folder drawer to close it. */}
         <button type="button" className="folders-scrim" aria-label="Close folders" tabIndex={-1} onClick={() => setFoldersOpen(false)} />
+        {/* Full view sits over the mail like an Apple Mail message window; click outside to close. */}
+        {active && fullView ? <button type="button" className="full-view-scrim" aria-label="Close full view" tabIndex={-1} onClick={() => setFullView(false)} /> : null}
         {/* folders */}
         <nav className="folders" aria-label="Mail folders">
           {folderGroups.map((g) => (
@@ -1181,6 +1226,8 @@ export default function InboxClient({
                         ref={rowVirtualizer.measureElement}
                         className={`thread absolute left-0 top-0 w-full ${t.gmail_thread_id === activeId ? 'active' : ''} ${t.is_unread ? 'unread' : ''} ${kbdNav && vi.index === cursorIndex ? 'outline-2 -outline-offset-2 outline-[var(--accent-strong)]' : ''}`}
                         onClick={() => openThread(t)}
+                        onDoubleClick={() => openFullView(t)}
+                        title="Double click to open full view"
                         style={{ transform: `translateY(${vi.start}px)` }}
                       >
                         <input
@@ -1227,7 +1274,7 @@ export default function InboxClient({
                   <div className="folder-label px-3.5! py-2!">From Gmail</div>
                 ) : null}
                 {remoteResults.map((t) => (
-                  <div key={`remote-${t.gmail_thread_id}`} className={`thread ${t.gmail_thread_id === activeId ? 'active' : ''} ${t.is_unread ? 'unread' : ''}`} onClick={() => openThread(t)}>
+                  <div key={`remote-${t.gmail_thread_id}`} className={`thread ${t.gmail_thread_id === activeId ? 'active' : ''} ${t.is_unread ? 'unread' : ''}`} onClick={() => openThread(t)} onDoubleClick={() => openFullView(t)}>
                     <div className="thread-row">
                       <div className="thread-from">{t.from_name}</div>
                       <div className="thread-time">{t.has_attachments ? '📎 ' : ''}{timeLabel(t.last_at)}</div>
@@ -1261,6 +1308,11 @@ export default function InboxClient({
                     <span aria-hidden>‹</span> {currentFolderLabel}
                   </button>
                   <div className="reader-actions">
+                    <button className="btn btn-ghost btn-sm mail-hide-single" title="Reply (⌘R)" onClick={() => { setReplyAllMode(false); replyRef.current?.focus() }}>↩ Reply</button>
+                    <button className="btn btn-ghost btn-sm mail-hide-single" title="Reply all (⌘⇧R)" onClick={() => { setReplyAllMode(true); replyRef.current?.focus() }}>Reply all</button>
+                    {fullView ? null : (
+                      <button className="btn btn-ghost btn-sm mail-hide-single" title="Open in full view (v or double click)" onClick={() => setFullView(true)}>⤢ Full view</button>
+                    )}
                     {active.in_trash ? (
                       <button className="btn btn-ghost btn-sm" onClick={() => threadAction('untrash')}>Restore</button>
                     ) : (
@@ -1270,7 +1322,7 @@ export default function InboxClient({
                     )}
                     <button className="btn btn-ghost btn-sm mail-hide-single" title="Mark unread (Shift+U)" onClick={() => threadAction(active.is_unread ? 'read' : 'unread')}>{active.is_unread ? 'Mark read' : 'Mark unread'}</button>
                     <button className={`btn btn-ghost btn-sm ${active.is_starred ? 'text-[var(--amber-strong)]!' : ''}`} title="Star (s)" aria-label={active.is_starred ? 'Unstar' : 'Star'} aria-pressed={active.is_starred} onClick={() => threadAction(active.is_starred ? 'unstar' : 'star')}>★</button>
-                    <button className="btn btn-ghost btn-sm mail-hide-single" title="Forward (f)" onClick={startForward} disabled={busy || messages.length === 0}>Forward</button>
+                    <button className="btn btn-ghost btn-sm mail-hide-single" title="Forward (⌘⇧F)" onClick={startForward} disabled={busy || messages.length === 0}>Forward</button>
                     {!seat ? (
                       <button className="btn btn-ghost btn-sm mail-hide-single" title="Email a video call link" onClick={inviteFromThread}>📹 Call invite</button>
                     ) : null}
@@ -1301,6 +1353,9 @@ export default function InboxClient({
                         </div>
                       ) : null}
                     </div>
+                    {fullView ? (
+                      <button className="btn btn-ghost btn-sm full-view-close" title="Close (Esc)" aria-label="Close full view" onClick={() => setFullView(false)}>✕</button>
+                    ) : null}
                   </div>
                 </div>
                 <div className="reader-subject">{active.subject}</div>
@@ -1369,9 +1424,20 @@ export default function InboxClient({
 
               <div className="reader-body">
                 {loadingMessages && messages.length === 0 ? <MessagesSkeleton /> : null}
+                {messages.length > 1 ? (
+                  <div className="thread-summary">
+                    <span>{messages.length} messages in this conversation</span>
+                    {fullView ? null : (
+                      <button type="button" className="thread-summary-btn" onClick={toggleExpandAll}>
+                        {allExpanded ? 'Collapse earlier' : 'Expand all'}
+                      </button>
+                    )}
+                  </div>
+                ) : null}
                 {messages.map((m, idx) => {
                   // Earlier messages fold to one line, like Gmail; the latest stays open.
-                  const folded = idx < messages.length - 1 && !expandedMsgs.has(m.id)
+                  // In full view every message is open, like an Apple Mail window.
+                  const folded = !fullView && idx < messages.length - 1 && !expandedMsgs.has(m.id)
                   if (folded) {
                     return (
                       <button type="button" className="message message-folded" key={m.id} onClick={() => setExpandedMsgs((s) => new Set(s).add(m.id))}>
