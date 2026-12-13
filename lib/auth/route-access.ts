@@ -17,7 +17,7 @@ export const publicRoutes = [
 ]
 // Matched by whole segment (=== prefix or prefix + '/'), so '/proposal' opens
 // '/proposal/<token>' but never '/proposals' or anything under '/quotes'.
-export const publicRoutePrefixes = ['/report', '/proposal', '/contract', '/pay', '/direct-debit', '/auth/claim', '/auth/confirm', '/auth/accept', '/auth/forgot']
+export const publicRoutePrefixes = ['/book', '/report', '/proposal', '/contract', '/pay', '/direct-debit', '/auth/claim', '/auth/confirm', '/auth/accept', '/auth/forgot']
 
 // Seats (profiles.role = 'sales' Sales Lead, or 'team' Team member) are deny-by-default: it may reach
 // only these prefixes (plus the public routes above). Everything else redirects

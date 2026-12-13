@@ -80,6 +80,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: false,
   },
   {
+    slug: 'booking',
+    label: 'Booking page',
+    description: 'The public link clients use to book a call with you, and the kinds of call on offer.',
+    group: 'You',
+    adminOnly: true,
+  },
+  {
     slug: 'notifications',
     label: 'Notifications',
     description: 'Which push alerts reach your phone and computer.',

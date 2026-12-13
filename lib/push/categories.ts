@@ -23,6 +23,13 @@ export const PUSH_CATEGORIES = [
     adminOnly: true,
   },
   {
+    key: 'push_bookings',
+    label: 'Bookings',
+    hint: 'Someone books, moves or cancels a call on your booking page.',
+    defaultOn: true,
+    adminOnly: true,
+  },
+  {
     key: 'push_task_assigned',
     label: 'Tasks assigned to me',
     hint: 'When someone else gives you a task.',
