@@ -1,30 +1,33 @@
 /**
  * The one definition of "unread in the inbox", shared by the sidebar badge
- * (server, getUnreadMailCount) and the Inbox page header (client, InboxClient).
- * A thread counts when one of its messages is unread, one carries INBOX, and
- * none carries TRASH.
+ * (server, getUnreadMailCount) and the Inbox page header (client, InboxClient,
+ * via the thread flags listThreads builds).
+ *
+ * Gmail semantics: trashing one message does not trash its thread. A thread
+ * is in Trash only when every message is; otherwise its state comes from its
+ * live (untrashed) messages. It counts when a live message is unread and a
+ * live message carries INBOX.
  */
 export function isUnreadInboxThread(t: { is_unread: boolean; in_inbox: boolean; in_trash?: boolean }): boolean {
   return t.is_unread && t.in_inbox && !t.in_trash
 }
 
-/** Server side: count threads from raw email_logs label rows. */
-export function countUnreadInboxThreads(
-  unreadThreadIds: Set<string>,
-  rows: Array<{ gmail_thread_id: string | null; labels: string[] | null }>
-): number {
-  const inInbox = new Set<string>()
-  const inTrash = new Set<string>()
+type LabelRow = { gmail_thread_id: string | null; is_unread: boolean | null; labels: string[] | null }
+
+/** Server side: count threads from raw email_logs rows (every message of each thread). */
+export function countUnreadInboxThreads(rows: LabelRow[]): number {
+  const state = new Map<string, { unread: boolean; inbox: boolean }>()
   for (const r of rows) {
     if (!r.gmail_thread_id) continue
     const labels = r.labels ?? []
-    if (labels.includes('INBOX')) inInbox.add(r.gmail_thread_id)
-    if (labels.includes('TRASH')) inTrash.add(r.gmail_thread_id)
+    if (labels.includes('TRASH')) continue
+    const s = state.get(r.gmail_thread_id) ?? { unread: false, inbox: false }
+    if (r.is_unread) s.unread = true
+    if (labels.includes('INBOX')) s.inbox = true
+    state.set(r.gmail_thread_id, s)
   }
   let count = 0
-  for (const id of unreadThreadIds) {
-    if (isUnreadInboxThread({ is_unread: true, in_inbox: inInbox.has(id), in_trash: inTrash.has(id) })) count++
-  }
+  for (const s of state.values()) if (isUnreadInboxThread({ is_unread: s.unread, in_inbox: s.inbox })) count++
   return count
 }
 

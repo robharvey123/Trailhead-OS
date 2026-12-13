@@ -1,38 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { countUnreadInboxThreads, isUnreadInboxThread } from './unread-count'
 
+const row = (id: string, labels: string[], is_unread = labels.includes('UNREAD')) => ({ gmail_thread_id: id, is_unread, labels })
+
 describe('countUnreadInboxThreads', () => {
   it('counts an unread thread in the inbox once', () => {
-    const rows = [
-      { gmail_thread_id: 'a', labels: ['UNREAD', 'INBOX'] },
-      { gmail_thread_id: 'a', labels: ['UNREAD', 'INBOX'] },
-    ]
-    expect(countUnreadInboxThreads(new Set(['a']), rows)).toBe(1)
+    expect(countUnreadInboxThreads([row('a', ['UNREAD', 'INBOX']), row('a', ['UNREAD', 'INBOX'])])).toBe(1)
   })
 
   it('ignores a trashed unread message (the Stripe row of 13 Dec)', () => {
-    const rows = [{ gmail_thread_id: 's', labels: ['UNREAD', 'IMPORTANT', 'TRASH', 'CATEGORY_UPDATES'] }]
-    expect(countUnreadInboxThreads(new Set(['s']), rows)).toBe(0)
+    expect(countUnreadInboxThreads([row('s', ['UNREAD', 'IMPORTANT', 'TRASH', 'CATEGORY_UPDATES'])])).toBe(0)
   })
 
-  it('ignores a thread where one message is in the inbox and another in trash', () => {
+  it('still counts a thread when only an older message was trashed (paypal-sync alerts, 13 Dec)', () => {
     const rows = [
-      { gmail_thread_id: 't', labels: ['UNREAD', 'INBOX'] },
-      { gmail_thread_id: 't', labels: ['TRASH'] },
+      row('p', ['IMPORTANT', 'TRASH']),
+      row('p', ['IMPORTANT', 'INBOX']),
+      row('p', ['UNREAD', 'IMPORTANT', 'INBOX']),
     ]
-    expect(countUnreadInboxThreads(new Set(['t']), rows)).toBe(0)
+    expect(countUnreadInboxThreads(rows)).toBe(1)
+  })
+
+  it('ignores a thread whose only unread message is the trashed one', () => {
+    expect(countUnreadInboxThreads([row('t', ['UNREAD', 'TRASH']), row('t', ['INBOX'])])).toBe(0)
   })
 
   it('counts a thread whose INBOX label sits on a read reply', () => {
-    const rows = [
-      { gmail_thread_id: 'r', labels: ['UNREAD'] },
-      { gmail_thread_id: 'r', labels: ['INBOX'] },
-    ]
-    expect(countUnreadInboxThreads(new Set(['r']), rows)).toBe(1)
+    expect(countUnreadInboxThreads([row('r', ['UNREAD']), row('r', ['INBOX'])])).toBe(1)
   })
 
   it('ignores archived unread mail', () => {
-    expect(countUnreadInboxThreads(new Set(['x']), [{ gmail_thread_id: 'x', labels: ['UNREAD'] }])).toBe(0)
+    expect(countUnreadInboxThreads([row('x', ['UNREAD'])])).toBe(0)
   })
 })
 

@@ -29,14 +29,14 @@ export async function getUnreadTaskCount(personId: string, client?: SupabaseClie
 
 /**
  * Count of unread inbox threads, defined exactly as the Inbox page header
- * counts them (see listThreads in lib/db/inbox.ts and the `unread` count in
- * InboxClient): a thread counts when one of its messages is unread, one
- * carries INBOX, and none carries TRASH. Scoped to the caller's own mailbox
+ * counts them (rule in lib/mail/unread-count.ts): among a thread's untrashed
+ * messages, one is unread and one carries INBOX. Scoped to the caller's own mailbox
  * plus legacy rows with no owner, like the Inbox page. email_logs is admin
  * only under RLS, so non-admins get 0.
  *
  * Before 2026-12-13 this counted any unread INBOX message in any mailbox and
  * ignored trashed threads, so the sidebar could say 1 while the Inbox said 0.
+ * PR 109 then over-corrected: one trashed message hid the whole thread.
  */
 export async function getUnreadMailCount(client?: SupabaseClient, userId?: string): Promise<number> {
   const supabase = client ?? (await createClient())
@@ -58,13 +58,13 @@ export async function getUnreadMailCount(client?: SupabaseClient, userId?: strin
   if (threadIds.size === 0) return 0
 
   // Thread state comes from every message, not just the unread ones: INBOX can
-  // sit on a read reply and TRASH on any message. Pull labels for all of them.
+  // sit on a read reply, and trashed messages drop out. Pull every message.
   const { data: rows, error: rowsError } = await supabase
     .from('email_logs')
-    .select('gmail_thread_id, labels')
+    .select('gmail_thread_id, is_unread, labels')
     .in('gmail_thread_id', Array.from(threadIds))
     .or(mine)
   if (rowsError) throw new Error(rowsError.message)
 
-  return countUnreadInboxThreads(threadIds, (rows ?? []) as Array<{ gmail_thread_id: string | null; labels: string[] | null }>)
+  return countUnreadInboxThreads((rows ?? []) as Array<{ gmail_thread_id: string | null; is_unread: boolean | null; labels: string[] | null }>)
 }
