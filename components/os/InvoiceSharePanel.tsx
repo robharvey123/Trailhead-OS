@@ -44,6 +44,13 @@ function eventText(e: InvoiceEvent): string | null {
       return e.meta?.regenerated ? 'New client link created' : 'Client link created'
     case 'revoked':
       return 'Client link turned off'
+    case 'revised': {
+      const rev = typeof e.meta?.revision === 'number' ? ` to rev ${e.meta.revision}` : ''
+      const was = Number(e.meta?.previous_total)
+      const now = Number(e.meta?.total)
+      const money = Number.isFinite(was) && Number.isFinite(now) && Math.abs(was - now) > 0.005 ? `, total ${now.toFixed(2)} (was ${was.toFixed(2)})` : ''
+      return `Revised${rev}${money}`
+    }
     default:
       return null
   }

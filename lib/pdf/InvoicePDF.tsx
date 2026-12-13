@@ -15,6 +15,7 @@ import { OUR_CHARGES_LINE, remittanceDisplayFields } from '@/lib/remittance'
 import { formatMoney } from '@/lib/money'
 import type { CompanySettings, CompanyBankAccount } from '@/lib/company-settings'
 import type { InvoiceBundle } from '@/lib/invoices/bundle'
+import { invoiceNumberLabel } from '@/lib/invoices/revision-rules'
 
 const styles = StyleSheet.create({
   page: {
@@ -335,7 +336,7 @@ function InvoiceDocument({
           </View>
           <View>
             <Text style={styles.invoiceHeading}>INVOICE</Text>
-            <Text style={styles.invoiceNumber}>{invoice.invoice_number}</Text>
+            <Text style={styles.invoiceNumber}>{invoiceNumberLabel(invoice.invoice_number, invoice.revision)}</Text>
             <Text style={styles.muted}>Issue date: {invoice.issue_date}</Text>
             <Text style={styles.muted}>
               {invoice.due_date

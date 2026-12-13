@@ -13,6 +13,7 @@ import { bankTransferRows } from '@/lib/invoices/bank'
 import { supabaseService } from '@/lib/supabase/service'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 import type { Invoice, InvoiceReminderStage } from '@/lib/types'
+import { invoiceNumberLabel } from '@/lib/invoices/revision-rules'
 
 /**
  * Client-facing invoice emails: the first send and every reminder. One
@@ -66,7 +67,7 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
   const card = `
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:8px 0 4px;border:1px solid ${BRAND.border};border-radius:12px;background:${BRAND.coolLight}">
       <tr><td style="padding:20px 22px">
-        <p style="margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:${BRAND.slate}">Invoice ${escapeHtml(invoice.invoice_number)}</p>
+        <p style="margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:${BRAND.slate}">Invoice ${escapeHtml(invoiceNumberLabel(invoice.invoice_number, invoice.revision))}</p>
         <p style="margin:6px 0 0;font-size:28px;font-weight:700;color:${BRAND.navy}">${escapeHtml(formatMoney(settled ? totals.total : balance, currency))}</p>
         <p style="margin:4px 0 0;font-size:13px;color:${BRAND.body}">${
           settled
@@ -107,7 +108,7 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
 /** Plain-text twin for clients that block HTML, and for spam scoring. */
 function buildInvoiceEmailText(message: string, bundle: InvoiceBundle, payUrl: string | null): string {
   const currency = bundle.invoice.currency ?? 'GBP'
-  const lines = [message.trim(), '', `Invoice ${bundle.invoice.invoice_number}`]
+  const lines = [message.trim(), '', `Invoice ${invoiceNumberLabel(bundle.invoice.invoice_number, bundle.invoice.revision)}`]
   lines.push(bundle.balance > 0.005 ? `Amount due: ${formatMoney(bundle.balance, currency)}` : 'Paid in full. Thank you.')
   if (bundle.invoice.due_date && bundle.balance > 0.005) lines.push(`Due: ${formatInvoiceDate(bundle.invoice.due_date)}`)
   if (bundle.balance > 0.005 && bundle.directDebit) {

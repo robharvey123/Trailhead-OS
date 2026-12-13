@@ -5,6 +5,7 @@ import { COMPANY } from '@/lib/brand'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
 import type { Invoice, InvoiceTotals } from '@/lib/types'
+import { invoiceNumberLabel } from '@/lib/invoices/revision-rules'
 
 /**
  * The invoice itself, laid out like the PDF: parties, dates, lines, totals,
@@ -21,7 +22,7 @@ export default function InvoiceDocument({
   heading = false,
   children,
 }: {
-  invoice: Pick<Invoice, 'invoice_number' | 'line_items' | 'vat_rate' | 'currency' | 'issue_date' | 'due_date' | 'po_number' | 'notes' | 'vat_note'>
+  invoice: Pick<Invoice, 'invoice_number' | 'revision' | 'line_items' | 'vat_rate' | 'currency' | 'issue_date' | 'due_date' | 'po_number' | 'notes' | 'vat_note'>
   billTo: InvoiceBillToFields
   companySettings: CompanySettings | null
   totals: InvoiceTotals
@@ -52,7 +53,7 @@ export default function InvoiceDocument({
         <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-2xl font-bold tracking-tight text-[color:var(--text)]">Invoice</p>
-            <p className="mt-1 text-sm text-[color:var(--text-2)]">{invoice.invoice_number}</p>
+            <p className="mt-1 text-sm text-[color:var(--text-2)]">{invoiceNumberLabel(invoice.invoice_number, invoice.revision)}</p>
           </div>
           <div className="text-right">
             <p className="text-sm font-semibold text-[color:var(--text)]">{company}</p>

@@ -8,6 +8,7 @@ import type { InvoiceBundle } from '@/lib/invoices/bundle'
 import { daysBetween, formatInvoiceDate, londonDate } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
 import { OUR_CHARGES_LINE } from '@/lib/remittance'
+import { invoiceNumberLabel } from '@/lib/invoices/revision-rules'
 
 /**
  * The client invoice page body. Pure presentation: the route loads the data,
@@ -116,7 +117,7 @@ export default function InvoicePayView({
         <section className="os-card p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="os-label">Invoice {invoice.invoice_number}</p>
+              <p className="os-label">Invoice {invoiceNumberLabel(invoice.invoice_number, invoice.revision)}</p>
               {billTo.bill_to_name ? <p className="mt-1 text-sm text-[color:var(--text-2)]">For {billTo.bill_to_name}</p> : null}
             </div>
             <span className={`rounded-pill px-3 py-1 text-xs font-semibold ${status.cls}`}>{status.text}</span>

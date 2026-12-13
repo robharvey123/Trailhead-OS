@@ -375,7 +375,11 @@ export default function InvoiceForm({
     setBilledTimeEntryIds((current) => [...current, ...groups.flatMap((g) => g.entry_ids)])
   }
 
-  /** 'send' saves a draft, then opens the send dialog on the invoice page. */
+  /** A sent invoice being changed: saving makes a new revision. */
+  const revising = Boolean(initialInvoice && initialInvoice.status !== 'draft')
+  const nextRevision = (initialInvoice?.revision ?? 1) + 1
+
+  /** 'send' saves, then opens the send dialog on the invoice page. */
   async function submitInvoice(mode: 'draft' | 'sent' | 'edit' | 'send') {
     const nextStatus = mode === 'send' ? (initialInvoice ? 'edit' : 'draft') : mode
     const after = mode === 'send' ? '?send=1' : ''
@@ -461,10 +465,15 @@ export default function InvoiceForm({
         ...paymentChoicePayload(),
         notes,
         line_items: outLineItems,
-        currency,
-        fx_rate_quote: isForeign ? quote : null,
-        fx_rate_source: isForeign ? fxSource.trim() || null : null,
-        fx_rate_date: isForeign ? fxDate.trim() || null : null,
+        // Currency and FX are frozen once sent, so a revision leaves them out.
+        ...(revising
+          ? {}
+          : {
+              currency,
+              fx_rate_quote: isForeign ? quote : null,
+              fx_rate_source: isForeign ? fxSource.trim() || null : null,
+              fx_rate_date: isForeign ? fxDate.trim() || null : null,
+            }),
         status: nextStatus === 'edit' ? initialInvoice?.status ?? 'draft' : nextStatus,
         is_recurring: isRecurring,
         recurring_interval: isRecurring ? recurringInterval : null,
@@ -572,8 +581,14 @@ export default function InvoiceForm({
       <PageHeader
         back={initialInvoice ? { href: `/invoicing/${initialInvoice.id}`, label: initialInvoice.invoice_number } : { href: '/invoicing', label: 'Invoices' }}
         eyebrow="Finance"
-        title={initialInvoice ? `Edit ${initialInvoice.invoice_number}` : 'New invoice'}
+        title={initialInvoice ? `${revising ? 'Revise' : 'Edit'} ${initialInvoice.invoice_number}` : 'New invoice'}
       />
+
+      {revising ? (
+        <div className="mb-5 rounded-card border border-[color:var(--amber)] bg-[var(--amber-dim)] px-5 py-3 text-sm text-[color:var(--amber-strong)]">
+          This invoice has been sent. Saving makes it {initialInvoice?.invoice_number} rev {nextRevision}, with the same number and client link, and keeps a copy of the version the client already has. Send it again so they have the new version.
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0 space-y-5">
@@ -828,7 +843,7 @@ export default function InvoiceForm({
               </div>
               <label className="space-y-2">
                 <span className="field-label block">Currency</span>
-                <select value={currency} onChange={(event) => setCurrency(event.target.value)} className="os-select w-full">
+                <select value={currency} onChange={(event) => setCurrency(event.target.value)} disabled={revising} className="os-select w-full">
                   {SUPPORTED_CURRENCIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
@@ -863,7 +878,7 @@ export default function InvoiceForm({
                   <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
                     <label className="space-y-1">
                       <span className="field-label block">1 GBP = ? {currency}</span>
-                      <input type="number" min="0" step="0.0001" inputMode="decimal" value={fxQuote} onChange={(event) => setFxQuote(event.target.value)} placeholder="e.g. 1.3481" className="os-input w-full" />
+                      <input type="number" min="0" step="0.0001" inputMode="decimal" value={fxQuote} onChange={(event) => setFxQuote(event.target.value)} disabled={revising} placeholder="e.g. 1.3481" className="os-input w-full" />
                       {rateLooksWrong ? (
                         <span className="text-xs text-[color:var(--red-strong)]">That looks like an amount, not a rate. 1 GBP is about 1.3 {currency}.</span>
                       ) : null}
@@ -1000,9 +1015,9 @@ export default function InvoiceForm({
             {error ? <p className="mt-3 rounded-card bg-[var(--red-dim)] px-3 py-2 text-sm text-[color:var(--red-strong)]">{error}</p> : null}
 
             <div className="mt-4 space-y-2">
-              {isDraft ? (
+              {isDraft || revising ? (
                 <button type="button" onClick={() => void submitInvoice('send')} disabled={busy} className="btn btn-primary w-full justify-center">
-                  {savingAs === 'send' ? 'Saving…' : 'Save and send'}
+                  {savingAs === 'send' ? 'Saving…' : revising ? 'Save revision and send' : 'Save and send'}
                 </button>
               ) : null}
               <button
@@ -1011,7 +1026,7 @@ export default function InvoiceForm({
                 disabled={busy}
                 className="btn btn-ghost w-full justify-center"
               >
-                {savingAs === 'draft' || savingAs === 'edit' ? 'Saving…' : initialInvoice ? 'Save changes' : 'Save as draft'}
+                {savingAs === 'draft' || savingAs === 'edit' ? 'Saving…' : revising ? 'Save revision' : initialInvoice ? 'Save changes' : 'Save as draft'}
               </button>
               {!initialInvoice ? (
                 <button type="button" onClick={() => void submitInvoice('sent')} disabled={busy} className="btn btn-text w-full justify-center">
