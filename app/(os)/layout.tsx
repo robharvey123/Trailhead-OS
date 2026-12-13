@@ -55,7 +55,7 @@ export default async function OsLayout({
       if (!profile?.person_id) return 0
       return getUnreadTaskCount(profile.person_id, supabase)
     })(),
-    getUnreadMailCount(supabase),
+    getUnreadMailCount(supabase, user.id),
     (async () => {
       const { count, error } = await supabase
         .from('enquiries')

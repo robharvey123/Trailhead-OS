@@ -6,6 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { apiFetch } from '@/lib/api-fetch'
 import { createClient } from '@/lib/supabase/client'
 import type { EmailLog, EmailThread } from '@/lib/types'
+import { isUnreadInboxThread, MAIL_UNREAD_EVENT, type MailUnreadEventDetail } from '@/lib/mail/unread-count'
 import Modal from '@/components/ui/Modal'
 import PageHeader from '@/components/ui/PageHeader'
 
@@ -315,7 +316,7 @@ export default function InboxClient({
 
   const counts = useMemo(() => ({
     inbox: threads.filter((t) => t.in_inbox && !t.in_trash).length,
-    unread: threads.filter((t) => t.is_unread && t.in_inbox && !t.in_trash).length,
+    unread: threads.filter(isUnreadInboxThread).length,
     all: threads.filter((t) => !t.in_trash).length,
     starred: threads.filter((t) => t.is_starred && !t.in_trash).length,
     unmatched: threads.filter((t) => !t.account_id && !t.is_update && !t.in_trash).length,
@@ -325,6 +326,11 @@ export default function InboxClient({
     drafts: drafts.length,
     scheduled: scheduled.length,
   }), [threads, drafts.length, scheduled.length])
+
+  // Keep the sidebar Inbox badge in step with this header: same rule, same rows.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent<MailUnreadEventDetail>(MAIL_UNREAD_EVENT, { detail: { count: counts.unread } }))
+  }, [counts.unread])
 
   const tabbed = TABBED.includes(folder)
   const currentFolderLabel = FOLDER_GROUPS.flatMap((g) => g.folders).find((f) => f.key === folder)?.label ?? 'Inbox'

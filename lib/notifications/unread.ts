@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { countUnreadInboxThreads } from '@/lib/mail/unread-count'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
@@ -27,17 +28,43 @@ export async function getUnreadTaskCount(personId: string, client?: SupabaseClie
 }
 
 /**
- * Count of unread mail threads still in the inbox (distinct gmail_thread_id with
- * an unread message carrying the INBOX label). email_logs is the shared, admin-
- * only mailbox, so RLS returns rows only for admins — non-admins get 0.
+ * Count of unread inbox threads, defined exactly as the Inbox page header
+ * counts them (see listThreads in lib/db/inbox.ts and the `unread` count in
+ * InboxClient): a thread counts when one of its messages is unread, one
+ * carries INBOX, and none carries TRASH. Scoped to the caller's own mailbox
+ * plus legacy rows with no owner, like the Inbox page. email_logs is admin
+ * only under RLS, so non-admins get 0.
+ *
+ * Before 2026-12-13 this counted any unread INBOX message in any mailbox and
+ * ignored trashed threads, so the sidebar could say 1 while the Inbox said 0.
  */
-export async function getUnreadMailCount(client?: SupabaseClient): Promise<number> {
+export async function getUnreadMailCount(client?: SupabaseClient, userId?: string): Promise<number> {
   const supabase = client ?? (await createClient())
-  const { data } = await supabase.from('email_logs').select('gmail_thread_id, labels').eq('is_unread', true)
-  const threads = new Set<string>()
-  for (const r of data ?? []) {
-    const labels = (r.labels ?? []) as string[]
-    if (r.gmail_thread_id && labels.includes('INBOX')) threads.add(r.gmail_thread_id as string)
+  const uid = userId ?? (await supabase.auth.getUser()).data.user?.id
+  if (!uid) return 0
+  const mine = `mailbox_user_id.eq.${uid},mailbox_user_id.is.null`
+
+  const { data: unread, error } = await supabase
+    .from('email_logs')
+    .select('gmail_thread_id, labels')
+    .eq('is_unread', true)
+    .or(mine)
+  if (error) throw new Error(error.message)
+
+  const threadIds = new Set<string>()
+  for (const r of unread ?? []) {
+    if (r.gmail_thread_id) threadIds.add(r.gmail_thread_id as string)
   }
-  return threads.size
+  if (threadIds.size === 0) return 0
+
+  // Thread state comes from every message, not just the unread ones: INBOX can
+  // sit on a read reply and TRASH on any message. Pull labels for all of them.
+  const { data: rows, error: rowsError } = await supabase
+    .from('email_logs')
+    .select('gmail_thread_id, labels')
+    .in('gmail_thread_id', Array.from(threadIds))
+    .or(mine)
+  if (rowsError) throw new Error(rowsError.message)
+
+  return countUnreadInboxThreads(threadIds, (rows ?? []) as Array<{ gmail_thread_id: string | null; labels: string[] | null }>)
 }

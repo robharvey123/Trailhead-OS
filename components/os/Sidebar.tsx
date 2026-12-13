@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   IconDashboard, IconCalendar, IconTasks, IconInbox,
@@ -13,6 +13,7 @@ import {
   IconMeetings,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
+import { MAIL_UNREAD_EVENT, type MailUnreadEventDetail } from '@/lib/mail/unread-count'
 
 const ICON_CLASS = 'h-[18px] w-[18px] shrink-0'
 
@@ -245,6 +246,57 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ]
 
+/**
+ * The Inbox badge is first rendered by the OS layout, which Next keeps across
+ * client navigations, so on its own it goes stale the moment mail is read,
+ * trashed or reconciled. Keep it live: take the Inbox page's own count when it
+ * broadcasts one, and re-ask the server on navigation and on tab focus.
+ */
+function useLiveUnreadMail(initial: number | null | undefined, pathname: string) {
+  const [count, setCount] = useState(initial)
+  // A fresh server render (router.refresh, full load) wins over the live value.
+  const [seen, setSeen] = useState(initial)
+  if (seen !== initial) {
+    setSeen(initial)
+    setCount(initial)
+  }
+
+  useEffect(() => {
+    function onCount(e: Event) {
+      const detail = (e as CustomEvent<MailUnreadEventDetail>).detail
+      if (detail && typeof detail.count === 'number') setCount(detail.count)
+    }
+    window.addEventListener(MAIL_UNREAD_EVENT, onCount)
+    return () => window.removeEventListener(MAIL_UNREAD_EVENT, onCount)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    async function refresh() {
+      try {
+        const res = await fetch('/api/inbox/unread-count', { cache: 'no-store' })
+        if (!res.ok) return
+        const body = (await res.json()) as { count?: number }
+        if (!cancelled && typeof body.count === 'number') setCount(body.count)
+      } catch {
+        // Keep the last known number; the next navigation or focus retries.
+      }
+    }
+    // The Inbox page broadcasts its own count, which is fresher than a query.
+    if (!pathname.startsWith('/inbox')) void refresh()
+    function onVisible() {
+      if (document.visibilityState === 'visible' && !window.location.pathname.startsWith('/inbox')) void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [pathname])
+
+  return count
+}
+
 export default function Sidebar({
   newEnquiryCount,
   activeQuoteCount,
@@ -255,14 +307,15 @@ export default function Sidebar({
   collapsed = false,
   onToggle,
 }: SidebarProps) {
+  const pathname = usePathname()
+  const liveMail = useLiveUnreadMail(unreadMailCount, pathname)
   const badgeValues: Record<BadgeKey, number | null | undefined> = {
     enquiries: newEnquiryCount,
     quotes: activeQuoteCount,
     tasks: unreadTaskCount,
-    mail: unreadMailCount,
+    mail: liveMail,
     leads: newLeadCount,
   }
-  const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
   const [mobileOpen, setMobileOpen] = useState(false)
