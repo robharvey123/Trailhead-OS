@@ -4,7 +4,9 @@ import { notFound } from 'next/navigation'
 import { after } from 'next/server'
 import { cache } from 'react'
 import { directDebitUrl, retainerForQuote } from '@/lib/retainers/data'
-import ProposalView from '@/components/proposal/ProposalView'
+import ProposalView, { type ProposalAgreement } from '@/components/proposal/ProposalView'
+import { signedContractForQuote } from '@/lib/contracts/data'
+import { loadProposalContractSetup } from '@/lib/contracts/proposal'
 import { recordProposalView } from '@/lib/quotes/events'
 import { getProposalContextByToken } from '@/lib/quotes/public'
 import { initialSelection } from '@/lib/quotes/selection'
@@ -91,8 +93,28 @@ export default async function ProposalPage({
   const directDebitHref =
     retainer?.public_token && !['pending_submission', 'submitted', 'active'].includes(retainer.mandate_status ?? '') ? directDebitUrl(retainer.public_token) : null
 
+  // The service agreement signed on acceptance, when this proposal carries one.
+  let agreement: ProposalAgreement | null = null
+  if (quote.state === 'accepted') {
+    const signed = await signedContractForQuote(ctx.quoteId)
+    if (signed) {
+      agreement = {
+        title: signed.title,
+        signatoryName: signed.provider_signed_name ?? 'Rob Harvey',
+        prefill: { legal_name: '', company_number: '', address: '', email: '' },
+        signedPdfHref: `/api/proposal/${token}/contract/pdf`,
+      }
+    }
+  } else if (quote.state === 'open') {
+    const setup = await loadProposalContractSetup(ctx.quoteId)
+    if (setup) {
+      agreement = { title: setup.template.title, signatoryName: setup.settings.signatory_name, prefill: setup.prefill, signedPdfHref: null }
+    }
+  }
+
   return (
     <ProposalView
+      agreement={agreement}
       quote={quote}
       token={token}
       initialSelected={selected}

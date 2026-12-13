@@ -38,22 +38,24 @@ export function limitOrNull(
 }
 
 /**
- * Read and validate a JSON body: JSON content type only, at most 10KB (checked
+ * Read and validate a JSON body: JSON content type only, at most 10KB unless a
+ * larger cap is passed (the signed accept carries a drawn signature) (checked
  * on the declared length and again on the bytes actually read), then zod.
  */
 export async function readJson<T extends z.ZodType>(
   request: Request,
-  schema: T
+  schema: T,
+  maxBytes: number = MAX_BODY_BYTES
 ): Promise<{ ok: true; data: z.infer<T> } | { ok: false; response: NextResponse }> {
   const type = request.headers.get('content-type') ?? ''
   if (!type.toLowerCase().startsWith('application/json')) {
     return { ok: false, response: jsonError('Send JSON.', 415) }
   }
   const declared = Number(request.headers.get('content-length') ?? '0')
-  if (declared > MAX_BODY_BYTES) return { ok: false, response: jsonError('Request too large.', 413) }
+  if (declared > maxBytes) return { ok: false, response: jsonError('Request too large.', 413) }
 
   const text = await request.text()
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
     return { ok: false, response: jsonError('Request too large.', 413) }
   }
 

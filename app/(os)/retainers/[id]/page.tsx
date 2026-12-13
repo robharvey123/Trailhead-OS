@@ -9,6 +9,8 @@ import { directDebitUrl, loadRetainer, MANDATE_LABEL, MANDATE_USABLE, monthlyTot
 import { loadRetainerLinkNames } from '@/lib/retainers/links'
 import { longDate, ordinal } from '@/lib/retainers/schedule'
 import { createClient } from '@/lib/supabase/server'
+import { CONTRACT_STATUS_PILL } from '@/lib/contracts/status'
+import type { ContractStatus } from '@/lib/contracts/types'
 import { calculateTotals, roundMoney, type Invoice } from '@/lib/types'
 
 export const metadata = { title: 'Retainer' }
@@ -49,6 +51,15 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
     retainer.contact_id ? supabase.from('contacts').select('email').eq('id', retainer.contact_id).maybeSingle() : Promise.resolve({ data: null }),
     loadRetainerLinkNames(supabase, retainer).catch(() => ({ engagement: null, project: null })),
   ])
+  const agreementFilter = retainer.quote_id ? `retainer_id.eq.${id},quote_id.eq.${retainer.quote_id}` : `retainer_id.eq.${id}`
+  const { data: agreementRows } = await supabase
+    .from('contracts')
+    .select('id, contract_number, title, status, client_signed_at')
+    .or(agreementFilter)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(5)
+  const agreements = (agreementRows ?? []) as { id: string; contract_number: string; title: string; status: ContractStatus; client_signed_at: string | null }[]
   const clientEmail = retainer.signer_email?.trim() || (contactRes.data as { email: string | null } | null)?.email?.trim() || null
   const invoices = (invoiceRows ?? []) as Invoice[]
   const invoiceIds = invoices.map((i) => i.id)
@@ -252,6 +263,30 @@ export default async function RetainerPage({ params }: { params: Promise<{ id: s
               setupUrl={setupUrl}
               email={clientEmail}
             />
+          </section>
+
+          <section className="os-card space-y-3 p-5 text-sm">
+            <h2 className="text-sm font-semibold text-[color:var(--text)]">Agreement</h2>
+            {agreements.length ? (
+              <ul className="space-y-2">
+                {agreements.map((a) => {
+                  const pill = CONTRACT_STATUS_PILL[a.status]
+                  return (
+                    <li key={a.id} className="flex items-baseline justify-between gap-3">
+                      <Link href={`/contracts/${a.id}`} className="truncate text-[color:var(--accent-strong)] hover:underline">
+                        {a.contract_number} {a.title}
+                      </Link>
+                      <span className={`status-badge no-dot shrink-0 ${pill.cls}`}>{pill.text}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="text-[color:var(--text-2)]">No signed agreement for this retainer yet.</p>
+            )}
+            <Link href={`/contracts/new?retainer=${id}`} className="inline-block text-[color:var(--accent-strong)] hover:underline">
+              New agreement for this retainer
+            </Link>
           </section>
 
           {retainer.notes ? (

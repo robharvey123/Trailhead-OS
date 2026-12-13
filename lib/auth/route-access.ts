@@ -17,7 +17,7 @@ export const publicRoutes = [
 ]
 // Matched by whole segment (=== prefix or prefix + '/'), so '/proposal' opens
 // '/proposal/<token>' but never '/proposals' or anything under '/quotes'.
-export const publicRoutePrefixes = ['/report', '/proposal', '/pay', '/direct-debit', '/auth/claim', '/auth/confirm', '/auth/accept', '/auth/forgot']
+export const publicRoutePrefixes = ['/report', '/proposal', '/contract', '/pay', '/direct-debit', '/auth/claim', '/auth/confirm', '/auth/accept', '/auth/forgot']
 
 // Seats (profiles.role = 'sales' Sales Lead, or 'team' Team member) are deny-by-default: it may reach
 // only these prefixes (plus the public routes above). Everything else redirects
@@ -50,7 +50,7 @@ export const SALES_HOME = '/sales/dashboard'
 // looks the 256-bit token up before touching anything; /api/invoices is OS-only.
 // /api/rfi-link/* is the client information request page's API. Each handler
 // hashes the token and checks it before touching anything; /api/rfi is OS-only.
-export const publicApiPrefixes = ['/api/proposal', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/paypal', '/api/direct-debit', '/api/outreach/unsubscribe']
+export const publicApiPrefixes = ['/api/proposal', '/api/contract', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/paypal', '/api/direct-debit', '/api/outreach/unsubscribe']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
