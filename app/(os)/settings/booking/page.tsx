@@ -3,12 +3,14 @@ import { redirect } from 'next/navigation'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { SettingsPill } from '@/components/os/settings/SettingsCard'
 import SettingsForm from '@/components/os/settings/SettingsForm'
-import { CancelBookingButton, CopyLink, DeleteTypeButton } from '@/components/os/settings/BookingButtons'
+import { CancelBookingButton, CopyLink, DeleteTypeButton, ShareLink } from '@/components/os/settings/BookingButtons'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { questionsToText } from '@/lib/booking/forms'
 import {
   BRAND_LABEL,
   LOCATION_LABEL,
+  brandBookingUrl,
+  type BookingBrand,
   normaliseQuestions,
   type Booking,
   type BookingPage,
@@ -113,6 +115,7 @@ export default async function BookingSettingsPage() {
   const types = ((typesRes.data ?? []) as BookingType[]).map((t) => ({ ...t, questions: normaliseQuestions(t.questions) }))
   const bookings = (bookingsRes.data ?? []) as Booking[]
   const url = page ? `${appOrigin()}/book/${page.slug}` : null
+  const brands = [...new Set(types.filter((t) => t.active).map((t) => t.brand))] as BookingBrand[]
 
   return (
     <div className="space-y-5">
@@ -147,6 +150,23 @@ export default async function BookingSettingsPage() {
           </div>
         </SettingsForm>
       </SettingsCard>
+
+      {page ? (
+        <SettingsCard
+          title="Links to send"
+          description={page.active ? 'Paste these into emails, WhatsApp, LinkedIn or a website button. Brand links show only that brand’s calls and keep working if you rename a call.' : 'Turn the page on above before sending these.'}
+        >
+          <div className="grid gap-4">
+            <ShareLink label="All calls" hint="Everything you offer" url={url!} />
+            {brands.map((b) => (
+              <ShareLink key={b} label={BRAND_LABEL[b]} hint="Just this brand’s calls" url={brandBookingUrl(appOrigin(), page.slug, b)} />
+            ))}
+            {types.filter((t) => t.active).map((t) => (
+              <ShareLink key={t.id} label={t.name} hint={`${t.minutes} min, straight to the times`} url={`${url}/${t.slug}`} />
+            ))}
+          </div>
+        </SettingsCard>
+      ) : null}
 
       <SettingsCard
         title="Coming up"

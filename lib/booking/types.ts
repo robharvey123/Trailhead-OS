@@ -70,3 +70,20 @@ export const BRAND_LABEL: Record<BookingBrand, string> = {
   engineer_os: 'Engineer OS',
   mvp_cricket: 'MVP Cricket',
 }
+
+/** Short names for a brand in shareable links: /book/<page>?for=engineer-os. */
+export const BRAND_LINK: Record<BookingBrand, string> = {
+  trailhead: 'consulting',
+  engineer_os: 'engineer-os',
+  mvp_cricket: 'mvp-cricket',
+}
+
+export function brandFromLink(value: string | null | undefined): BookingBrand | null {
+  const hit = (Object.entries(BRAND_LINK) as [BookingBrand, string][]).find(([, v]) => v === value)
+  return hit ? hit[0] : null
+}
+
+/** The public link for one brand's calls. Survives renaming a call's own link name. */
+export function brandBookingUrl(origin: string, pageSlug: string, brand: BookingBrand): string {
+  return `${origin}/book/${pageSlug}?for=${BRAND_LINK[brand]}`
+}

@@ -56,14 +56,14 @@ function monthCells(month: string): (string | null)[] {
 export default function BookingClient({
   slug,
   hostName,
-  showBack,
+  backHref,
   type,
   days,
   moving,
 }: {
   slug: string
   hostName: string
-  showBack: boolean
+  backHref: string | null
   type: BookingTypeView
   days: { date: string; slots: string[] }[]
   moving: { token: string; start: string } | null
@@ -145,8 +145,8 @@ export default function BookingClient({
       <div className="os-card grid overflow-hidden md:grid-cols-[300px_minmax(0,1fr)]">
         {/* What is being booked */}
         <aside className="grid content-start gap-5 border-b border-[var(--border)] p-6 md:border-b-0 md:border-r">
-          {showBack && step !== 'done' ? (
-            <Link href={`/book/${slug}`} className="text-sm text-[var(--accent-strong)] no-underline hover:underline">← All calls</Link>
+          {backHref && step !== 'done' ? (
+            <Link href={backHref} className="text-sm text-[var(--accent-strong)] no-underline hover:underline">← All calls</Link>
           ) : null}
           <BookHeader name={hostName} brand={type.brand} />
           <div className="grid gap-2">

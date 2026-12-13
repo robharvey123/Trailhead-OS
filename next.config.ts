@@ -12,6 +12,16 @@ const nextConfig: NextConfig = {
     ]
     return [
       { source: '/proposal/:path*', headers: proposalHeaders },
+      // The booking page can sit inside Rob's own websites (iframe embed), and nowhere else.
+      {
+        source: '/book/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: "frame-ancestors 'self' https://*.trailheadholdings.uk https://trailheadholdings.uk https://*.engineeros.uk https://engineeros.uk https://*.mvpcricket.app https://mvpcricket.app",
+          },
+        ],
+      },
       { source: '/api/proposal/:path*', headers: proposalHeaders },
     ]
   },

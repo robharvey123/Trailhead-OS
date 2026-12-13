@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import BookHeader from '@/components/booking/BookHeader'
-import { LOCATION_LABEL, loadPublicPage } from '@/lib/booking/service'
+import { LOCATION_LABEL, brandFromLink, loadPublicPage } from '@/lib/booking/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,13 +11,27 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-/** The kinds of call on offer. With only one, go straight to its times. */
-export default async function BookingIndexPage({ params }: { params: Promise<{ slug: string }> }) {
+/**
+ * The kinds of call on offer. With only one, go straight to its times.
+ * ?for=consulting|engineer-os|mvp-cricket shows one brand's calls, so each
+ * website can link here without knowing the calls' own link names.
+ */
+export default async function BookingIndexPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ for?: string }>
+}) {
   const { slug } = await params
+  const forParam = (await searchParams).for
+  const brand = brandFromLink(forParam)
   const found = await loadPublicPage(slug)
   if (!found) notFound()
-  const { page, types } = found
-  if (types.length === 1) redirect(`/book/${page.slug}/${types[0]!.slug}`)
+  const { page } = found
+  const branded = brand ? found.types.filter((t) => t.brand === brand) : []
+  const types = branded.length ? branded : found.types
+  if (types.length === 1) redirect(`/book/${page.slug}/${types[0]!.slug}${branded.length ? `?for=${forParam}` : ''}`)
   const name = page.display_name || 'Book a call'
 
   return (
@@ -30,7 +44,7 @@ export default async function BookingIndexPage({ params }: { params: Promise<{ s
           {types.map((t) => (
             <li key={t.id}>
               <Link
-                href={`/book/${page.slug}/${t.slug}`}
+                href={`/book/${page.slug}/${t.slug}${branded.length ? `?for=${forParam}` : ''}`}
                 className="os-card flex items-center justify-between gap-4 p-5 no-underline transition-colors hover:border-[var(--accent)]"
               >
                 <span className="grid min-w-0 gap-1">
