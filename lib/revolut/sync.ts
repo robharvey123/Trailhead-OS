@@ -69,7 +69,8 @@ export async function recordBankPayment(
   admin: SupabaseClient,
   tx: BankTxForMatch,
   invoice: { id: string; invoice_number: string },
-  note: string
+  note: string,
+  method: 'bank_transfer' | 'paypal' = 'bank_transfer'
 ): Promise<void> {
   const { data: before } = await admin.from('invoices').select('status').eq('id', invoice.id).maybeSingle<{ status: string }>()
   const paidOn = (tx.completed_at ?? tx.occurred_at).slice(0, 10)
@@ -78,7 +79,7 @@ export async function recordBankPayment(
     paid_on: paidOn,
     amount: roundMoney(tx.amount),
     currency: tx.currency,
-    method: 'bank_transfer',
+    method,
     reference: tx.reference ?? tx.description,
     notes: note,
     bank_transaction_id: tx.id,
@@ -123,7 +124,7 @@ export async function reconcileIncoming(admin: SupabaseClient): Promise<{ matche
   const since = new Date(Date.now() - MATCH_WINDOW_DAYS * 86400000).toISOString()
   const { data, error } = await admin
     .from('bank_transactions')
-    .select('id, amount, currency, reference, description, occurred_at, completed_at, suggested_invoice_id')
+    .select('id, provider, amount, currency, reference, description, occurred_at, completed_at, suggested_invoice_id')
     .eq('direction', 'in')
     .eq('state', 'completed')
     .eq('internal', false)
@@ -131,7 +132,7 @@ export async function reconcileIncoming(admin: SupabaseClient): Promise<{ matche
     .gte('occurred_at', since)
     .order('occurred_at', { ascending: true })
   if (error) throw new Error(`Failed to load unmatched payments: ${error.message}`)
-  const rows = (data ?? []) as Array<BankTxForMatch & { suggested_invoice_id: string | null }>
+  const rows = (data ?? []) as Array<BankTxForMatch & { provider: string | null; suggested_invoice_id: string | null }>
   if (rows.length === 0) return { matched: 0, suggested: 0 }
 
   let open = await loadOpenInvoices(admin)
@@ -144,7 +145,14 @@ export async function reconcileIncoming(admin: SupabaseClient): Promise<{ matche
       open
     )
     if (result.kind === 'auto') {
-      await recordBankPayment(admin, tx, result.invoice, `Matched automatically from Revolut. ${result.reason}.`)
+      const paypal = row.provider === 'paypal'
+      await recordBankPayment(
+        admin,
+        tx,
+        result.invoice,
+        `Matched automatically from ${paypal ? 'PayPal' : row.provider === 'revolut' || !row.provider ? 'Revolut' : 'the bank feed'}. ${result.reason}.`,
+        paypal ? 'paypal' : 'bank_transfer'
+      )
       matched += 1
       // Balances moved: reload so the next payment sees the new state.
       open = await loadOpenInvoices(admin)

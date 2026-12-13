@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { paypalOfferedToClients } from '@/lib/paypal/checkout'
 import { getBankAccountForCurrency, getCompanySettings, type CompanyBankAccount, type CompanySettings } from '@/lib/company-settings'
 import { listPayments } from '@/lib/db/invoice-payments'
 import { getRemittanceAccountsForInvoice } from '@/lib/db/remittance-accounts'
@@ -29,6 +30,8 @@ export interface InvoiceBundle {
    * collected instead of asking for a transfer.
    */
   directDebit: { chargeDate: string | null } | null
+  /** PayPal is offered to clients on the online invoice (live mode, switch on). Mentioned in the email and PDF. */
+  paypal?: boolean
 }
 
 type RemittanceClient = Parameters<typeof getRemittanceAccountsForInvoice>[1]
@@ -54,7 +57,8 @@ export async function loadInvoiceBundle(invoice: Invoice, client: SupabaseClient
   const amountPaid = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0))
   const balance = Math.max(roundMoney(totals.total - amountPaid), 0)
   const directDebit = balance > 0.005 ? await loadDirectDebit(invoice, client).catch(() => null) : null
-  return { invoice, contact, account, workstream, companySettings, bankAccount, payments, remittanceAccounts, totals, amountPaid, balance, directDebit }
+  const paypal = balance > 0.005 && !directDebit ? await paypalOfferedToClients(currency) : false
+  return { invoice, contact, account, workstream, companySettings, bankAccount, payments, remittanceAccounts, totals, amountPaid, balance, directDebit, paypal }
 }
 
 const LIVE_COLLECTION = new Set(['pending_customer_approval', 'pending_submission', 'submitted', 'confirmed'])

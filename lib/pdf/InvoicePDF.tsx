@@ -249,6 +249,7 @@ function InvoiceDocument({
   payments = [],
   remittanceAccounts = [],
   payUrl = null,
+  paypal = false,
 }: {
   invoice: Invoice
   contact: Contact | null
@@ -260,6 +261,8 @@ function InvoiceDocument({
   remittanceAccounts?: RemittanceAccount[]
   /** Client invoice page. Printed as a "Pay online" button while a balance is due. */
   payUrl?: string | null
+  /** PayPal is offered on the online invoice. */
+  paypal?: boolean
 }) {
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
   const billTo = getInvoiceBillToDisplay(invoice, contact, account)
@@ -415,7 +418,7 @@ function InvoiceDocument({
             <View style={styles.payBox}>
               <View>
                 <Text style={styles.payTitle}>Pay {formatMoney(amountDue, currency)} online</Text>
-                <Text style={styles.paySub}>Bank transfer details with copy buttons, or pay by card.</Text>
+                <Text style={styles.paySub}>{paypal ? 'Bank transfer details with copy buttons, or pay by card or PayPal.' : 'Bank transfer details with copy buttons, or pay by card.'}</Text>
               </View>
               <Link src={payUrl} style={styles.payButton}>
                 Pay now
@@ -549,11 +552,13 @@ export async function renderInvoicePdf(
   account: Account | null = null,
   payments: InvoicePayment[] = [],
   remittanceAccounts: RemittanceAccount[] = [],
-  payUrl: string | null = null
+  payUrl: string | null = null,
+  paypal = false
 ) {
   return renderToBuffer(
     <InvoiceDocument
       payUrl={payUrl}
+      paypal={paypal}
       invoice={invoice}
       contact={contact}
       account={account}
@@ -577,6 +582,7 @@ export function renderInvoiceBundlePdf(bundle: InvoiceBundle, payUrl: string | n
     bundle.account,
     bundle.payments,
     bundle.remittanceAccounts,
-    payUrl
+    payUrl,
+    Boolean(bundle.paypal)
   )
 }

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import PricingTierSettings from '@/components/os/PricingTierSettings'
+import { PayPalCheckoutControl } from '@/components/os/PayPalSettings'
 import { CardPaymentsControl } from '@/components/os/RevolutSettings'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { Field, SettingsPill, SettingsRow } from '@/components/os/settings/SettingsCard'
@@ -7,6 +8,8 @@ import SettingsForm from '@/components/os/settings/SettingsForm'
 import { getCompanySettings } from '@/lib/company-settings'
 import { getPricingTiers } from '@/lib/db/pricing-tiers'
 import { gocardlessConfigured, gocardlessEnvironment } from '@/lib/gocardless/client'
+import { paypalCheckoutEnabled } from '@/lib/paypal/checkout'
+import { paypalConfigured, paypalIsSandbox } from '@/lib/paypal/client'
 import { cardPaymentsDefault, merchantWebhookRegistered } from '@/lib/revolut/card-links'
 import { merchantConfigured } from '@/lib/revolut/merchant'
 import { requireSettingsAdmin } from '@/lib/settings/guard'
@@ -33,6 +36,9 @@ export default async function InvoicingSettingsPage() {
       ;[cardDefault, merchantWebhook] = await Promise.all([cardPaymentsDefault(), merchantWebhookRegistered()])
     } catch {}
   }
+
+  const paypal = paypalConfigured()
+  const paypalEnabled = paypal ? await paypalCheckoutEnabled().catch(() => false) : false
 
   const ddConfigured = gocardlessConfigured()
   const ddEnv = gocardlessEnvironment()
@@ -65,8 +71,9 @@ export default async function InvoicingSettingsPage() {
         </SettingsForm>
       </SettingsCard>
 
-      <SettingsCard title="How clients pay" description="What the online invoice, PDF and email offer. Bank transfer leads; card is optional.">
+      <SettingsCard title="How clients pay" description="What the online invoice, PDF and email offer. Bank transfer leads; card and PayPal are optional.">
         <CardPaymentsControl merchantConfigured={merchant} merchantWebhookRegistered={merchantWebhook} cardPaymentsDefault={cardDefault} />
+        <PayPalCheckoutControl configured={paypal} sandbox={paypalIsSandbox()} enabled={paypalEnabled} />
         <div className="mt-4 border-t border-[color:var(--border)] pt-4">
           <SettingsRow
             title="Direct Debit for retainers"
