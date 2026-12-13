@@ -69,7 +69,8 @@ export class PayPalError extends Error {
 async function paypalFetch<T>(
   method: 'GET' | 'POST',
   path: string,
-  opts: { body?: unknown; requestId?: string; query?: Record<string, string> } = {}
+  opts: { body?: unknown; requestId?: string; query?: Record<string, string> } = {},
+  retried = false
 ): Promise<T> {
   const token = await accessToken()
   const qs = opts.query ? `?${new URLSearchParams(opts.query).toString()}` : ''
@@ -85,8 +86,21 @@ async function paypalFetch<T>(
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     cache: 'no-store',
   })
+  // A token only carries the scopes the app had when it was issued. After a
+  // feature such as Transaction search is ticked, sign in again once.
+  if (res.status === 403 && !retried) {
+    tokenCache = null
+    return paypalFetch<T>(method, path, opts, true)
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => '')
+    if (res.status === 403 && path.startsWith('/v1/reporting/')) {
+      throw new PayPalError(
+        'PayPal refused the transaction report (403). Tick Transaction search on the REST app at developer.paypal.com. PayPal can take a few hours to switch it on for a live app; the hourly sync will pick it up.',
+        403,
+        'NOT_AUTHORIZED'
+      )
+    }
     let issue: string | null = null
     try {
       const parsed = JSON.parse(text) as { name?: string; details?: Array<{ issue?: string }>; message?: string }
