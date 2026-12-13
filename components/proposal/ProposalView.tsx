@@ -27,6 +27,16 @@ interface ProposalViewProps {
   contact: ProposalContact
   /** Accepted with monthly lines and no Direct Debit yet: where to set it up. */
   directDebitHref?: string | null
+  /** The service agreement signed as part of accepting, when the proposal carries one. */
+  agreement?: ProposalAgreement | null
+}
+
+export interface ProposalAgreement {
+  title: string
+  signatoryName: string
+  prefill: { legal_name: string; company_number: string; address: string; email: string }
+  /** Accepted and signed: where the client downloads their signed copy. */
+  signedPdfHref: string | null
 }
 
 const STEPS = ['Accept online', 'We confirm the start date', 'Built and reviewed with you', 'Signed off']
@@ -36,7 +46,7 @@ const focusRing =
 const primaryButton = `inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--on-accent)] transition-colors hover:bg-[color:var(--blue-bright)] disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`
 const secondaryButton = `inline-flex w-full items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--border-light)] bg-white px-5 py-3 text-sm font-semibold text-[color:var(--text)] transition-colors hover:bg-[color:var(--surface-2)] ${focusRing}`
 
-export default function ProposalView({ quote, token, initialSelected, mode, contact, directDebitHref = null }: ProposalViewProps) {
+export default function ProposalView({ quote, token, initialSelected, mode, contact, directDebitHref = null, agreement = null }: ProposalViewProps) {
   const locked = quote.state === 'accepted' || quote.state === 'declined'
   const [selected, setSelected] = useState<string[]>(initialSelected)
   const [questionPrefill, setQuestionPrefill] = useState<string | null>(null)
@@ -114,6 +124,7 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
       canAccept={quote.state === 'open' && mode === 'live' && totals.priced_count > 0}
       onAskForUpdate={askForUpdate}
       onAccept={() => setAcceptOpen(true)}
+      agreement={agreement}
     />
   )
 
@@ -372,6 +383,7 @@ export default function ProposalView({ quote, token, initialSelected, mode, cont
           quote={quote}
           selected={selected}
           totals={totals}
+          agreement={agreement}
           onClose={(accepted) => {
             setAcceptOpen(false)
             // Re-render from the server in the accepted state.
@@ -418,6 +430,7 @@ interface SummaryProps {
   canAccept: boolean
   onAskForUpdate: () => void
   onAccept: () => void
+  agreement?: ProposalAgreement | null
 }
 
 function Actions({ quote, mode, pdfHref, directDebitHref, canAccept, onAskForUpdate, onAccept, compact }: Pick<SummaryProps, 'quote' | 'mode' | 'pdfHref' | 'directDebitHref' | 'canAccept' | 'onAskForUpdate' | 'onAccept'> & { compact?: boolean }) {
@@ -513,7 +526,25 @@ function SummaryCard(props: SummaryProps & { subtotal: number; total: number }) 
         <p className="-mt-3 mb-5 text-xs text-[color:var(--text-3)]">Monthly fees are invoiced each month and paid by Direct Debit.</p>
       ) : null}
       <Actions {...props} />
+      <AgreementNote quote={quote} agreement={props.agreement ?? null} />
     </div>
+  )
+}
+
+function AgreementNote({ quote, agreement }: { quote: PublicQuote; agreement: ProposalAgreement | null }) {
+  if (!agreement) return null
+  if (quote.state === 'accepted') {
+    return agreement.signedPdfHref ? (
+      <a href={agreement.signedPdfHref} className={`${secondaryButton} mt-2`}>
+        Download signed agreement
+      </a>
+    ) : null
+  }
+  if (quote.state !== 'open') return null
+  return (
+    <p className="mt-3 text-xs text-[color:var(--text-3)]">
+      Accepting includes signing the {agreement.title}, already signed by {agreement.signatoryName} for {quote.company.name}. You can read it in full before you sign.
+    </p>
   )
 }
 

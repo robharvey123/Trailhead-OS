@@ -13,6 +13,31 @@ import { getCompanySettings } from '@/lib/company-settings'
 import { londonDate } from '@/lib/invoices/schedule'
 import { buildQuoteRows } from '@/lib/quotes/list'
 import type { QuoteAcceptance, QuoteEvent } from '@/lib/types'
+import type { QuoteContractData } from '@/components/os/QuoteContractPanel'
+import { getContractSettings, listTemplates, signedContractForQuote } from '@/lib/contracts/data'
+import { mergeTerms } from '@/lib/contracts/render'
+import type { ContractTerms } from '@/lib/contracts/types'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+async function loadContractData(supabase: SupabaseClient, id: string): Promise<QuoteContractData> {
+  const { data, error } = await supabase.from('quotes').select('contract_template_id, contract_terms').eq('id', id).maybeSingle()
+  if (error) return { available: false, templates: [], templateId: null, terms: {}, signed: null, hasSignature: false, solicitorReviewed: false }
+  const row = data as { contract_template_id: string | null; contract_terms: Partial<ContractTerms> | null } | null
+  const [templates, signed, settings] = await Promise.all([
+    listTemplates(supabase, { activeOnly: true }).catch(() => []),
+    signedContractForQuote(id, supabase),
+    getContractSettings(supabase),
+  ])
+  return {
+    available: true,
+    templates: templates.map((t) => ({ id: t.id, name: t.name, kind: t.kind, defaults: mergeTerms(t.defaults, null) })),
+    templateId: row?.contract_template_id ?? null,
+    terms: row?.contract_terms ?? {},
+    signed: signed ? { id: signed.id, number: signed.contract_number, signer: signed.client_signed_name, signedAt: signed.client_signed_at } : null,
+    hasSignature: Boolean(settings.signature_svg),
+    solicitorReviewed: Boolean(settings.solicitor_reviewed_at),
+  }
+}
 
 export const metadata = { title: 'Quote' }
 
@@ -51,6 +76,7 @@ export default async function QuoteDetailPage({
   if (!quote) {
     notFound()
   }
+  const contractData = await loadContractData(supabase, id)
 
   const items = buildPublicItems(quote.line_items ?? [], quote.scope ?? [])
   const clientPage: ClientPageData = {
@@ -99,6 +125,7 @@ export default async function QuoteDetailPage({
       versions={versions}
       clientPage={clientPage}
       warning={resolvedSearchParams?.warning ?? null}
+      contractData={contractData}
     />
   )
 }

@@ -24,6 +24,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: true,
   },
   {
+    slug: 'contracts',
+    label: 'Contracts',
+    description: 'Your signature, the solicitor review and the agreement templates clients sign.',
+    group: 'Business',
+    adminOnly: true,
+  },
+  {
     slug: 'banking',
     label: 'Banking',
     description: 'The bank details clients pay into, and the Revolut feed.',

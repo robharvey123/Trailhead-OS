@@ -18,6 +18,7 @@ import EmailThread from './EmailThread'
 import CardPaymentPanel from './CardPaymentPanel'
 import ProgressStrip from './ProgressStrip'
 import QuoteClientPagePanel, { type ClientPageData } from './QuoteClientPagePanel'
+import QuoteContractPanel, { type QuoteContractData } from './QuoteContractPanel'
 import QuoteHeaderFields, { type QuoteFieldOptions } from './QuoteHeaderFields'
 import QuoteLineItemsEditor from './QuoteLineItemsEditor'
 import RecordEmailDialog from './RecordEmailDialog'
@@ -120,6 +121,7 @@ export default function QuoteDetailClient({
   row,
   companySettings = null,
   openSend = false,
+  contractData = null,
 }: {
   quote: QuoteListItem
   versions: QuoteVersion[]
@@ -131,6 +133,8 @@ export default function QuoteDetailClient({
   companySettings?: CompanySettings | null
   /** Open the send dialog on load (from Save and send on the form). */
   openSend?: boolean
+  /** The service agreement the client signs on acceptance. */
+  contractData?: QuoteContractData | null
 }) {
   const router = useRouter()
   const [quoteState, setQuoteState] = useState(quote)
@@ -909,6 +913,10 @@ export default function QuoteDetailClient({
           </div>
 
           <QuoteClientPagePanel quote={quoteState} data={clientPage} />
+
+          {contractData ? (
+            <QuoteContractPanel quoteId={quoteState.id} editable={['draft', 'review', 'sent'].includes(quoteState.status)} data={contractData} />
+          ) : null}
 
           {stage === 'accepted' ? (
             <div className="os-card p-5">
