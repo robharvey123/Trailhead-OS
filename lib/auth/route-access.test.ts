@@ -47,7 +47,7 @@ describe('isApiKeyPath', () => {
 
 describe('seatRouteDecision (Sales Lead and Team member)', () => {
   it('lets a seat use its own pages, mailbox and Google connection', () => {
-    for (const p of ['/sales/dashboard', '/sales/queue', '/api/sales/calls', '/api/gmail/send', '/api/inbox/threads', '/api/auth/google', '/logout']) {
+    for (const p of ['/sales/dashboard', '/sales/queue', '/api/sales/calls', '/api/gmail/send', '/api/inbox/threads', '/api/auth/google', '/api/push/subscribe', '/logout']) {
       expect(seatRouteDecision(p), p).toBe('allow')
     }
   })

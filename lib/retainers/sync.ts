@@ -84,6 +84,7 @@ export async function syncMandate(id: string, event?: GcEvent): Promise<void> {
       pushTitle: 'Direct Debit set up',
       pushBody: retainer.title,
       tag: `retainer:${retainer.id}:mandate`,
+      category: 'push_payments',
     })
     await collectOutstanding(retainer.id)
   } else if (MANDATE_DEAD.has(mandate.status) && was !== mandate.status && retainer.status !== 'cancelled') {
@@ -98,6 +99,7 @@ export async function syncMandate(id: string, event?: GcEvent): Promise<void> {
       pushTitle: 'Direct Debit stopped',
       pushBody: retainer.title,
       tag: `retainer:${retainer.id}:mandate`,
+      category: 'push_payments',
     })
   }
 }
@@ -176,6 +178,7 @@ export async function syncPayment(id: string, event?: GcEvent): Promise<void> {
       pushTitle: 'Direct Debit failed',
       pushBody: `Invoice ${invoice?.invoice_number ?? ''}`,
       tag: `gc-payment:${id}`,
+      category: 'push_payments',
     })
   }
 
@@ -196,6 +199,7 @@ export async function syncPayment(id: string, event?: GcEvent): Promise<void> {
       pushTitle: 'Direct Debit charged back',
       pushBody: `Invoice ${invoice?.invoice_number ?? ''}`,
       tag: `gc-payment:${id}`,
+      category: 'push_payments',
     })
   }
 

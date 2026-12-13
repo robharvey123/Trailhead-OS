@@ -1,25 +1,15 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import NotificationsSettings from '@/components/notifications/NotificationsSettings'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { Field, ReadOnlyField } from '@/components/os/settings/SettingsCard'
 import SettingsForm from '@/components/os/settings/SettingsForm'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { createClient } from '@/lib/supabase/server'
-import { USER_ROLE_LABELS, type NotificationSettings } from '@/lib/types'
+import { USER_ROLE_LABELS } from '@/lib/types'
 import { saveProfile } from '../actions'
 
 export const metadata = { title: 'Your account' }
 export const dynamic = 'force-dynamic'
-
-const NOTIFICATION_DEFAULTS: NotificationSettings = {
-  push_direct_message: true,
-  push_mention: true,
-  push_task_assigned: true,
-  push_new_email: true,
-  push_reminders: true,
-  email_reminders: true,
-}
 
 export default async function AccountSettingsPage() {
   const supabase = await createClient()
@@ -34,7 +24,6 @@ export default async function AccountSettingsPage() {
     const { data } = await supabase.from('people').select('full_name').eq('id', profile.person_id).maybeSingle()
     personName = (data?.full_name as string | undefined) ?? null
   }
-  const notifications = { ...NOTIFICATION_DEFAULTS, ...(profile.notification_settings ?? {}) }
 
   return (
     <div className="space-y-5">
@@ -53,9 +42,15 @@ export default async function AccountSettingsPage() {
         </SettingsForm>
       </SettingsCard>
 
-      <SettingsCard title="Push notifications" description="Alerts on this device for the things you pick.">
-        <NotificationsSettings initialSettings={notifications} />
-      </SettingsCard>
+      <SettingsCard
+        title="Notifications"
+        description="Pick which push alerts reach your phone and computer."
+        actions={
+          <Link href="/settings/notifications" className="btn btn-secondary btn-sm">
+            Choose notifications
+          </Link>
+        }
+      />
 
       {roleIsAdmin(profile.role) ? (
         <SettingsCard

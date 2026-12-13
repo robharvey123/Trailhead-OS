@@ -3,20 +3,19 @@
 import { useEffect, useState } from 'react'
 import { isSubscribed, pushSupported, subscribeToPush, unsubscribeFromPush } from '@/lib/push/client'
 import { updateNotificationSetting } from '@/app/(os)/settings/notifications/actions'
-import type { NotificationSettings } from '@/lib/types'
+import { EMAIL_SETTINGS, PUSH_CATEGORIES, type NotificationKey, type NotificationSettings } from '@/lib/push/categories'
 
 type PermState = 'unsupported' | 'default' | 'granted' | 'denied'
+type Row = { key: NotificationKey; label: string; hint: string }
 
-const CATEGORIES: { key: keyof NotificationSettings; label: string }[] = [
-  { key: 'push_direct_message', label: 'Direct messages' },
-  { key: 'push_mention', label: 'Mentions' },
-  { key: 'push_task_assigned', label: 'Tasks assigned to me' },
-  { key: 'push_new_email', label: 'New emails' },
-  { key: 'push_reminders', label: 'Follow-up reminders' },
-  { key: 'email_reminders', label: 'Email me follow-up reminders too' },
-]
-
-export default function NotificationsSettings({ initialSettings }: { initialSettings: NotificationSettings }) {
+export default function NotificationsSettings({
+  initialSettings,
+  isAdmin,
+}: {
+  initialSettings: NotificationSettings
+  /** Owners and admins see the business alerts; seats only see their own. */
+  isAdmin: boolean
+}) {
   const [perm, setPerm] = useState<PermState>('default')
   const [subscribed, setSubscribed] = useState(false)
   const [settings, setSettings] = useState<NotificationSettings>(initialSettings)
@@ -53,7 +52,10 @@ export default function NotificationsSettings({ initialSettings }: { initialSett
     setBusy(false)
   }
 
-  async function toggle(key: keyof NotificationSettings) {
+  const pushRows: Row[] = PUSH_CATEGORIES.filter((c) => isAdmin || !c.adminOnly)
+  const emailRows: Row[] = EMAIL_SETTINGS.filter((c) => isAdmin || !c.adminOnly)
+
+  async function toggle(key: NotificationKey) {
     const next = !settings[key]
     setSettings((s) => ({ ...s, [key]: next }))
     const res = await updateNotificationSetting(key, next)
@@ -96,16 +98,57 @@ export default function NotificationsSettings({ initialSettings }: { initialSett
 
       {error ? <p className="m-0 text-xs text-[var(--red-strong)]">{error}</p> : null}
 
-      <div className="border-t border-[var(--border)] pt-4">
-        <p className="os-label m-0 mb-1">Notify me about</p>
-        {CATEGORIES.map((c) => (
-          <label key={c.key} className="flex cursor-pointer items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 text-sm text-[var(--text)] last:border-b-0">
-            <span>{c.label}</span>
-            <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={settings[c.key]} onChange={() => toggle(c.key)} />
-          </label>
-        ))}
-        <p className="m-0 mt-2 text-xs text-[var(--text-3)]">Saved as you tick. Applies to every device you’ve turned on.</p>
-      </div>
+      <ToggleGroup title="Push me about" rows={pushRows} settings={settings} onToggle={toggle} />
+      {emailRows.length > 0 ? <ToggleGroup title="Email" rows={emailRows} settings={settings} onToggle={toggle} /> : null}
+      <p className="m-0 text-xs text-[var(--text-3)]">
+        Saved as you tap. Applies to every device you have turned on. In-app bell notices are not affected.
+      </p>
+    </div>
+  )
+}
+
+function ToggleGroup({
+  title,
+  rows,
+  settings,
+  onToggle,
+}: {
+  title: string
+  rows: Row[]
+  settings: NotificationSettings
+  onToggle: (key: NotificationKey) => void
+}) {
+  return (
+    <div className="border-t border-[var(--border)] pt-4">
+      <p className="os-label m-0 mb-1">{title}</p>
+      <ul className="m-0 list-none p-0">
+        {rows.map((r) => {
+          const on = settings[r.key]
+          const id = `notify-${r.key}`
+          return (
+            <li key={r.key} className="flex items-center justify-between gap-4 border-b border-[var(--border)] py-3 last:border-b-0">
+              <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+                <span className="block text-sm font-medium text-[var(--text)]">{r.label}</span>
+                <span className="mt-0.5 block text-xs text-[var(--text-3)]">{r.hint}</span>
+              </label>
+              <button
+                id={id}
+                type="button"
+                role="switch"
+                aria-checked={on}
+                onClick={() => onToggle(r.key)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${on ? 'bg-[var(--accent)]' : 'bg-[var(--surface-2)] ring-1 ring-inset ring-[var(--border)]'}`}
+              >
+                <span className="sr-only">{on ? 'On' : 'Off'}</span>
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`}
+                />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

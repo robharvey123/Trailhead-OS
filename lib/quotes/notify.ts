@@ -1,12 +1,12 @@
 import { COMPANY, EMAIL_FONT, BRAND } from '@/lib/brand'
 import { DEFAULT_RESEND_FROM, resend } from '@/lib/email/resend'
 import { escapeHtml } from '@/lib/escape-html'
-import { pushToUser } from '@/lib/push/server'
+import { pushToUser, type PushCategory } from '@/lib/push/server'
 import { appOrigin } from '@/lib/site'
 import { supabaseService } from '@/lib/supabase/service'
 
 /**
- * Tell Rob about proposal activity (first open, question, acceptance, decline).
+ * Tell Rob about client activity: proposals, invoices, retainers and Direct Debits.
  *
  * Email is the primary channel: as of Phase 0 the owner profile had no push
  * subscriptions, so push alone would reach nobody. Push is sent as well, to
@@ -25,6 +25,8 @@ export interface RobNotice {
   pushTitle: string
   pushBody: string
   tag: string
+  /** Which push setting gates this notice. Defaults to proposal activity. */
+  category?: PushCategory
 }
 
 export function osQuotePath(quoteId: string): string {
@@ -69,7 +71,7 @@ export async function notifyRob(notice: RobNotice): Promise<void> {
             body: notice.pushBody,
             url: notice.osPath,
             tag: notice.tag,
-            category: 'push_quotes',
+            category: notice.category ?? 'push_quotes',
           })
         )
       )
