@@ -95,11 +95,14 @@ export default function TodayClient(props: TodayClientProps) {
   const [nowMs, setNowMs] = useState(() => new Date(props.nowIso).getTime())
   const [preview, setPreview] = useState<{ id: string; start: number; end: number } | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // The menu sits outside the timeline, fixed to the button, so short blocks never clip it.
+  const [menuPos, setMenuPos] = useState<{ style: React.CSSProperties } | null>(null)
   const [editing, setEditing] = useState<{ id: string; start: string; end: string } | null>(null)
   const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set())
   const [wrap, setWrap] = useState(props.wrapOpen)
   const drag = useRef<Drag | null>(null)
   const isToday = dateKey === todayKey
+  const menuBlock = menuFor ? blocks.find((x) => x.id === menuFor) ?? null : null
 
   // Fresh server data (after a refresh) replaces the optimistic copy.
   const [source, setSource] = useState(props.blocks)
@@ -114,11 +117,16 @@ export default function TodayClient(props: TodayClientProps) {
       if (e.target instanceof Element && e.target.closest('[data-block-menu]')) return
       setMenuFor(null)
     }
+    const dismiss = () => setMenuFor(null)
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', close)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
     return () => {
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('keydown', close)
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
     }
   }, [menuFor])
   useEffect(() => {
@@ -455,7 +463,14 @@ export default function TodayClient(props: TodayClientProps) {
                               aria-label={`Options for ${b.title}`}
                               data-block-menu
                               aria-expanded={menuFor === b.id}
-                              onClick={() => setMenuFor((m) => (m === b.id ? null : b.id))}
+                              onClick={(e) => {
+                                if (menuFor === b.id) { setMenuFor(null); return }
+                                const r = e.currentTarget.getBoundingClientRect()
+                                const right = Math.max(8, window.innerWidth - r.right)
+                                const below = window.innerHeight - r.bottom > 230
+                                setMenuPos({ style: below ? { top: r.bottom + 4, right } : { bottom: window.innerHeight - r.top + 4, right } })
+                                setMenuFor(b.id)
+                              }}
                             >
                               ⋯
                             </button>
@@ -508,33 +523,6 @@ export default function TodayClient(props: TodayClientProps) {
                             aria-hidden="true"
                             onPointerDown={(e) => onPointerDown(e, b.id, 'resize', b.start, b.end)}
                           />
-                        ) : null}
-                        {menuFor === b.id ? (
-                          <div className="absolute right-1 top-8 z-40 grid min-w-[170px] gap-0.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-1 text-left text-xs shadow-[var(--shadow-lg)]" role="menu" data-block-menu>
-                            {b.kind !== 'lunch' && b.kind !== 'event' && b.kind !== 'prep' ? (
-                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); toggleDone(b) }}>
-                                {done ? 'Mark not done' : 'Mark done'}
-                              </button>
-                            ) : null}
-                            {movable ? (
-                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); setEditing({ id: b.id, start: fromMinutes(b.start), end: fromMinutes(b.end) }) }}>
-                                Change time
-                              </button>
-                            ) : null}
-                            <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); toggleLock(b) }}>
-                              {b.locked ? 'Unpin (replan can move it)' : 'Pin here'}
-                            </button>
-                            {b.task_id && (b.kind === 'task' || b.kind === 'follow_up') ? (
-                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); setBlocks((all) => all.filter((x) => x.id !== b.id)); push(b.task_id as string, b.title) }}>
-                                Push to next work day
-                              </button>
-                            ) : null}
-                            {b.kind !== 'event' ? (
-                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left text-[var(--red)] hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); remove(b) }}>
-                                Remove from today
-                              </button>
-                            ) : null}
-                          </div>
                         ) : null}
                       </div>
                     )
@@ -598,6 +586,39 @@ export default function TodayClient(props: TodayClientProps) {
           </section>
         </aside>
       </div>
+
+      {menuBlock && menuPos ? (() => {
+        const b = menuBlock
+        const done = b.status === 'done'
+        const movable = b.kind !== 'event'
+        return (
+                          <div className="fixed z-50 grid min-w-[170px] gap-0.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-1 text-left text-xs shadow-[var(--shadow-lg)]" role="menu" data-block-menu style={menuPos.style}>
+                            {b.kind !== 'lunch' && b.kind !== 'event' && b.kind !== 'prep' ? (
+                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); toggleDone(b) }}>
+                                {done ? 'Mark not done' : 'Mark done'}
+                              </button>
+                            ) : null}
+                            {movable ? (
+                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); setEditing({ id: b.id, start: fromMinutes(minutesOnDay(b.start_at, dateKey)), end: fromMinutes(minutesOnDay(b.end_at, dateKey)) }) }}>
+                                Change time
+                              </button>
+                            ) : null}
+                            <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); toggleLock(b) }}>
+                              {b.locked ? 'Unpin (replan can move it)' : 'Pin here'}
+                            </button>
+                            {b.task_id && (b.kind === 'task' || b.kind === 'follow_up') ? (
+                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); setBlocks((all) => all.filter((x) => x.id !== b.id)); push(b.task_id as string, b.title) }}>
+                                Push to next work day
+                              </button>
+                            ) : null}
+                            {b.kind !== 'event' ? (
+                              <button type="button" role="menuitem" className="rounded px-2 py-1.5 text-left text-[var(--red)] hover:bg-[var(--surface-2)]" onClick={() => { setMenuFor(null); remove(b) }}>
+                                Remove from today
+                              </button>
+                            ) : null}
+                          </div>
+        )
+      })() : null}
 
       <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title="Change time">
         {editing ? (
