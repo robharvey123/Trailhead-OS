@@ -1489,3 +1489,14 @@ body {
 @media (max-width: 759px) {
   .thmock .inbox.full-view .reader { top: 0; bottom: 0; width: 100vw; border-radius: 0; border: none; }
 }
+
+/* ---- email reader over a contact or account page (ThreadPanel) ----
+   Sized by the panel's own width so a phone, an unfolded foldable and a
+   desktop slide-over each get the right message layout. */
+.thmock .thread-panel { container: threadpanel / inline-size; }
+@container threadpanel (max-width: 640px) {
+  .thmock .thread-panel .message-head { margin-bottom: 8px; }
+  .thmock .thread-panel .msg-body { padding-left: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+  .thmock .thread-panel .msg-body img { max-width: 100%; height: auto; }
+  .thmock .thread-panel .msg-body table { max-width: 100%; }
+}

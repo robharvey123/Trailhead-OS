@@ -230,7 +230,18 @@ export default function AccountDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} accountId={account.id} whatsAppSync={whatsAppLive} followUpTitle={`Follow up with ${account.name}`} />
+              <ActivityFeed
+                items={feed}
+                accountId={account.id}
+                whatsAppSync={whatsAppLive}
+                followUpTitle={`Follow up with ${account.name}`}
+                mail={{
+                  selfEmails: selfEmail ? [selfEmail] : [],
+                  signature,
+                  contacts: contacts.map((c) => ({ id: c.id, name: c.name, email: c.email ?? null, account_id: account.id })),
+                  accounts: [{ id: account.id, name: account.name }],
+                }}
+              />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
