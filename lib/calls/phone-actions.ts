@@ -17,6 +17,7 @@ export async function logPhoneCall(input: {
   contactId?: string | null
   accountId?: string | null
   label: string
+  via?: 'phone' | 'whatsapp'
   durationSeconds?: number | null
   note?: string
   connected: boolean
@@ -32,7 +33,8 @@ export async function logPhoneCall(input: {
   if (note.length > MAX_NOTE) return { ok: false, error: `Notes are limited to ${MAX_NOTE} characters.` }
   const secs = input.durationSeconds && input.durationSeconds > 0 ? Math.min(Math.round(input.durationSeconds), 21600) : null
   const mins = secs ? Math.max(1, Math.round(secs / 60)) : null
-  const subject = input.connected ? `Phone call${mins ? ` (${mins} min)` : ''}` : 'Phone call, no answer'
+  const kind = input.via === 'whatsapp' ? 'WhatsApp call' : 'Phone call'
+  const subject = input.connected ? `${kind}${mins ? ` (${mins} min)` : ''}` : `${kind}, no answer`
 
   const { error } = await supabase.from('touchpoints').insert({
     contact_id: input.contactId ?? null,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dialNumber, telHref } from './phone'
+import { dialNumber, telHref, whatsAppHref, whatsAppNumber, whatsAppWebHref } from './phone'
 
 describe('dialNumber', () => {
   it('normalises UK mobiles and landlines to +44', () => {
@@ -23,5 +23,21 @@ describe('dialNumber', () => {
     expect(dialNumber(null)).toBeNull()
     expect(telHref('n/a')).toBeNull()
     expect(telHref('07700 900123')).toBe('tel:+447700900123')
+  })
+})
+
+describe('whatsAppNumber', () => {
+  it('gives bare international digits for mobiles', () => {
+    expect(whatsAppNumber('07700 900123')).toBe('447700900123')
+    expect(whatsAppNumber('+49 151 2345678')).toBe('491512345678')
+    expect(whatsAppHref('07700 900123')).toBe('whatsapp://send?phone=447700900123')
+    expect(whatsAppWebHref('07700 900123')).toBe('https://wa.me/447700900123')
+  })
+
+  it('skips UK landlines and numbers it cannot put in international form', () => {
+    expect(whatsAppNumber('(01277) 123 456')).toBeNull()
+    expect(whatsAppNumber('+44 (0)20 7946 0018')).toBeNull()
+    expect(whatsAppNumber('999')).toBeNull()
+    expect(whatsAppHref(null)).toBeNull()
   })
 })

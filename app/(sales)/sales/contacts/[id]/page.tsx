@@ -35,6 +35,7 @@ export default async function SalesContactPage({ params }: { params: Promise<{ i
           <>
             <EligibilityBadge eligibility={c.eligibility} />
             {c.phone && c.eligibility?.eligible ? <PhoneCallButton phone={c.phone} label={c.company ?? c.name} contactId={c.id} salesScope>Call</PhoneCallButton> : null}
+            {c.phone && c.eligibility?.eligible ? <PhoneCallButton phone={c.phone} label={c.company ?? c.name} contactId={c.id} salesScope via="whatsapp" className="btn btn-secondary btn-sm" /> : null}
           </>
         }
       />
