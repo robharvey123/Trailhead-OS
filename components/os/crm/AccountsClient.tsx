@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { apiFetch } from '@/lib/api-fetch'
@@ -9,6 +9,10 @@ import type { AccountStatus, SavedView, Tag } from '@/lib/types'
 import type { AccountListItem } from '@/lib/db/accounts'
 import { relativeAgo } from '@/lib/crm/activity'
 import { compareLastTouched, type LastTouchedMap } from '@/lib/crm/last-touched'
+import { visibleColumns, type ColumnMeta } from '@/lib/crm/table-columns'
+import ColumnPicker from '@/components/os/crm/table/ColumnPicker'
+import { EditableSelect, EditableText } from '@/components/os/crm/table/InlineEdit'
+import { useColumnPrefs } from '@/components/os/crm/table/useColumnPrefs'
 
 const STATUS_ORDER: AccountStatus[] = [
   'prospect',
@@ -30,6 +34,29 @@ const STATUS_LABEL: Record<string, string> = {
   archived: 'Archived',
 }
 
+const COLUMNS: ColumnMeta[] = [
+  { id: 'name', label: 'Account', defaultVisible: true, locked: true },
+  { id: 'channel', label: 'Channel', defaultVisible: true },
+  { id: 'status', label: 'Status', defaultVisible: true },
+  { id: 'terms', label: 'Terms', defaultVisible: true },
+  { id: 'touched', label: 'Last touched', defaultVisible: true },
+  { id: 'tags', label: 'Tags', defaultVisible: true },
+  { id: 'website', label: 'Website', defaultVisible: true },
+  { id: 'key_contact', label: 'Key contact', defaultVisible: true },
+  { id: 'contacts', label: 'Contacts', defaultVisible: true },
+  { id: 'industry', label: 'Industry', defaultVisible: false },
+  { id: 'billing_email', label: 'Billing email', defaultVisible: false },
+  { id: 'source', label: 'Source', defaultVisible: false },
+  { id: 'city', label: 'City', defaultVisible: false },
+  { id: 'postcode', label: 'Postcode', defaultVisible: false },
+  { id: 'created', label: 'Added', defaultVisible: false },
+]
+
+const EDIT_STATUSES: AccountStatus[] = [...STATUS_ORDER, 'inactive', 'archived']
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+type EditableField = 'channel' | 'status' | 'payment_terms_days' | 'website' | 'industry' | 'billing_email' | 'source' | 'city' | 'postcode'
+
 interface AccountsClientProps {
   initialAccounts: AccountListItem[]
   allTags: Tag[]
@@ -39,6 +66,8 @@ interface AccountsClientProps {
   defaultTermsDays?: number
   /** Account id to ISO time of the newest touch on the account or any of its contacts. */
   lastTouched?: LastTouchedMap
+  /** This user's saved column choice, read from their auth metadata on the server. */
+  initialColumns?: Record<string, unknown> | null
 }
 
 interface Filters {
@@ -62,9 +91,20 @@ export default function AccountsClient({
   savedViews: initialViews,
   defaultTermsDays = 14,
   lastTouched = {},
+  initialColumns,
 }: AccountsClientProps) {
   const router = useRouter()
-  const [accounts] = useState(initialAccounts)
+  const [accounts, setAccounts] = useState(initialAccounts)
+  const { visibility, setColumn, reset, saveError } = useColumnPrefs('accounts', COLUMNS, initialColumns)
+  const columns = visibleColumns(COLUMNS, visibility)
+
+  // Bulk actions call router.refresh(); take the fresh rows when they arrive.
+  useEffect(() => { setAccounts(initialAccounts) }, [initialAccounts])
+
+  const channelOptions = useMemo(
+    () => Array.from(new Set([...channels, ...accounts.map((a) => a.channel).filter((c): c is string => Boolean(c))])).sort(),
+    [channels, accounts],
+  )
   const [tagMap, setTagMap] = useState(accountTags)
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -72,6 +112,24 @@ export default function AccountsClient({
   const [viewsOpen, setViewsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  /** Optimistic single-field save. Reverts the row and shows the error if the server refuses. */
+  async function save(account: AccountListItem, field: EditableField, value: string | number | null) {
+    const before = account
+    setAccounts((rows) => rows.map((r) => (r.id === account.id ? ({ ...r, [field]: value } as AccountListItem) : r)))
+    setError('')
+    try {
+      await apiFetch(`/api/accounts/${account.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: value }),
+      })
+    } catch (err) {
+      setAccounts((rows) => rows.map((r) => (r.id === account.id ? before : r)))
+      setError(`${account.name}: ${err instanceof Error ? err.message : 'save failed'}`)
+      throw err
+    }
+  }
 
   const setFilter = (key: keyof Filters, value: string) =>
     setFilters((f) => ({ ...f, [key]: value }))
@@ -248,6 +306,114 @@ export default function AccountsClient({
 
   const allChecked = filtered.length > 0 && selected.size === filtered.length
 
+  function renderCell(id: string, a: AccountListItem) {
+    switch (id) {
+      case 'name':
+        return (
+          <>
+            <div className="td-name truncate">{a.name}</div>
+            {a.city || a.postcode ? (
+              <div className="td-sub truncate">{[a.city, a.postcode].filter(Boolean).join(' ')}</div>
+            ) : null}
+          </>
+        )
+      case 'channel':
+        return (
+          <EditableText
+            label="Channel"
+            list="account-channels"
+            value={a.channel}
+            onSave={(v) => save(a, 'channel', v)}
+            display={a.channel ? <span className="channel-tag">{a.channel}</span> : undefined}
+          />
+        )
+      case 'status':
+        return (
+          <EditableSelect
+            label="Status"
+            value={a.status}
+            options={EDIT_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] ?? s }))}
+            onSave={(v) => save(a, 'status', v)}
+          >
+            <span className={`status-badge status-${a.status}`}>{STATUS_LABEL[a.status] ?? a.status}</span>
+          </EditableSelect>
+        )
+      case 'terms':
+        return (
+          <span className="td-num whitespace-nowrap">
+            <EditableText
+              label="Payment terms in days"
+              type="number"
+              inputMode="numeric"
+              placeholder={`${defaultTermsDays} (default)`}
+              value={a.payment_terms_days != null ? String(a.payment_terms_days) : ''}
+              display={a.payment_terms_days != null ? `${a.payment_terms_days}d` : `${defaultTermsDays}d default`}
+              validate={(v) => (v !== '' && (!/^\d+$/.test(v) || Number(v) > 365) ? 'Whole days, 0 to 365, or empty for default' : null)}
+              onSave={(v) => save(a, 'payment_terms_days', v == null ? null : Number(v))}
+            />
+          </span>
+        )
+      case 'touched':
+        return (
+          <span className="td-num whitespace-nowrap" title={lastTouched[a.id] ? new Date(lastTouched[a.id]).toLocaleString('en-GB') : undefined}>
+            {relativeAgo(lastTouched[a.id]) ?? 'Never'}
+          </span>
+        )
+      case 'tags':
+        return (
+          <div className="flex flex-wrap gap-1">
+            {(tagMap[a.id] ?? []).map((t) => (
+              <span key={t.id} className={`tag-chip ${t.color}`}>{t.name}</span>
+            ))}
+          </div>
+        )
+      case 'website':
+        return (
+          <span className="website-link block max-w-[200px]">
+            <EditableText
+              label="Website"
+              type="url"
+              inputMode="url"
+              value={a.website ?? null}
+              onSave={(v) => save(a, 'website', v)}
+              display={a.website ? a.website.replace(/^https?:\/\//, '').replace(/\/$/, '') : undefined}
+              action={{ href: a.website?.startsWith('http') ? a.website : `https://${a.website ?? ''}`, label: 'Open website', icon: '↗', external: true }}
+            />
+          </span>
+        )
+      case 'key_contact':
+        return <span className="td-num">{a.contacts && a.contacts.length > 0 ? a.contacts[0].name : '—'}</span>
+      case 'contacts':
+        return a.contacts_count ?? 0
+      case 'industry':
+        return <span className="td-num"><EditableText label="Industry" value={a.industry ?? null} onSave={(v) => save(a, 'industry', v)} /></span>
+      case 'billing_email':
+        return (
+          <span className="website-link block max-w-[240px]">
+            <EditableText
+              label="Billing email"
+              type="email"
+              inputMode="email"
+              value={a.billing_email ?? null}
+              onSave={(v) => save(a, 'billing_email', v)}
+              validate={(v) => (v && !EMAIL_RE.test(v) ? 'Not a valid email' : null)}
+              action={{ href: `mailto:${a.billing_email ?? ''}`, label: 'Email billing contact', icon: '✉' }}
+            />
+          </span>
+        )
+      case 'source':
+        return <span className="td-num"><EditableText label="Source" value={a.source ?? null} onSave={(v) => save(a, 'source', v)} /></span>
+      case 'city':
+        return <span className="td-num"><EditableText label="City" value={a.city ?? null} onSave={(v) => save(a, 'city', v)} /></span>
+      case 'postcode':
+        return <span className="td-num whitespace-nowrap"><EditableText label="Postcode" value={a.postcode ?? null} onSave={(v) => save(a, 'postcode', v ? v.toUpperCase() : v)} /></span>
+      case 'created':
+        return <span className="td-num whitespace-nowrap">{new Date(a.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })}</span>
+      default:
+        return null
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -255,6 +421,7 @@ export default function AccountsClient({
         count={<>{accounts.length} accounts</>}
         actions={
           <>
+            <ColumnPicker columns={COLUMNS} visibility={visibility} onChange={setColumn} onReset={reset} saveError={saveError} />
             <div className="relative">
               <button className="btn btn-ghost btn-sm" onClick={() => setViewsOpen((o) => !o)}>
                 ◷ Saved views
@@ -393,77 +560,52 @@ export default function AccountsClient({
 
         {error ? <p className="px-6 py-2 text-xs text-[var(--red-strong)]">{error}</p> : null}
 
+        <datalist id="account-channels">
+          {channelOptions.map((c) => (<option key={c} value={c} />))}
+        </datalist>
+
         {/* table */}
         <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>
-                <th className="w-9">
+                <th className="sticky-col w-12 min-w-12 max-w-12 px-3!">
                   <input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label="Select all" />
                 </th>
-                <th>Account</th>
-                <th>Channel</th>
-                <th>Status</th>
-                <th>
-                  <button
-                    type="button"
-                    onClick={cycleTermsSort}
-                    title="Payment terms — click to sort"
-                    className="cursor-pointer uppercase"
-                  >
-                    Terms{filters.sort === 'terms_asc' ? ' ▲' : filters.sort === 'terms_desc' ? ' ▼' : ''}
-                  </button>
-                </th>
-                <th>Last touched</th>
-                <th>Tags</th>
-                <th>Website</th>
-                <th>Key contact</th>
-                <th className="text-right!">Contacts</th>
+                {columns.map((col) => (
+                  <th key={col.id} className={col.id === 'name' ? 'sticky-col left-12!' : col.id === 'contacts' ? 'text-right!' : undefined}>
+                    {col.id === 'terms' ? (
+                      <button
+                        type="button"
+                        onClick={cycleTermsSort}
+                        title="Payment terms, click to sort"
+                        className="cursor-pointer uppercase"
+                      >
+                        Terms{filters.sort === 'terms_asc' ? ' ▲' : filters.sort === 'terms_desc' ? ' ▼' : ''}
+                      </button>
+                    ) : col.label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={10} className="empty">No accounts match this view.</td></tr>
+                <tr><td colSpan={columns.length + 1} className="empty">No accounts match this view.</td></tr>
               ) : (
                 filtered.map((a) => (
                   <tr key={a.id} className={selected.has(a.id) ? 'selected' : ''}>
-                    <td onClick={(e) => e.stopPropagation()}>
+                    <td className="sticky-col w-12 min-w-12 max-w-12 px-3!" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Select ${a.name}`} />
                     </td>
-                    <td onClick={() => router.push(`/crm/accounts/${a.id}`)} className="cursor-pointer">
-                      <div className="td-name">{a.name}</div>
-                      {a.city || a.postcode ? (
-                        <div className="td-sub">{[a.city, a.postcode].filter(Boolean).join(' ')}</div>
-                      ) : null}
-                    </td>
-                    <td>{a.channel ? <span className="channel-tag">{a.channel}</span> : <span className="td-num">—</span>}</td>
-                    <td><span className={`status-badge status-${a.status}`}>{STATUS_LABEL[a.status] ?? a.status}</span></td>
-                    <td className="td-num">
-                      {a.payment_terms_days != null ? (
-                        `${a.payment_terms_days}d`
-                      ) : (
-                        <span>{defaultTermsDays}d default</span>
-                      )}
-                    </td>
-                    <td className="td-num whitespace-nowrap" title={lastTouched[a.id] ? new Date(lastTouched[a.id]).toLocaleString('en-GB') : undefined}>
-                      {relativeAgo(lastTouched[a.id]) ?? 'Never'}
-                    </td>
-                    <td>
-                      <div className="flex flex-wrap gap-1">
-                        {(tagMap[a.id] ?? []).map((t) => (
-                          <span key={t.id} className={`tag-chip ${t.color}`}>{t.name}</span>
-                        ))}
-                      </div>
-                    </td>
-                    <td>
-                      {a.website ? (
-                        <a className="website-link" href={a.website.startsWith('http') ? a.website : `https://${a.website}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                          {a.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                        </a>
-                      ) : <span className="td-num">—</span>}
-                    </td>
-                    <td className="td-num">{a.contacts && a.contacts.length > 0 ? a.contacts[0].name : '—'}</td>
-                    <td className="td-num text-right">{a.contacts_count ?? 0}</td>
+                    {columns.map((col) => (
+                      <td
+                        key={col.id}
+                        className={col.id === 'name' ? 'sticky-col left-12! max-w-[150px] sm:max-w-[220px] cursor-pointer' : col.id === 'contacts' ? 'td-num text-right' : undefined}
+                        onClick={col.id === 'name' ? () => router.push(`/crm/accounts/${a.id}`) : undefined}
+                      >
+                        {renderCell(col.id, a)}
+                      </td>
+                    ))}
                   </tr>
                 ))
               )}

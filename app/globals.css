@@ -894,6 +894,33 @@ body {
 .thmock .website-link { font-size: 12px; color: var(--text-3); text-decoration: none; }
 .thmock .website-link:hover { color: var(--accent-strong); } /* 5.17:1 on --surface; base --accent was 2.65:1 */
 
+/* inline cell editing (CRM list tables) */
+.thmock .inline-edit {
+  display: block; max-width: 100%; min-height: 26px; margin: -3px -6px; padding: 3px 6px;
+  white-space: nowrap; text-align: left;
+  font: inherit; color: inherit; background: none; border: 1px dashed transparent; border-radius: var(--radius-control); cursor: text;
+}
+.thmock .inline-edit:hover { border-color: var(--border-light); background: var(--bg); }
+.thmock .inline-edit:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.thmock .inline-edit.is-empty { color: var(--text-3); }
+/* Long values (email, website) sit in a max-width wrapper and truncate there. */
+.thmock .website-link .inline-edit { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.thmock .inline-input {
+  width: 100%; padding: 4px 6px; font: inherit; font-size: 13px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--accent); border-radius: var(--radius-control); outline: none;
+}
+.thmock .inline-input[aria-invalid='true'] { border-color: var(--red-strong); }
+.thmock .inline-action { flex: none; font-size: 12px; color: var(--text-3); text-decoration: none; padding: 2px 3px; }
+.thmock .inline-action:hover { color: var(--accent-strong); }
+.thmock .inline-select { position: relative; display: inline-flex; max-width: 100%; cursor: pointer; }
+.thmock .inline-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.thmock .inline-select:hover > :first-child { box-shadow: 0 0 0 1px var(--border-light); }
+.thmock .inline-select:focus-within > :first-child { outline: 2px solid var(--focus); outline-offset: 1px; }
+.thmock .data-table .sticky-col { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+.thmock .data-table thead .sticky-col { background: var(--surface); }
+.thmock .data-table tbody tr:hover .sticky-col { background: var(--surface-2); }
+.thmock .data-table tbody tr.selected .sticky-col { background: var(--accent-dim); }
+
 /* pills (timesheet) */
 .thmock .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; }
 .thmock .pill.billable { color: var(--emerald-strong); background: var(--emerald-dim); }
@@ -1308,6 +1335,10 @@ body {
   .thmock .seg-toggle button { min-height: 40px; padding: 10px 14px; }
   .thmock .tab { min-height: 44px; }
   .thmock .timer-stop::after { width: 44px; height: 44px; }
+  /* CRM inline cells: bigger tap target, 16px text so Safari doesn't zoom. */
+  .thmock .inline-edit { min-height: 36px; padding: 8px 6px; margin: -8px -6px; }
+  .thmock .inline-input { font-size: 16px; padding: 7px 8px; }
+  .thmock .inline-action { padding: 8px 6px; }
 
   /* Sales seat (iPad): 44px targets on the outcome buttons and nav, and 16px
      form text so Safari doesn't zoom the page when a field is tapped. */
