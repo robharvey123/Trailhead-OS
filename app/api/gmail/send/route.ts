@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { sendEmail, getThreadReplyHeaders } from '@/lib/google/gmail'
 import { withMailbox } from '@/lib/google/mailbox-route'
+import { linkOutboundEmail } from '@/lib/google/link-outbound'
 
 function sanitizeOptionalString(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : null
@@ -63,12 +64,21 @@ async function handlePOST(request: Request) {
     })
 
     const messageId = response.data.id ?? null
+    const threadId = response.data.threadId ?? replyToMessageId ?? null
+    const link = await linkOutboundEmail(auth.supabase, {
+      accountId: sanitizeOptionalString(body.account_id),
+      contactId: sanitizeOptionalString(body.contact_id),
+      threadId,
+      to,
+      cc,
+      selfEmails: [auth.user.email ?? ''],
+    })
 
     const { error: logError } = await auth.supabase.from('email_logs').insert({
       gmail_message_id: messageId,
-      gmail_thread_id: response.data.threadId ?? replyToMessageId ?? null,
-      account_id: sanitizeOptionalString(body.account_id),
-      contact_id: sanitizeOptionalString(body.contact_id),
+      gmail_thread_id: threadId,
+      account_id: link.account_id,
+      contact_id: link.contact_id,
       enquiry_id: sanitizeOptionalString(body.enquiry_id),
       quote_id: sanitizeOptionalString(body.quote_id),
       direction: 'outbound',

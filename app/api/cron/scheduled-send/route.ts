@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseService } from '@/lib/supabase/service'
+import { linkOutboundEmail } from '@/lib/google/link-outbound'
 import { sendEmail, type OutboundMessage } from '@/lib/google/gmail'
 import { withCronMonitor } from '@/lib/monitoring/cron'
 
@@ -65,11 +66,18 @@ async function handler(request: Request): Promise<Response> {
         inReplyTo: undefined,
       })
 
+      const link = await linkOutboundEmail(supabaseService, {
+        accountId: p.account_id ?? null,
+        contactId: p.contact_id ?? null,
+        threadId: res.data.threadId ?? p.in_reply_to ?? null,
+        to: p.to ?? null,
+        cc: p.cc ?? null,
+      })
       await supabaseService.from('email_logs').insert({
         gmail_message_id: res.data.id ?? null,
         gmail_thread_id: res.data.threadId ?? p.in_reply_to ?? null,
-        account_id: p.account_id ?? null,
-        contact_id: p.contact_id ?? null,
+        account_id: link.account_id,
+        contact_id: link.contact_id,
         direction: 'outbound',
         to_addresses: (p.to ?? '').split(',').map((x) => x.trim()).filter(Boolean),
         cc_addresses: (p.cc ?? '').split(',').map((x) => x.trim()).filter(Boolean),

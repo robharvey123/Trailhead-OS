@@ -13,7 +13,8 @@ type SupabaseClient = Awaited<ReturnType<typeof createClient>>
  *   - email (synced Gmail, either direction)
  *   - WhatsApp and LinkedIn conversations
  * An account's value is the newest touch on the account itself or on any of
- * its contacts. Record edits do not count.
+ * its contacts. Record edits and anything dated in the future (a booked
+ * meeting, a touchpoint logged ahead) do not count.
  */
 
 export type LastTouchedMap = Record<string, string>
@@ -50,10 +51,14 @@ async function safe(p: Promise<Row[]>): Promise<Row[]> {
   }
 }
 
+// Allows for clock skew between the database and this server.
+const FUTURE_SLACK_MS = 5 * 60 * 1000
+
 function bump(map: LastTouchedMap, id: unknown, at: unknown) {
   if (typeof id !== 'string' || !id || typeof at !== 'string' || !at) return
   const t = new Date(at).getTime()
-  if (Number.isNaN(t)) return
+  // A booked meeting or a touchpoint dated ahead hasn't happened yet: not a touch.
+  if (Number.isNaN(t) || t > Date.now() + FUTURE_SLACK_MS) return
   const iso = new Date(t).toISOString()
   const cur = map[id]
   if (!cur || iso > cur) map[id] = iso
