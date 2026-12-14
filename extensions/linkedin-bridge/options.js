@@ -5,7 +5,7 @@ function describe(r) {
   if (!r) return '<small>Not run yet.</small>'
   const when = new Date(r.at).toLocaleString()
   if (!r.ok) return `<span class="bad">Problem</span> · ${when}<br><small>${escapeHtml(r.error || 'Unknown error')}</small>`
-  return `<span class="ok">Working</span> · ${when}<br><small>${r.conversations} chats checked${r.full ? ' (full sync)' : ''}, ${r.matched} with contacts, ${r.inserted} new messages filed.</small>`
+  return `<span class="ok">Working</span> · ${when}<br><small>${r.conversations} chats checked${r.full ? ' (full sync)' : ''}, ${r.matched} with contacts, ${r.inserted} new messages filed.${r.failed ? ` ${r.failed} chats skipped: ${escapeHtml(r.warning || '')}` : ''}</small>`
 }
 
 function escapeHtml(s) {
