@@ -316,12 +316,111 @@ function splitBrLineBlocks(doc: Document) {
   }
 }
 
+/**
+ * Claude (and other chat apps) put a whole message in one block with
+ * white-space: pre-wrap and real newlines. ProseMirror turns that into ONE
+ * paragraph with line breaks, so "1. List" then numbers the entire email and
+ * "1. Final export" lines never become a list. Split such blocks into real
+ * paragraphs: a blank line starts a new paragraph, a single newline stays a
+ * line break.
+ */
+function splitPreWrapBlocks(doc: Document) {
+  const blocks = Array.from(doc.body.querySelectorAll('p, div, span')).filter((el) => {
+    if (el.closest('pre, code, table')) return false
+    if (!/white-space:\s*pre(-wrap|-line)?\b/i.test(el.getAttribute('style') ?? '')) return false
+    if (Array.from(el.children).some((c) => BLOCK_TAGS.has(c.tagName))) return false
+    return (el.textContent ?? '').includes('\n')
+  })
+  for (const el of blocks) {
+    if (!el.isConnected) continue
+    // Lines of child nodes, splitting text nodes at each newline.
+    const lines: Node[][] = [[]]
+    for (const child of Array.from(el.childNodes)) {
+      if (child.nodeType === 3) {
+        const parts = (child.textContent ?? '').replace(/\r\n?/g, '\n').split('\n')
+        parts.forEach((part, i) => {
+          if (i > 0) lines.push([])
+          if (part) lines[lines.length - 1].push(doc.createTextNode(part))
+        })
+      } else if (child.nodeType === 1 && (child as Element).tagName === 'BR') {
+        lines.push([])
+      } else {
+        lines[lines.length - 1].push(child)
+      }
+    }
+    const blank = (line: Node[]) => line.every((n) => (n.textContent ?? '').trim() === '' && !(n.nodeType === 1 && (n as Element).querySelector('img')))
+    const paras: Node[][][] = []
+    let cur: Node[][] = []
+    for (const line of lines) {
+      if (blank(line)) {
+        if (cur.length) paras.push(cur)
+        cur = []
+      } else {
+        cur.push(line)
+      }
+    }
+    if (cur.length) paras.push(cur)
+    if (paras.length < 2 && (paras[0]?.length ?? 0) < 2) continue
+    const frag = doc.createDocumentFragment()
+    for (const para of paras) {
+      const p = doc.createElement('p')
+      para.forEach((line, i) => {
+        if (i > 0) p.appendChild(doc.createElement('br'))
+        for (const n of line) p.appendChild(n)
+      })
+      frag.appendChild(p)
+    }
+    el.parentNode?.insertBefore(frag, el)
+    el.remove()
+  }
+}
+
 /** ProseMirror transformPastedHTML hook. Browser only (uses DOMParser). */
 export function normalisePastedHtml(html: string): string {
   if (typeof window === 'undefined' || typeof window.DOMParser === 'undefined') return html
   const doc = new window.DOMParser().parseFromString(html, 'text/html')
+  splitPreWrapBlocks(doc)
   convertWordLists(doc)
   splitBrLineBlocks(doc)
   convertTextMarkerBlocks(doc)
   return doc.body.innerHTML
+}
+
+// --- Pasted slice guard (ProseMirror transformPasted) -------------------------
+
+/** Minimal shape of a ProseMirror Fragment/Node, so this stays testable without the editor. */
+interface PMNodeLike {
+  type: { name: string }
+  childCount: number
+  child(index: number): PMNodeLike
+  content: PMFragmentLike
+}
+interface PMFragmentLike {
+  childCount: number
+  child(index: number): PMNodeLike
+}
+
+function countHardBreaks(node: PMNodeLike): number {
+  let n = 0
+  for (let i = 0; i < node.childCount; i += 1) if (node.child(i).type.name === 'hardBreak') n += 1
+  return n
+}
+
+/**
+ * When a paste is one list holding one item, and that item is several plain
+ * paragraphs (or one paragraph broken into lines), the "list" is a wrapper,
+ * not a list: the whole email lands as a single "1." item. Returns the item's
+ * paragraphs to paste instead, or null to keep the slice as it is. A single
+ * item with a nested list (a real list fragment) is left alone.
+ */
+export function unwrapWholePasteList<F extends PMFragmentLike>(content: F): F | null {
+  if (content.childCount !== 1) return null
+  const list = content.child(0)
+  if (list.type.name !== 'orderedList' && list.type.name !== 'bulletList') return null
+  if (list.childCount !== 1) return null
+  const item = list.child(0)
+  for (let i = 0; i < item.childCount; i += 1) if (item.child(i).type.name !== 'paragraph') return null
+  const lines = item.childCount === 1 ? countHardBreaks(item.child(0)) + 1 : item.childCount
+  if (item.childCount < 2 && lines < 3) return null
+  return item.content as unknown as F
 }

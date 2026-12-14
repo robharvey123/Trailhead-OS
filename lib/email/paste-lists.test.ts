@@ -48,3 +48,35 @@ describe('matchListMarker', () => {
     expect(matchListMarker('- ')).toBeNull()
   })
 })
+
+import { unwrapWholePasteList } from './paste-lists'
+
+type N = { type: { name: string }; childCount: number; child(i: number): N; content: N }
+function node(name: string, children: N[] = []): N {
+  const n = { type: { name }, childCount: children.length, child: (i: number) => children[i] } as N
+  n.content = n
+  return n
+}
+const frag = (...children: N[]) => node('fragment', children)
+const p = (...kids: N[]) => node('paragraph', kids)
+const text = () => node('text')
+const br = () => node('hardBreak')
+
+describe('unwrapWholePasteList', () => {
+  it('unwraps a whole email pasted as one list item of paragraphs', () => {
+    const item = node('listItem', [p(text()), p(text()), p(text())])
+    expect(unwrapWholePasteList(frag(node('orderedList', [item])))).toBe(item.content)
+  })
+
+  it('unwraps one item holding a paragraph broken into several lines', () => {
+    const item = node('listItem', [p(text(), br(), br(), text(), br(), text())])
+    expect(unwrapWholePasteList(frag(node('bulletList', [item])))).toBe(item.content)
+  })
+
+  it('keeps real lists: several items, a nested list, or a short single item', () => {
+    expect(unwrapWholePasteList(frag(node('orderedList', [node('listItem', [p(text())]), node('listItem', [p(text())])])))).toBeNull()
+    expect(unwrapWholePasteList(frag(node('bulletList', [node('listItem', [p(text()), node('bulletList', [node('listItem', [p(text())])])])])))).toBeNull()
+    expect(unwrapWholePasteList(frag(node('bulletList', [node('listItem', [p(text(), br(), text())])])))).toBeNull()
+    expect(unwrapWholePasteList(frag(p(text()), node('orderedList', [node('listItem', [p(text()), p(text())])])))).toBeNull()
+  })
+})
