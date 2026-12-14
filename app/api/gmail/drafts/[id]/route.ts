@@ -3,6 +3,7 @@ import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { updateDraft, deleteDraft, sendDraft, getDraft } from '@/lib/google/gmail'
 import { parseOutbound } from '../route'
 import { withMailbox } from '@/lib/google/mailbox-route'
+import { linkOutboundEmail } from '@/lib/google/link-outbound'
 
 async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { ok, response } = await getAuthenticatedSupabase()
@@ -53,11 +54,19 @@ async function handlePOST(request: NextRequest, { params }: { params: Promise<{ 
 
     const splitAddrs = (v: unknown) => (typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : [])
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+    const link = await linkOutboundEmail(auth.supabase, {
+      accountId: str(body.account_id),
+      contactId: str(body.contact_id),
+      threadId: sent.threadId ?? null,
+      to: str(body.to),
+      cc: str(body.cc),
+      selfEmails: [auth.user.email ?? ''],
+    })
     await auth.supabase.from('email_logs').insert({
       gmail_message_id: sent.id ?? null,
       gmail_thread_id: sent.threadId ?? null,
-      account_id: str(body.account_id),
-      contact_id: str(body.contact_id),
+      account_id: link.account_id,
+      contact_id: link.contact_id,
       direction: 'outbound',
       from_address: auth.user.email ?? '',
       to_addresses: splitAddrs(body.to),
