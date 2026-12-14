@@ -131,6 +131,7 @@ export async function PATCH(
   if (body.country !== undefined) patch.country = sanitizeText(body.country)
   if (body.channel !== undefined) patch.channel = sanitizeText(body.channel)
   if (body.website !== undefined) patch.website = sanitizeText(body.website)
+  if (body.linkedin_url !== undefined) patch.linkedin_url = sanitizeText(body.linkedin_url)
   if (body.notes !== undefined) patch.notes = sanitizeText(body.notes)
   if (body.tags !== undefined) patch.tags = sanitizeStringArray(body.tags)
 
