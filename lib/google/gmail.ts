@@ -105,6 +105,18 @@ export interface OutboundMessage {
   attachments?: OutboundAttachment[]
 }
 
+const CRLF = '\r\n'
+
+/** Split base64 into 76-char lines (RFC 2045). */
+function wrapBase64(b64: string): string {
+  return b64.replace(/(.{76})(?=.)/g, `$1${CRLF}`)
+}
+
+/** UTF-8 text body -> line-wrapped base64, safe for any MIME parser. */
+export function encodeBodyBase64(body: string): string {
+  return wrapBase64(Buffer.from(body, 'utf8').toString('base64'))
+}
+
 /**
  * Build a base64url-encoded RFC822 message from an outbound payload. Shared by
  * the send path AND the drafts path so both produce identical MIME.
@@ -126,19 +138,24 @@ export function buildRawMessage(opts: OutboundMessage): { raw: string; html: str
   const { html, text } = composeOutboundEmail(opts.body)
 
   // text/plain + text/html as a multipart/alternative block (clients pick HTML,
-  // spam filters + accessibility get the text version).
+  // spam filters + accessibility get the text version). Each part is base64
+  // encoded with CRLF line endings: raw 8-bit bodies with mixed \n / \r\n
+  // endings (signatures pasted from editors carry \r\n) were mangled in
+  // transit, so iPhone Mail showed the HTML source instead of rendering it.
   const altBoundary = `alt_${randomUUID()}`
   const altBlock = [
     `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
     '',
     `--${altBoundary}`,
     'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
     '',
-    text,
+    encodeBodyBase64(text),
     `--${altBoundary}`,
     'Content-Type: text/html; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
     '',
-    html,
+    encodeBodyBase64(html),
     `--${altBoundary}--`,
   ]
 
@@ -161,13 +178,13 @@ export function buildRawMessage(opts: OutboundMessage): { raw: string; html: str
         'Content-Transfer-Encoding: base64',
         `Content-Disposition: attachment; filename="${a.filename}"`,
         '',
-        a.dataBase64.replace(/(.{76})/g, '$1\n')
+        wrapBase64(a.dataBase64.replace(/\s+/g, ''))
       )
     }
     parts.push(`--${mixed}--`)
-    message = parts.join('\n')
+    message = parts.join(CRLF)
   } else {
-    message = [...headers, ...altBlock].join('\n')
+    message = [...headers, ...altBlock].join(CRLF)
   }
 
   const raw = Buffer.from(message)
