@@ -101,9 +101,9 @@ async function firePendingSend(payload: ComposePayload) {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, thread_id: payload.thread_id, in_reply_to: payload.in_reply_to }),
       }).catch(() => {})
-      await fetch(`/api/gmail/drafts/${payload.draftId}`, json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, account_id: payload.account_id }))
+      await fetch(`/api/gmail/drafts/${payload.draftId}`, json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, account_id: payload.account_id, contact_id: payload.contact_id }))
     } else {
-      await fetch('/api/gmail/send', json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, reply_to_message_id: payload.thread_id, account_id: payload.account_id }))
+      await fetch('/api/gmail/send', json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, reply_to_message_id: payload.thread_id, account_id: payload.account_id, contact_id: payload.contact_id }))
     }
   } finally {
     pendingSend = null
@@ -604,7 +604,7 @@ export default function InboxClient({
         payload: {
           to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject,
           body_html: payload.body, attachments: payload.attachments,
-          in_reply_to: payload.thread_id, account_id: payload.account_id,
+          in_reply_to: payload.thread_id, account_id: payload.account_id, contact_id: payload.contact_id,
         },
         send_at: sendAtIso,
       })
