@@ -4,8 +4,8 @@ import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import Link from '@tiptap/extension-link'
-import { DOMParser as PMDOMParser, type Slice } from '@tiptap/pm/model'
-import { normalisePastedHtml, plainTextToListHtml } from '@/lib/email/paste-lists'
+import { DOMParser as PMDOMParser, Slice } from '@tiptap/pm/model'
+import { normalisePastedHtml, plainTextToListHtml, unwrapWholePasteList } from '@/lib/email/paste-lists'
 
 /**
  * Headless TipTap rich-text editor for ComposeModal. Client-only
@@ -34,6 +34,12 @@ export default function RichTextEditor({
       // MsoListParagraph markup, and "- item" / "1. item" plain text. Copies
       // from inside this editor (data-pm-slice) are already clean.
       transformPastedHTML: (html) => (html.includes('data-pm-slice') ? html : normalisePastedHtml(html)),
+      // A whole multi-paragraph paste wrapped in one list item (seen copying
+      // an email out of Claude) is unwrapped back into plain paragraphs.
+      transformPasted: (slice) => {
+        const content = unwrapWholePasteList(slice.content)
+        return content ? Slice.maxOpen(content) : slice
+      },
       clipboardTextParser: (text, $context, plain, view) => {
         const html = plain ? null : plainTextToListHtml(text)
         // Returning nothing falls through to ProseMirror's default plain-text paste.
