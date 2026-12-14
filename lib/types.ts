@@ -222,6 +222,8 @@ export interface GoogleTokens {
   gmail_history_id?: string | null
   gmail_synced_at?: string | null
   gmail_sync_error?: string | null
+  /** False = calendar-only. Mail syncs from each person's earliest connection with this on (20261214180000). */
+  mail_sync?: boolean | null
   created_at: string
   updated_at: string
 }

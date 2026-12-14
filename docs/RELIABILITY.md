@@ -37,3 +37,12 @@ Run tests locally before merging while Actions is locked.
 
 - **Supabase daily backups (Pro):** Dashboard > Database > Backups, 7 days kept. Restoring replaces the whole database.
 - **Off-site export:** each table is a JSON array under `tables.<name>`. Reload with `insert ... select * from json_populate_recordset(null::public.<table>, '<json>')` per table, parents first (accounts, contacts, then invoices, then invoice_payments).
+
+## Gmail sync safeguards (PR for 14 Dec 2026 inbox loss)
+
+- Mail syncs from one Google connection per person: the earliest with `google_tokens.mail_sync` on. Extra accounts connected for calendars are calendar-only.
+- Every stored message carries `email_logs.mailbox_token_id`; reconcile, audit and "gone" handling only touch rows of the connection being synced.
+- Rolling audit: up to 500 messages a run, least recently checked first (`labels_checked_at`), each re-checked against Gmail at least daily. Wrong labels, including mail wrongly moved out of the inbox, self-heal.
+- Gap fill: any message in Gmail's inbox that was never stored is fetched on the next run.
+- Mass-delete breaker: if more than 25 messages (or over half of those checked) come back "not found" in one run, nothing is removed and an alert email goes out.
+- Alerts: a mailbox that fails, or has no clean run for 30 minutes, emails an alert (at most hourly per error).

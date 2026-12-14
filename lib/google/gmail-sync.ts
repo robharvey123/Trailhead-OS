@@ -7,6 +7,8 @@ import { extractBodies, collectAttachments } from './gmail'
 import { buildAutolinkMaps, determineLink, parseAddress, parseAddressList } from './autolink'
 import { applyInboundApprovalReplies } from '@/lib/db/approvals'
 import { dispatchNewMailPush, type NewMailPushItem } from '@/lib/push/email'
+import { reportError } from '@/lib/monitoring/errors'
+import { LABEL_RECHECK_MS, goneLabels, goneLimitExceeded, isStalled, mailSyncTokens } from './gmail-sync-guards'
 
 export interface SyncResult {
   /** 'history' = incremental from the stored cursor; 'window' = date-window scan. */
@@ -20,11 +22,18 @@ export interface SyncResult {
   remaining: number
   /** Set when the Google account's refresh token is dead — sync did nothing; reconnect needed. */
   reconnectRequired?: boolean
+  /** Stored messages whose labels were re-checked against Gmail by the rolling audit. */
+  audited?: number
+  /** Messages Gmail no longer has that were taken out of the inbox this run. */
+  gone?: number
+  /** Set when this connection is calendar-only, so no mail was synced. */
+  mailSyncOff?: boolean
 }
 
 type SyncState = Pick<GoogleTokens, 'id'> & {
   gmail_history_id?: string | null
   gmail_synced_at?: string | null
+  mail_sync?: boolean | null
 }
 
 type Supabase = ReturnType<typeof createClient>
@@ -188,16 +197,23 @@ export async function syncMailbox({
   // Whose mailbox the rows belong to.
   const mailboxUserId = token.user_id ?? null
   const isOwnerMailbox = token.id === ownerToken?.id
-  // Reconcile only this mailbox's rows. (Rows with no owner are the owner's
-  // legacy mail, backfilled by 20261208140000; new ones are outbound sends.)
-  const scopeToMailbox = <Q extends { eq: (c: string, v: string) => Q; is: (c: string, v: null) => Q }>(q: Q): Q =>
-    mailboxUserId ? q.eq('mailbox_user_id', mailboxUserId) : q.is('mailbox_user_id', null)
+  const empty = (mode: SyncResult['mode']): SyncResult => ({ mode, scanned: 0, inserted: 0, skipped: 0, updated: 0, remaining: 0 })
+
+  // One mailbox per person. An extra Google account connected for its calendar
+  // must never sync mail: its rows would share mailbox_user_id with the main
+  // mailbox, and each mailbox's reconcile would trash the other's inbox.
+  if (!mailSyncTokens(tokens).some((t) => t.id === token.id)) {
+    console.log(`[gmail-sync] ${token.email}: mail sync off (calendar-only connection), skipped`)
+    return { ...empty('history'), mailSyncOff: true }
+  }
+
+  // Reconcile and audit only rows this connection stored. Two mailboxes can
+  // belong to one person, so the person (mailbox_user_id) is not enough.
+  const scopeToMailbox = <Q extends { eq: (c: string, v: string) => Q }>(q: Q): Q => q.eq('mailbox_token_id', token.id)
 
   const selfEmails = tokens.map((t) => t.email).filter(Boolean) as string[]
   // One OAuth client for the whole run: one token lookup, one refresh at most.
   const gmail = google.gmail({ version: 'v1', auth: await getAuthenticatedClientForToken(token) })
-
-  const empty = (mode: SyncResult['mode']): SyncResult => ({ mode, scanned: 0, inserted: 0, skipped: 0, updated: 0, remaining: 0 })
 
   try {
     // ---- 1. Work out what to fetch -------------------------------------------
@@ -232,6 +248,20 @@ export async function syncMailbox({
       toCheck = await listIds(gmail, `after:${Math.floor(afterMs / 1000)} -in:drafts -in:spam`, max, true)
     }
 
+    // ---- 1b. Gmail's inbox and unread lists ---------------------------------
+    // Used twice: any inbox message we have never stored is fetched (closes
+    // gaps the history cursor missed), and any row we show as inbox/unread that
+    // Gmail does not is refreshed (reconcile, step 4b).
+    let gmailInbox: Set<string> | null = null
+    let gmailUnread: Set<string> | null = null
+    if (Date.now() < deadline - 15_000) {
+      const [inboxIds, unreadIds] = await Promise.all([listIds(gmail, 'in:inbox', 10_000), listIds(gmail, 'is:unread', 10_000)])
+      gmailInbox = new Set(inboxIds)
+      gmailUnread = new Set(unreadIds)
+      const seen = new Set(toCheck)
+      for (const id of inboxIds.slice(0, 2_000)) if (!seen.has(id)) toCheck.push(id)
+    }
+
     // ---- 2. Split into new vs already stored ---------------------------------
     const knownIds = [...new Set([...toCheck, ...labelChanges.keys(), ...deletedIds])]
     const stored = new Map<string, { is_unread: boolean; is_starred: boolean; labels: string[] }>()
@@ -240,6 +270,8 @@ export async function syncMailbox({
       const { data, error } = await supabase
         .from('email_logs')
         .select('gmail_message_id, is_unread, is_starred, labels')
+        // Rows with no connection yet are messages the OS itself sent from this mailbox.
+        .or(`mailbox_token_id.eq.${token.id},mailbox_token_id.is.null`)
         .in('gmail_message_id', chunk)
       if (error) throw new Error(error.message)
       for (const r of data ?? []) {
@@ -291,6 +323,8 @@ export async function syncMailbox({
             gmail_message_id: id,
             gmail_thread_id: msg.threadId ?? null,
             mailbox_user_id: mailboxUserId,
+            mailbox_token_id: token.id,
+            labels_checked_at: new Date().toISOString(),
             account_id: link.account_id,
             contact_id: link.contact_id,
             match_method: link.method,
@@ -345,31 +379,37 @@ export async function syncMailbox({
       if (cur.is_unread === nextUnread && cur.is_starred === nextStarred && labelsEqual(cur.labels, labelIds)) return
       const { error } = await supabase
         .from('email_logs')
-        .update({ is_unread: nextUnread, is_starred: nextStarred, labels: labelIds })
+        .update({ is_unread: nextUnread, is_starred: nextStarred, labels: labelIds, mailbox_token_id: token.id })
         .eq('gmail_message_id', id)
       if (error) console.error(`[gmail-sync] label update ${id} failed:`, error.message)
       else updated++
     }
 
-    // Gone from Gmail for good: keep the record (CRM history) but take it out of every folder.
-    const markGone = async (id: string) => {
+    // Gone from Gmail for good: keep the record (CRM history) but take it out
+    // of every folder. Collected first and applied at the end of the run, so a
+    // run that suddenly finds hundreds "gone" can be stopped (see guards).
+    const goneIds = new Set<string>()
+    let checkedForGone = 0
+    const markGone = (id: string) => {
       const cur = stored.get(id)
-      if (cur && !cur.labels.includes('TRASH')) await applyLabels(id, [...cur.labels.filter((l) => l !== 'INBOX' && l !== 'UNREAD'), 'TRASH'])
+      if (cur && !cur.labels.includes('TRASH')) goneIds.add(id)
     }
     const refreshOne = async (id: string) => {
+      checkedForGone++
       try {
         const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'minimal' })
         await applyLabels(id, data.labelIds ?? [])
       } catch (err) {
         if (isInvalidGrant(err)) throw err
-        if (isHistoryExpired(err)) await markGone(id) // 404: deleted in Gmail
+        if (isHistoryExpired(err)) markGone(id) // 404: deleted in Gmail
       }
     }
 
     if (mode === 'history') {
       // History hands us the full label set after each change: no extra Gmail calls.
       for (const [id, labelIds] of labelChanges) await applyLabels(id, labelIds)
-      for (const id of deletedIds) await markGone(id)
+      checkedForGone += deletedIds.length
+      for (const id of deletedIds) markGone(id)
     } else {
       // Window scan: compare each stored message's labels, newest first, within the budget.
       const refresh = toCheck.filter((id) => stored.has(id))
@@ -381,11 +421,9 @@ export async function syncMailbox({
     // deleted elsewhere while sync was down (or before the cursor existed) would
     // stay unread here for ever. Two id lists from Gmail catch every such row.
     let reconciled = 0
-    if (Date.now() < deadline - 5_000) {
-      const [gmailInbox, gmailUnread] = await Promise.all([
-        listIds(gmail, 'in:inbox', 10_000).then((ids) => new Set(ids)),
-        listIds(gmail, 'is:unread', 10_000).then((ids) => new Set(ids)),
-      ])
+    if (gmailInbox && gmailUnread && Date.now() < deadline - 5_000) {
+      const inboxSet = gmailInbox
+      const unreadSet = gmailUnread
       const claimed: Array<{ gmail_message_id: string; is_unread: boolean; is_starred: boolean; labels: string[] | null }> = []
       for (let from = 0; ; from += 1000) {
         const { data, error } = await scopeToMailbox(
@@ -402,7 +440,7 @@ export async function syncMailbox({
       const stale = claimed.filter((r) => {
         const labels = r.labels ?? []
         if (labels.includes('TRASH')) return false
-        return (r.is_unread && !gmailUnread.has(r.gmail_message_id)) || (labels.includes('INBOX') && !gmailInbox.has(r.gmail_message_id))
+        return (r.is_unread && !unreadSet.has(r.gmail_message_id)) || (labels.includes('INBOX') && !inboxSet.has(r.gmail_message_id))
       })
       for (const r of stale) {
         stored.set(r.gmail_message_id, { is_unread: r.is_unread, is_starred: r.is_starred, labels: r.labels ?? [] })
@@ -410,6 +448,56 @@ export async function syncMailbox({
       const before = updated
       await mapPool(stale.map((r) => r.gmail_message_id), deadline, refreshOne)
       reconciled = updated - before
+    }
+
+    // ---- 4c. Rolling audit: re-check every stored message against Gmail ------
+    // Up to 500 a run, least recently checked first, each at most once a day.
+    // Catches anything the history cursor and reconcile cannot see, including
+    // mail wrongly taken out of the inbox (it comes back on the next check).
+    let audited = 0
+    if (Date.now() < deadline - 8_000) {
+      const { data: due, error } = await scopeToMailbox(
+        supabase
+          .from('email_logs')
+          .select('gmail_message_id, is_unread, is_starred, labels')
+          .not('gmail_message_id', 'is', null)
+          .or(`labels_checked_at.is.null,labels_checked_at.lt.${new Date(Date.now() - LABEL_RECHECK_MS).toISOString()}`)
+      )
+        .order('labels_checked_at', { ascending: true, nullsFirst: true })
+        .limit(500)
+      if (error) {
+        console.error('[gmail-sync] audit query failed:', error.message)
+      } else {
+        const rows = (due ?? []) as Array<{ gmail_message_id: string; is_unread: boolean; is_starred: boolean; labels: string[] | null }>
+        for (const r of rows) stored.set(r.gmail_message_id, { is_unread: r.is_unread, is_starred: r.is_starred, labels: r.labels ?? [] })
+        const ids = rows.map((r) => r.gmail_message_id)
+        audited = await mapPool(ids, deadline - 3_000, refreshOne)
+        const checked = ids.slice(0, audited)
+        for (let i = 0; i < checked.length; i += 300) {
+          const { error: stampErr } = await supabase
+            .from('email_logs')
+            .update({ labels_checked_at: new Date().toISOString() })
+            .eq('mailbox_token_id', token.id)
+            .in('gmail_message_id', checked.slice(i, i + 300))
+          if (stampErr) console.error('[gmail-sync] audit stamp failed:', stampErr.message)
+        }
+      }
+    }
+
+    // ---- 4d. Apply "gone", unless it looks like a mass deletion --------------
+    let gone = 0
+    if (goneIds.size > 0) {
+      if (goneLimitExceeded(goneIds.size, checkedForGone)) {
+        const msg = `Gmail sync for ${token.email}: ${goneIds.size} of ${checkedForGone} checked messages came back "not found". Nothing was removed from the inbox; this looks like the wrong mailbox or a Google outage, not real deletions.`
+        console.error(`[gmail-sync] ${msg}`)
+        await reportError(new Error(msg), { source: 'cron', route: 'gmail-sync', meta: { mailbox: token.email ?? token.id } })
+      } else {
+        for (const id of goneIds) {
+          const cur = stored.get(id)
+          if (cur) await applyLabels(id, goneLabels(cur.labels))
+        }
+        gone = goneIds.size
+      }
     }
 
     // ---- 5. Side effects ------------------------------------------------------
@@ -438,9 +526,9 @@ export async function syncMailbox({
     }
 
     console.log(
-      `[gmail-sync] ${mode}: scanned ${toCheck.length}, inserted ${inserted}, updated ${updated} (${reconciled} reconciled), remaining ${remaining}, failed ${failed}, ${Date.now() - startedAt}ms`
+      `[gmail-sync] ${token.email} ${mode}: scanned ${toCheck.length}, inserted ${inserted}, updated ${updated} (${reconciled} reconciled, ${audited} audited, ${gone} gone), remaining ${remaining}, failed ${failed}, ${Date.now() - startedAt}ms`
     )
-    return { mode, scanned: toCheck.length, inserted, updated, skipped: toCheck.length - toFetch.length, remaining }
+    return { mode, scanned: toCheck.length, inserted, updated, skipped: toCheck.length - toFetch.length, remaining, audited, gone }
   } catch (err) {
     if (isInvalidGrant(err)) {
       await markTokenNeedsReconnect(token.id)
@@ -468,10 +556,15 @@ export async function syncMailbox({
  */
 export async function syncAllMailboxes({ budgetMs = 45_000, sinceDays = 14 }: { budgetMs?: number; sinceDays?: number } = {}) {
   const supabase = createClient()
-  const { data, error } = await supabase.from('google_tokens').select('id, email, needs_reconnect').order('created_at', { ascending: true })
+  const { data, error } = await supabase
+    .from('google_tokens')
+    .select('id, email, user_id, created_at, needs_reconnect, mail_sync, gmail_synced_at')
+    .order('created_at', { ascending: true })
   if (error) throw new Error(error.message)
   const owner = await getOwnerToken()
-  const rows = ((data ?? []) as Array<{ id: string; email: string | null; needs_reconnect: boolean | null }>).filter((t) => !t.needs_reconnect)
+  type Row = { id: string; email: string | null; user_id: string | null; created_at: string; needs_reconnect: boolean | null; mail_sync?: boolean | null; gmail_synced_at?: string | null }
+  // Calendar-only connections are left out here (and refused by syncMailbox).
+  const rows = mailSyncTokens((data ?? []) as Row[]).filter((t) => !t.needs_reconnect)
   rows.sort((a, b) => (a.id === owner?.id ? -1 : b.id === owner?.id ? 1 : 0))
   const deadline = Date.now() + budgetMs
   const results: Array<{ email: string | null; result?: SyncResult; error?: string }> = []
@@ -486,6 +579,21 @@ export async function syncAllMailboxes({ budgetMs = 45_000, sinceDays = 14 }: { 
       results.push({ email: rows[i].email, result: await syncMailbox({ tokenId: rows[i].id, sinceDays, notify: true, budgetMs: slice }) })
     } catch (err) {
       results.push({ email: rows[i].email, error: errorMessage(err) })
+      // A failing mailbox doesn't fail the cron, so the cron monitor never sees it.
+      await reportError(err, { source: 'cron', route: 'gmail-sync', meta: { mailbox: rows[i].email ?? rows[i].id } })
+    }
+  }
+
+  // Stall check: a mailbox whose last clean sync is old (every run partial or
+  // failing) gets an alert, at most one an hour.
+  const { data: after } = await supabase.from('google_tokens').select('id, email, gmail_synced_at').in('id', rows.map((r) => r.id))
+  for (const t of (after ?? []) as Array<{ id: string; email: string | null; gmail_synced_at: string | null }>) {
+    if (isStalled(t.gmail_synced_at)) {
+      await reportError(new Error(`Gmail sync for ${t.email ?? t.id} has not completed a clean run since ${t.gmail_synced_at}`), {
+        source: 'cron',
+        route: 'gmail-sync',
+        meta: { mailbox: t.email ?? t.id, stalled: true },
+      })
     }
   }
   return { mailboxes: results }
