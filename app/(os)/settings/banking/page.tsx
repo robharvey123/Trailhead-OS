@@ -1,6 +1,7 @@
 import { PayPalConnection } from '@/components/os/PayPalSettings'
 import RemittanceAccountsSection from '@/components/os/RemittanceAccountsSection'
 import { RevolutConnection } from '@/components/os/RevolutSettings'
+import { StripeConnection } from '@/components/os/StripeSettings'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { Field, SettingsPill } from '@/components/os/settings/SettingsCard'
 import SettingsForm from '@/components/os/settings/SettingsForm'
@@ -10,6 +11,7 @@ import { getPayPalStatus } from '@/lib/paypal/sync'
 import { revolutIsSandbox } from '@/lib/revolut/client'
 import { getRevolutStatus } from '@/lib/revolut/sync'
 import { requireSettingsAdmin } from '@/lib/settings/guard'
+import { getStripeStatus } from '@/lib/stripe/sync'
 import { saveSettings } from '../actions'
 
 export const metadata = { title: 'Banking settings' }
@@ -17,12 +19,22 @@ export const dynamic = 'force-dynamic'
 
 export default async function BankingSettingsPage() {
   const { supabase } = await requireSettingsAdmin()
-  const [company, remittanceAccounts, revolut, paypal] = await Promise.all([
+  const [company, remittanceAccounts, revolut, paypal, stripe] = await Promise.all([
     getCompanySettings(supabase),
     listRemittanceAccounts(supabase).catch(() => []),
     getRevolutStatus().catch(() => null),
     getPayPalStatus().catch(() => null),
+    getStripeStatus().catch(() => null),
   ])
+  const stripePill = !stripe?.configured
+    ? { tone: 'grey' as const, text: 'Not set up' }
+    : stripe.mode === 'test'
+      ? { tone: 'amber' as const, text: 'Test mode' }
+      : stripe.lastSyncError
+        ? { tone: 'amber' as const, text: 'Sync failing' }
+        : stripe.lastSyncedAt
+          ? { tone: 'green' as const, text: 'Connected' }
+          : { tone: 'amber' as const, text: 'Not synced yet' }
   const paypalPill = !paypal?.configured
     ? { tone: 'grey' as const, text: 'Not set up' }
     : paypal.lastSyncError
@@ -103,6 +115,19 @@ export default async function BankingSettingsPage() {
           webhookConfigured={Boolean(paypal?.webhookConfigured)}
           lastSyncedAt={paypal?.lastSyncedAt ?? null}
           lastSyncError={paypal?.lastSyncError ?? null}
+        />
+      </SettingsCard>
+
+      <SettingsCard
+        title="Stripe"
+        description="Your Stripe balance as a bank account in Books. Card payments come in gross, Stripe fees go to bank charges, and payouts to Revolut are transfers, not income."
+        status={<SettingsPill tone={stripePill.tone}>{stripePill.text}</SettingsPill>}
+      >
+        <StripeConnection
+          mode={stripe?.mode ?? null}
+          webhookConfigured={Boolean(stripe?.webhookConfigured)}
+          lastSyncedAt={stripe?.lastSyncedAt ?? null}
+          lastSyncError={stripe?.lastSyncError ?? null}
         />
       </SettingsCard>
     </div>

@@ -32,6 +32,10 @@ export interface InvoiceBundle {
   directDebit: { chargeDate: string | null } | null
   /** PayPal is offered to clients on the online invoice (live mode, switch on). Mentioned in the email and PDF. */
   paypal?: boolean
+  /** Card is offered to clients on the online invoice. */
+  card?: boolean
+  /** Who takes the card for a client: Stripe (adds Apple Pay and Google Pay) or Revolut. */
+  cardProvider?: 'stripe' | 'revolut' | null
   /** False when this invoice hides bank details because card or PayPal is offered instead. */
   bankTransfer?: boolean
 }
@@ -74,6 +78,8 @@ export async function loadInvoiceBundle(invoice: Invoice, client: SupabaseClient
     balance,
     directDebit,
     paypal: options?.paypal ?? false,
+    card: options?.card ?? false,
+    cardProvider: options?.cardProvider ?? null,
     bankTransfer: options?.bankTransfer ?? true,
   }
 }

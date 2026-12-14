@@ -16,6 +16,7 @@ import { formatMoney } from '@/lib/money'
 import type { CompanySettings, CompanyBankAccount } from '@/lib/company-settings'
 import type { InvoiceBundle } from '@/lib/invoices/bundle'
 import { invoiceNumberLabel } from '@/lib/invoices/revision-rules'
+import { payOnlineSentence } from '@/lib/invoices/payment-wording'
 
 const styles = StyleSheet.create({
   page: {
@@ -251,6 +252,8 @@ function InvoiceDocument({
   remittanceAccounts = [],
   payUrl = null,
   paypal = false,
+  card = true,
+  cardProvider = null,
   bankTransfer = true,
 }: {
   invoice: Invoice
@@ -265,6 +268,10 @@ function InvoiceDocument({
   payUrl?: string | null
   /** PayPal is offered on the online invoice. */
   paypal?: boolean
+  /** Card is offered on the online invoice. */
+  card?: boolean
+  /** Stripe adds Apple Pay and Google Pay to card. */
+  cardProvider?: 'stripe' | 'revolut' | null
   /** False hides the bank details: the invoice asks for card or PayPal instead. */
   bankTransfer?: boolean
 }) {
@@ -422,7 +429,7 @@ function InvoiceDocument({
             <View style={styles.payBox}>
               <View>
                 <Text style={styles.payTitle}>Pay {formatMoney(amountDue, currency)} online</Text>
-                <Text style={styles.paySub}>{!bankTransfer ? (paypal ? 'Pay securely by card or PayPal.' : 'Pay securely by card.') : paypal ? 'Bank transfer details with copy buttons, or pay by card or PayPal.' : 'Bank transfer details with copy buttons, or pay by card.'}</Text>
+                <Text style={styles.paySub}>{payOnlineSentence({ bankTransfer, card, cardProvider, paypal })}</Text>
               </View>
               <Link src={payUrl} style={styles.payButton}>
                 Pay now
@@ -557,12 +564,14 @@ export async function renderInvoicePdf(
   payments: InvoicePayment[] = [],
   remittanceAccounts: RemittanceAccount[] = [],
   payUrl: string | null = null,
-  options: { paypal?: boolean; bankTransfer?: boolean } = {}
+  options: { paypal?: boolean; card?: boolean; cardProvider?: 'stripe' | 'revolut' | null; bankTransfer?: boolean } = {}
 ) {
   return renderToBuffer(
     <InvoiceDocument
       payUrl={payUrl}
       paypal={Boolean(options.paypal)}
+      card={options.card !== false}
+      cardProvider={options.cardProvider ?? null}
       bankTransfer={options.bankTransfer !== false}
       invoice={invoice}
       contact={contact}
@@ -588,6 +597,6 @@ export function renderInvoiceBundlePdf(bundle: InvoiceBundle, payUrl: string | n
     bundle.payments,
     bundle.remittanceAccounts,
     payUrl,
-    { paypal: Boolean(bundle.paypal), bankTransfer: bundle.bankTransfer !== false }
+    { paypal: Boolean(bundle.paypal), card: Boolean(bundle.card), cardProvider: bundle.cardProvider ?? null, bankTransfer: bundle.bankTransfer !== false }
   )
 }

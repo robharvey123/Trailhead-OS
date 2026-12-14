@@ -65,6 +65,10 @@
       "schedule": "40 * * * *"
     },
     {
+      "path": "/api/cron/stripe-sync",
+      "schedule": "50 * * * *"
+    },
+    {
       "path": "/api/cron/books-reports",
       "schedule": "30 6 * * *"
     },

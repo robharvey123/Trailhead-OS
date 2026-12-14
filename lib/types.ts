@@ -791,7 +791,7 @@ export interface Invoice {
   deleted_at?: string | null
 }
 
-export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'paypal_checkout' | 'revoked' | 'paid' | 'revised'
+export type InvoiceEventType = 'published' | 'sent' | 'viewed' | 'reminder' | 'card_checkout' | 'paypal_checkout' | 'stripe_checkout' | 'revoked' | 'paid' | 'revised'
 export type InvoiceReminderStage = 'pre_due' | 'due' | 'overdue_7' | 'overdue_14' | 'overdue_30' | 'manual'
 
 export interface InvoiceEvent {

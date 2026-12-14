@@ -10,10 +10,15 @@ import { formatMoney } from '@/lib/money'
 import { renderInvoiceBundlePdf } from '@/lib/pdf/InvoicePDF'
 import { OUR_CHARGES_LINE } from '@/lib/remittance'
 import { bankTransferRows } from '@/lib/invoices/bank'
+import { onlineMethods, payOnlineSentence, type PaymentWordingInput } from '@/lib/invoices/payment-wording'
 import { supabaseService } from '@/lib/supabase/service'
 import { formatInvoiceDate } from '@/lib/invoices/schedule'
 import type { Invoice, InvoiceReminderStage } from '@/lib/types'
 import { invoiceNumberLabel } from '@/lib/invoices/revision-rules'
+
+function wordingOf(bundle: InvoiceBundle): PaymentWordingInput {
+  return { bankTransfer: bundle.bankTransfer !== false, card: Boolean(bundle.card), cardProvider: bundle.cardProvider ?? null, paypal: Boolean(bundle.paypal) }
+}
 
 /**
  * Client-facing invoice emails: the first send and every reminder. One
@@ -59,7 +64,7 @@ export function buildInvoiceEmailHtml(input: { message: string; bundle: InvoiceB
           <a href="${escapeHtml(payUrl)}" style="display:inline-block;padding:13px 28px;font-weight:600;font-size:15px;color:${BRAND.paper};text-decoration:none;border-radius:999px">View and pay invoice</a>
         </td></tr>
       </table>
-      <p style="margin:0;font-size:12px;color:${BRAND.slate}">${bundle.bankTransfer === false ? `Pay securely by ${bundle.paypal ? 'card or PayPal' : 'card'}.` : `Bank details with copy buttons, plus ${bundle.paypal ? 'card or PayPal' : 'card payment'} if you prefer.`} Link: ${escapeHtml(payUrl)}</p>`
+      <p style="margin:0;font-size:12px;color:${BRAND.slate}">${escapeHtml(payOnlineSentence(wordingOf(bundle)))} Link: ${escapeHtml(payUrl)}</p>`
     : payUrl
       ? `<p style="margin:14px 0 0"><a href="${escapeHtml(payUrl)}" style="color:${BRAND.blueInk}">View invoice online</a></p>`
       : ''
@@ -120,7 +125,11 @@ function buildInvoiceEmailText(message: string, bundle: InvoiceBundle, payUrl: s
     const { rows } = bankTransferRows(bundle)
     if (rows.length > 0) lines.push('', `Pay by bank transfer, in ${currency}:`, ...rows.map(([k, v]) => `${k}: ${v}`))
   }
-  if (payUrl) lines.push('', `View and pay online (${bundle.bankTransfer === false ? '' : 'bank details or '}${bundle.paypal ? 'card or PayPal' : 'card'}): ${payUrl}`)
+  if (payUrl) {
+    const alts = onlineMethods(wordingOf(bundle))
+    const how = [bundle.bankTransfer === false ? null : 'bank details', alts].filter(Boolean).join(', or ')
+    lines.push('', `View and pay online${how ? ` (${how})` : ''}: ${payUrl}`)
+  }
   return lines.join('\n')
 }
 

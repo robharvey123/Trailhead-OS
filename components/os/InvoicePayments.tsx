@@ -12,7 +12,7 @@ import { roundMoney, type InvoicePayment, type InvoicePaymentMethod, type Invoic
 
 const METHOD_LABELS: Record<InvoicePaymentMethod, string> = {
   bank_transfer: 'Bank transfer',
-  stripe: 'Stripe',
+  stripe: 'Card (Stripe)',
   card: 'Card',
   cash: 'Cash',
   cheque: 'Cheque',
