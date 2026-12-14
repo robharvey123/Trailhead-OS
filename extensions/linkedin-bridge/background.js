@@ -25,6 +25,8 @@ const DEFAULT_CONFIG = {
   resetSyncToken: false,
   maxFetchesPerRun: 12,
   fullSyncPages: 3,
+  // The OS turns this on and sends the details (see lib/messaging/linkedin/bridge.ts).
+  connections: { enabled: false },
 }
 const X_LI_TRACK = JSON.stringify({
   clientVersion: '1.13.40953',
@@ -346,9 +348,25 @@ async function run({ manual = false } = {}) {
       inserted += r.inserted || 0
     }
 
+    // Your connections list, a few pages a run, so the OS can match contacts to profiles.
+    let connections = null
+    try {
+      connections = await readConnections(csrf, meBody, config)
+    } catch (err) {
+      if (err instanceof LoggedOut) throw err
+      connections = { warning: err.message || String(err) }
+    }
+    if (connections?.config) config = { ...config, ...connections.config, queryIds: { ...config.queryIds, ...(connections.config.queryIds || {}) } }
+    if (connections?.config) await set({ config })
+
     await reschedule(config.pollMinutes)
     if (failed && !fetched) throw new Error(lastFailure)
-    await log({ ok: true, conversations: conversations.length, matched: synced.matched || 0, fetched, inserted, full, failed, ...(failed ? { warning: lastFailure } : {}) })
+    await log({ ok: true, conversations: conversations.length, matched: synced.matched || 0, fetched, inserted, full,
+      failed,
+      connectionsRead: connections?.read || 0,
+      connectionsDone: !!connections?.done,
+      ...(failed || connections?.warning ? { warning: [failed ? lastFailure : null, connections?.warning ? `Connections: ${connections.warning}` : null].filter(Boolean).join(' · ') } : {}),
+    })
   } catch (err) {
     if (err instanceof LoggedOut) {
       const { reportedLogout } = await get('reportedLogout')
@@ -365,6 +383,49 @@ async function run({ manual = false } = {}) {
     if ((await get('lastRun')).lastRun?.ok) await set({ reportedLogout: false })
     running = false
   }
+}
+
+/**
+ * Pages through your connections the way the My Network page does: the whole
+ * list once (a few pages per run, with pauses), then just the newest page once
+ * a day. Raw pages go to the OS, which reads names and profile links.
+ */
+async function readConnections(csrf, meBody, config) {
+  const c = config.connections || {}
+  if (!c.enabled || !c.path || !c.decorationId) return null
+  const now = Date.now()
+  let { connStart = 0, connDoneAt = 0, connCheckedAt = 0 } = await get(['connStart', 'connDoneAt', 'connCheckedAt'])
+  if (c.restart) {
+    connStart = 0
+    connDoneAt = 0
+  }
+  const refresh = !!connDoneAt
+  if (refresh && now - connCheckedAt < (c.refreshHours || 24) * 3600_000) return null
+
+  const size = c.pageSize || 40
+  const pages = refresh ? 1 : c.pagesPerRun || 4
+  let read = 0
+  let done = false
+  let reply = null
+  for (let i = 0; i < pages && !done; i++) {
+    await sleep(1500 + Math.random() * 2500)
+    const start = refresh ? 0 : connStart
+    const url = `${LI}${c.path}?decorationId=${c.decorationId}&count=${size}&q=search&sortType=RECENTLY_ADDED&start=${start}`
+    const page = await liGet(url, csrf, 'application/vnd.linkedin.normalized+json+2.1')
+    const n = (page?.data?.['*elements'] || page?.elements || page?.data?.elements || []).length
+    done = n < size
+    read += n
+    reply = await post({ type: 'connections', me: meBody, page, start, done: !refresh && done, refresh })
+    if (n > 0 && reply?.saved === 0) throw new Error('the OS could not read names from LinkedIn\'s connections page')
+    if (!refresh) connStart = done ? 0 : connStart + size
+    if (refresh) done = true
+  }
+  await set({
+    connStart,
+    connCheckedAt: now,
+    connDoneAt: refresh ? connDoneAt : done ? now : connDoneAt,
+  })
+  return { read, done: refresh || done, config: reply?.config || null }
 }
 
 async function reschedule(minutes) {
@@ -406,7 +467,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     return true
   }
   if (msg?.type === 'reset') {
-    set({ syncToken: '', helloAt: null, meCache: null, reportedLogout: false }).then(() => reply({ ok: true }))
+    set({ syncToken: '', helloAt: null, meCache: null, reportedLogout: false, connStart: 0, connDoneAt: 0, connCheckedAt: 0 }).then(() => reply({ ok: true }))
     return true
   }
   return false
