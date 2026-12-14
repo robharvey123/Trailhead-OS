@@ -50,6 +50,8 @@ export type ComposePayload = {
   thread_id?: string
   in_reply_to?: string
   account_id?: string | null
+  /** The CRM contact this email is to: the first recipient that is a known contact. */
+  contact_id?: string | null
   draftId?: string | null
 }
 
@@ -253,6 +255,9 @@ export default function ComposeModal({
     return [...preAttachments, ...fileAttachments]
   }
   function payloadFrom(L: { to: Recipient[]; cc: Recipient[]; bcc: Recipient[] }, attachments: PreAttachment[]): ComposePayload {
+    // File the sent mail under the contact it went to, so the contact's feed
+    // and "last touched" update straight away.
+    const contact = [...L.to, ...L.cc].map((r) => byEmail.get(r.email.toLowerCase())).find(Boolean) ?? null
     return {
       to: L.to.map((r) => r.email).join(','),
       cc: L.cc.map((r) => r.email).join(','),
@@ -262,7 +267,8 @@ export default function ComposeModal({
       attachments,
       thread_id: threadId,
       in_reply_to: inReplyTo,
-      account_id: accountId,
+      account_id: accountId ?? contact?.account_id ?? null,
+      contact_id: contact?.id ?? null,
       draftId: draftIdRef.current,
     }
   }
@@ -306,6 +312,7 @@ export default function ComposeModal({
         body: JSON.stringify({
           to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body,
           attachments: payload.attachments, reply_to_message_id: payload.thread_id, account_id: payload.account_id,
+          contact_id: payload.contact_id,
         }),
       })
       onSent(); onClose()

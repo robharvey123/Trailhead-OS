@@ -132,6 +132,45 @@ export async function sendWhatsApp(service: SupabaseClient, target: SendTarget, 
     conversationId = r.stored ? r.conversationId : null
   }
 
+  // Sent from a contact's page: make sure the chat is filed under that contact,
+  // so the message shows in their feed and counts as their last touch even when
+  // phone matching missed (a number saved in another format, a new chat).
+  if ('contactId' in target && conversationId) {
+    await linkChatToContact(service, conversationId, target.contactId, to.chatId, to.counterpart?.name ?? null).catch(() => {})
+  }
+
   const { data } = await service.from('whatsapp_messages').select('*').eq('wa_message_id', bridgeMessageKey(id)).maybeSingle()
   return { conversationId, message: (data as WhatsAppMessage | null) ?? null }
+}
+
+async function linkChatToContact(
+  service: SupabaseClient,
+  conversationId: string,
+  contactId: string,
+  chatId: string,
+  name: string | null,
+): Promise<void> {
+  const { data: parts } = await service
+    .from('whatsapp_participants')
+    .select('id, contact_id, wa_id, is_self')
+    .eq('conversation_id', conversationId)
+  const rows = (parts ?? []) as Array<{ id: string; contact_id: string | null; wa_id: string | null; is_self: boolean }>
+  if (rows.some((p) => p.contact_id === contactId)) return
+
+  // The counterpart row for this chat id, else the one unmatched non-self row of a 1:1.
+  const others = rows.filter((p) => !p.is_self && !p.contact_id)
+  const target = rows.find((p) => p.wa_id === chatId && !p.contact_id) ?? (others.length === 1 ? others[0] : null)
+  if (target) {
+    await service.from('whatsapp_participants').update({ contact_id: contactId }).eq('id', target.id)
+    return
+  }
+  const display = (name ?? chatId).trim()
+  await service.from('whatsapp_participants').insert({
+    conversation_id: conversationId,
+    contact_id: contactId,
+    wa_id: chatId,
+    display_name: display,
+    normalised_name: display.toLowerCase().replace(/\s+/g, ' '),
+    is_self: false,
+  })
 }
