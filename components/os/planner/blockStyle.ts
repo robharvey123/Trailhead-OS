@@ -18,7 +18,7 @@ export const BLOCK_STYLE: Record<BlockKind, { label: string; card: string; bar: 
     bar: 'bg-[var(--emerald)]',
   },
   client: {
-    label: 'Client',
+    label: 'Work',
     card: 'border-[color-mix(in_srgb,var(--blue)_35%,var(--bg))] bg-[color-mix(in_srgb,var(--blue)_8%,var(--bg))]',
     bar: 'bg-[var(--blue)]',
   },

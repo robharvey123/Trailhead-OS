@@ -23,7 +23,7 @@ const KIND_LABEL: Record<string, string> = {
   event: 'meeting',
   prep: 'prep',
   sales: 'sales block',
-  client: 'client block',
+  client: 'work block',
   task: 'task',
   admin: 'admin block',
   follow_up: 'follow-up',
@@ -67,8 +67,10 @@ How the plan is built (a fixed engine, which you can rerun with replan):
 1. Calendar meetings are fixed, with a ${settings.bufferMinutes}m gap after each and ${settings.prepMinutes}m prep before client calls.
 2. Lunch at ${settings.lunchStart} for ${settings.lunchMinutes}m.
 3. A protected sales block at ${settings.salesStart} for ${durationLabel(settings.salesMinutes)} for Engineer OS and MVP Cricket lead generation: follow-ups due, callbacks, the call queue and new leads. Sales is his priority, so protect it. Only meetings move it.
-4. Client blocks sized to retainer pace (hours left this month over work days left), then tasks by score: overdue, due today, priority, in progress, carried over from the last plan.
-5. Quick tasks batched into an admin block late in the day. Whatever doesn't fit goes on "Didn't fit".
+4. Timed follow-ups at their reminder time.
+5. The rest of the day goes in work blocks, one per live project or engagement (never a block per task). Retainers are sized to pace (hours left this month over work days left); other projects by the work due on them this week, most pressing first (overdue, due today, priority). Each block links to that project's task board and Rob picks the tasks there. Up to ${durationLabel(settings.clientBlockMax)} per block.
+6. A ${settings.adminMinutes}m admin and inbox block late in the day. Follow-ups with no free slot go on "Didn't fit".
+The planner does not schedule individual tasks. If Rob wants a specific job at a set time, add a pinned block for it.
 Working day ${settings.dayStart} to ${settings.dayEnd}, London time.
 
 Rules for changing the plan:

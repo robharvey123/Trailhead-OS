@@ -192,7 +192,6 @@ export async function loadCarriedTaskIds(supabase: SupabaseClient, userId: strin
 }
 
 async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: string, carried: Set<string> = new Set()): Promise<PlanTask[]> {
-  const weekOut = addDays(dateKey, 7)
   const { end } = dayBounds(dateKey)
   const { data, error } = await supabase
     .from('engagement_tasks')
@@ -201,9 +200,11 @@ async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: s
         'engagement:engagements(id, name, status), project:projects(id, name, status), contact:contacts(id, name), account:accounts(id, name)'
     )
     .in('status', ['backlog', 'in_progress', 'review'])
-    .or(`due_date.lte.${weekOut},priority.in.(urgent,high),status.eq.in_progress,remind_at.lt.${end}`)
+    // All open work: anything due or urgent sizes a project's block, the rest
+    // tells the planner which projects are live. Follow-ups come up on their day.
+    .or(`remind_at.is.null,remind_at.lt.${end}`)
     .order('due_date', { ascending: true, nullsFirst: false })
-    .limit(500)
+    .limit(800)
   if (error) throw new Error(error.message || 'Could not load tasks')
 
   return ((data ?? []) as unknown as TaskRow[])
@@ -227,6 +228,7 @@ async function loadTasks(supabase: SupabaseClient, user: PlannerUser, dateKey: s
         estimate: t.estimate_minutes,
         engagementId: t.engagement_id,
         engagementName: one(t.engagement)?.name ?? null,
+        projectId: one(t.project)?.id ?? null,
         projectName: one(t.project)?.name ?? null,
         labels,
         remindAt: t.remind_at ? minutesOnDay(t.remind_at, dateKey) : null,

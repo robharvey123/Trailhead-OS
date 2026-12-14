@@ -89,8 +89,8 @@ export function morningMessage(blocks: SummaryBlock[], overflowCount: number, da
   const meetings = sorted.filter((b) => b.kind === 'event')
   const sales = sorted.filter((b) => b.kind === 'sales')
   const clientMin = sorted.filter((b) => b.kind === 'client').reduce((n, b) => n + len(b), 0)
-  const tasks = sorted.filter((b) => b.kind === 'task' || b.kind === 'follow_up').length
-    + sorted.filter((b) => b.kind === 'admin').reduce((n, b) => n + b.items.length, 0)
+  const work = sorted.filter((b) => b.kind === 'client')
+  const followUps = sorted.filter((b) => b.kind === 'follow_up').length
 
   const bits: string[] = []
   if (meetings.length) bits.push(`${plural(meetings.length, 'meeting')}, first ${meetings[0].title} at ${at(meetings[0].start_at, dateKey)}`)
@@ -98,11 +98,14 @@ export function morningMessage(blocks: SummaryBlock[], overflowCount: number, da
     const s0 = sales[0]
     bits.push(sales.length === 1 ? `sales ${at(s0.start_at, dateKey)} to ${at(s0.end_at, dateKey)}` : `sales ${durationLabel(sales.reduce((n, b) => n + len(b), 0))} from ${at(s0.start_at, dateKey)}`)
   }
-  if (clientMin) bits.push(`${durationLabel(clientMin)} client time`)
-  if (tasks) bits.push(plural(tasks, 'task'))
+  if (clientMin) {
+    const names = [...new Set(work.map((b) => b.title))]
+    bits.push(`${durationLabel(clientMin)} work on ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`)
+  }
+  if (followUps) bits.push(plural(followUps, 'follow-up'))
   let body = bits.length ? `${bits.join(', ')}.` : 'A clear day. Nothing booked and nothing due.'
   body = body.charAt(0).toUpperCase() + body.slice(1)
-  if (overflowCount) body += ` ${overflowCount} didn't fit.`
+  if (overflowCount) body += ` ${plural(overflowCount, 'follow-up')} didn't fit.`
   return { title: 'Your day is planned', body }
 }
 

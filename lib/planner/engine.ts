@@ -7,12 +7,14 @@
 //   1. Calendar events, fixed, with a buffer after each
 //   2. Lunch, nudged if a meeting sits on it
 //   3. The protected sales block (Engineer OS, MVP Cricket): follow-ups due,
-//      the call queue and leads. Only a meeting can move it, never a task.
+//      the call queue and leads. Only a meeting can move it.
 //   4. Prep before meetings with a client, contact or call link, where free
 //   5. Timed follow-ups later in the day, at their time
-//   6. Client blocks sized to retainer pace, and tasks, by score, earliest first
-//   7. Small tasks batched into one admin block, as late as it fits
-// Anything left over goes to the overflow list.
+//   6. Work blocks: time for each live project or engagement, sized by
+//      retainer pace and the work due on it. Tasks are not scheduled one by
+//      one: the block links to that project's task board.
+//   7. One admin and inbox block, as late as it fits
+// Follow-ups that find no slot go to the overflow list.
 
 import { addDays, daysBetween, weekday } from '@/lib/tasks/dates'
 import type { EngagementTaskPriority, EngagementTaskStatus } from '@/lib/types'
@@ -64,6 +66,7 @@ export interface PlanTask {
   estimate: number | null
   engagementId: string | null
   engagementName: string | null
+  projectId?: string | null
   projectName: string | null
   labels: string[]
   /** Reminder time as minutes on the plan day; negative when it fell due on an earlier day. */
@@ -234,6 +237,98 @@ export function retainerMinutesToday(e: PlanEngagement, dateKey: string, workDay
   const remaining = (e.includedHours - e.usedHours) * 60
   if (remaining <= 0) return 0
   return remaining / workDaysLeft(dateKey, e.periodEnd, workDays)
+}
+
+/** Shortest work block worth having. */
+const WORK_MIN = 60
+
+interface WorkUnit {
+  key: string
+  name: string
+  href: string
+  engagementId: string | null
+  retainer: boolean
+  overdue: boolean
+  /** Minutes this workstream wants today. 0 = live but nothing pressing. */
+  need: number
+  score: number
+  detail: string
+}
+
+/**
+ * The day's workstreams: retainers (sized to pace) and every live project or
+ * engagement with open work, with how much time each needs today. A task on a
+ * retainer engagement counts towards that engagement, whatever project it sits in.
+ */
+function workUnits(input: EngineInput, candidates: PlanTask[], mine: PlanTask[], handled: Set<string>, warnings: string[]): WorkUnit[] {
+  const { settings: s, dateKey, myFirstName } = input
+  const retainers = new Map(input.engagements.map((e) => [e.id, e]))
+  type Group = { key: string; name: string; href: string; engagementId: string | null; open: PlanTask[]; inPlay: PlanTask[] }
+  const groups = new Map<string, Group>()
+  const groupFor = (t: PlanTask): Group | null => {
+    let g: Omit<Group, 'open' | 'inPlay'> | null = null
+    if (t.engagementId && retainers.has(t.engagementId)) {
+      const e = retainers.get(t.engagementId)!
+      g = { key: `e:${e.id}`, name: e.name, href: `/engagements/${e.id}/tasks`, engagementId: e.id }
+    } else if (t.projectId) {
+      g = { key: `p:${t.projectId}`, name: t.projectName ?? 'Project', href: `/projects/records/${t.projectId}?tab=tasks`, engagementId: t.engagementId }
+    } else if (t.engagementId) {
+      g = { key: `e:${t.engagementId}`, name: t.engagementName ?? 'Engagement', href: `/engagements/${t.engagementId}/tasks`, engagementId: t.engagementId }
+    }
+    if (!g) return null
+    const existing = groups.get(g.key)
+    if (existing) return existing
+    const made = { ...g, open: [], inPlay: [] }
+    groups.set(g.key, made)
+    return made
+  }
+  for (const e of input.engagements) groupFor({ engagementId: e.id } as PlanTask)
+  const inPlayIds = new Set(candidates.map((t) => t.id))
+  for (const t of mine) {
+    if (t.isFollowUp || handled.has(t.id)) continue
+    const g = groupFor(t)
+    if (!g) continue
+    g.open.push(t)
+    if (inPlayIds.has(t.id)) g.inPlay.push(t)
+  }
+
+  // Time already held for a workstream by a kept block counts towards today.
+  const keptByHref = new Map<string, number>()
+  for (const k of input.kept) {
+    if (k.kind !== 'client') continue
+    const href = k.items.find((i) => i.type === 'link')?.href ?? (k.engagementId ? `/engagements/${k.engagementId}/tasks` : '')
+    keptByHref.set(href, (keptByHref.get(href) ?? 0) + (k.end - k.start))
+  }
+
+  const out: WorkUnit[] = []
+  for (const g of groups.values()) {
+    const retainer = g.engagementId && g.key === `e:${g.engagementId}` ? retainers.get(g.engagementId) ?? null : null
+    if (!retainer && !g.open.length) continue
+    const work = g.inPlay.reduce((n, t) => n + taskMinutes(t, s), 0)
+    const pace = retainer ? retainerMinutesToday(retainer, dateKey, s.workDays) : 0
+    const need = Math.max(0, Math.max(work, pace) - (keptByHref.get(g.href) ?? 0))
+    const overdueN = g.open.filter((t) => t.dueDate && t.dueDate < dateKey).length
+    const todayN = g.open.filter((t) => t.dueDate === dateKey).length
+    const weekN = g.open.filter((t) => t.dueDate && t.dueDate > dateKey && t.dueDate <= addDays(dateKey, 7)).length
+    let score = Math.max(0, ...g.inPlay.map((t) => taskScore(t, dateKey, myFirstName))) + Math.min(20, g.inPlay.length * 3)
+    const bits: string[] = []
+    if (retainer) {
+      const left = Math.max(0, Math.round((retainer.includedHours - retainer.usedHours) * 10) / 10)
+      bits.push(`${left}h left of ${retainer.includedHours}h this month`)
+      const days = workDaysLeft(dateKey, retainer.periodEnd, s.workDays)
+      if (pace > s.clientBlockMax) {
+        warnings.push(`${retainer.name} is behind pace: ${left}h left with ${days} work day${days === 1 ? '' : 's'} in the month.`)
+        score += 20
+      }
+      if (pace > 0) score = Math.max(55, score)
+    }
+    if (overdueN) bits.push(`${overdueN} overdue`)
+    if (todayN) bits.push(`${todayN} due today`)
+    if (weekN) bits.push(`${weekN} due this week`)
+    if (!overdueN && !todayN && !weekN) bits.push(`${g.open.length} open task${g.open.length === 1 ? '' : 's'}`)
+    out.push({ key: g.key, name: g.name, href: g.href, engagementId: g.engagementId, retainer: Boolean(retainer && pace > 0), overdue: overdueN > 0, need, score, detail: bits.join(', ') })
+  }
+  return out.sort((a, b) => b.score - a.score || b.need - a.need || a.name.localeCompare(b.name))
 }
 
 function block(partial: Partial<PlannedBlock> & Pick<PlannedBlock, 'kind' | 'start' | 'end' | 'title'>): PlannedBlock {
@@ -422,147 +517,72 @@ export function planDay(input: EngineInput): EngineOutput {
     reserve(start, start + 15)
   }
 
-  // 6. Client blocks and tasks.
-  const small = work.filter((t) => s.adminThreshold > 0 && taskMinutes(t, s) < s.adminThreshold)
-  const smallIds = new Set(small.map((t) => t.id))
-  const big = work
-    .filter((t) => !smallIds.has(t.id))
-    .map((t) => ({ task: t, minutes: taskMinutes(t, s), score: taskScore(t, dateKey, myFirstName) }))
-    .sort((a, b) => b.score - a.score || a.task.title.localeCompare(b.task.title))
-
-  type Unit =
-    | { kind: 'task'; task: PlanTask; minutes: number; score: number }
-    | { kind: 'client'; engagement: PlanEngagement; minutes: number; score: number; tasks: { task: PlanTask; minutes: number }[] }
-
-  const units: Unit[] = []
-  const inClient = new Set<string>()
-  const keptClient = new Set(input.kept.filter((k) => k.kind === 'client' && k.engagementId).map((k) => k.engagementId as string))
+  // 6. Work blocks: time for each live project or engagement, not a task list.
+  // Tasks only decide how much time a workstream needs today and which goes
+  // first; the work itself is picked from that project's board in the block.
   const workingDay = s.workDays.includes(weekday(dateKey))
-  for (const e of input.engagements) {
-    if (!workingDay || keptClient.has(e.id)) continue
-    const pace = retainerMinutesToday(e, dateKey, s.workDays)
-    if (pace <= 0) continue
-    const left = workDaysLeft(dateKey, e.periodEnd, s.workDays)
-    const remainingH = e.includedHours - e.usedHours
-    if (pace > s.clientBlockMax) {
-      warnings.push(`${e.name} is behind pace: ${Math.round(remainingH * 10) / 10}h left with ${left} work day${left === 1 ? '' : 's'} in the month.`)
-    }
-    const target = Math.min(s.clientBlockMax, Math.max(30, Math.ceil(pace / 15) * 15))
-    const mustDo = big.filter((b) => b.task.engagementId === e.id && isDueByToday(b.task, dateKey))
-    const mustMinutes = mustDo.reduce((t, b) => t + b.minutes, 0)
-    const length = Math.min(s.clientBlockMax, Math.max(target, mustMinutes))
-    const inside: { task: PlanTask; minutes: number }[] = []
-    let used = 0
-    for (const b of big.filter((x) => x.task.engagementId === e.id)) {
-      if (used + b.minutes > length) continue
-      inside.push({ task: b.task, minutes: b.minutes })
-      inClient.add(b.task.id)
-      used += b.minutes
-    }
-    const topScore = Math.max(0, ...big.filter((b) => inClient.has(b.task.id) && b.task.engagementId === e.id).map((b) => b.score))
-    units.push({ kind: 'client', engagement: e, minutes: length, score: Math.max(55, topScore) + (pace > s.clientBlockMax ? 20 : 0), tasks: inside })
-  }
-  for (const b of big) {
-    if (!inClient.has(b.task.id)) units.push({ kind: 'task', ...b })
-  }
-  units.sort((a, b) => b.score - a.score)
-
+  const units = workingDay ? workUnits(input, work, mine, handled, warnings) : []
   let clientMinutes = 0
-  let taskMinutesTotal = 0
-  for (const u of units) {
-    let slot = free().find((f) => f.end - f.start >= u.minutes)
-    let length = u.minutes
-    // A client block can shrink to fit (never below 30 minutes); a task can't.
-    if (!slot && u.kind === 'client') {
-      const best = free().sort((a, b) => b.end - b.start - (a.end - a.start))[0]
-      if (best && best.end - best.start >= 30) {
-        slot = best
-        length = best.end - best.start
-      }
-    }
+  const placed = new Map<string, number>()
+  const placeUnit = (u: WorkUnit, minutes: number): boolean => {
+    let slot = free().find((f) => f.end - f.start >= minutes)
+    let length = minutes
+    // A work block can shrink to fit, never below 30 minutes.
     if (!slot) {
-      if (u.kind === 'task') {
-        overflow.push({ taskId: u.task.id, title: u.task.title, minutes: u.minutes, priority: u.task.priority, dueDate: u.task.dueDate, href: u.task.href, reason: 'No room today' })
-      } else {
-        for (const t of u.tasks) {
-          overflow.push({ taskId: t.task.id, title: t.task.title, minutes: t.minutes, priority: t.task.priority, dueDate: t.task.dueDate, href: t.task.href, reason: `No room for the ${u.engagement.name} block` })
-        }
-        warnings.push(`No room for ${u.engagement.name} today.`)
-      }
-      continue
+      const best = free().sort((a, b) => b.end - b.start - (a.end - a.start))[0]
+      if (!best || best.end - best.start < 30) return false
+      slot = best
+      length = best.end - best.start
     }
     const start = slot.start
-    if (u.kind === 'task') {
-      const t = u.task
-      const where = [t.carried ? 'Carried over' : null, t.projectName ?? t.engagementName].filter(Boolean).join(' · ') || null
-      blocks.push(block({ kind: 'task', start, end: start + length, title: t.title, detail: where, taskId: t.id, engagementId: t.engagementId }))
-      taskMinutesTotal += length
-    } else {
-      // Tasks that no longer fit a shrunk block fall to overflow.
-      let used = 0
-      const items: PlanItem[] = []
-      for (const t of u.tasks) {
-        if (used + t.minutes > length) {
-          overflow.push({ taskId: t.task.id, title: t.task.title, minutes: t.minutes, priority: t.task.priority, dueDate: t.task.dueDate, href: t.task.href, reason: `Didn't fit the ${u.engagement.name} block` })
-          continue
-        }
-        items.push({ type: 'task', id: t.task.id, title: t.task.title, minutes: t.minutes, href: t.task.href })
-        used += t.minutes
-      }
-      items.push({ type: 'link', title: `Open ${u.engagement.name}`, href: `/engagements/${u.engagement.id}` })
-      const left = Math.max(0, Math.round((u.engagement.includedHours - u.engagement.usedHours) * 10) / 10)
-      blocks.push(block({
-        kind: 'client',
-        start,
-        end: start + length,
-        title: u.engagement.name,
-        detail: `${left}h left this month of ${u.engagement.includedHours}h`,
-        items,
-        engagementId: u.engagement.id,
-      }))
-      clientMinutes += length
-    }
+    blocks.push(block({
+      kind: 'client',
+      start,
+      end: start + length,
+      title: u.name,
+      detail: u.detail,
+      items: [{ type: 'link', title: 'Open task board', href: u.href }],
+      engagementId: u.engagementId,
+    }))
     reserve(start, start + length)
+    clientMinutes += length
+    placed.set(u.key, (placed.get(u.key) ?? 0) + length)
+    return true
+  }
+  // First pass: each workstream with work in play gets its block, most pressing first.
+  for (const u of units.filter((x) => x.need > 0)) {
+    const target = Math.min(s.clientBlockMax, Math.max(WORK_MIN, Math.ceil(u.need / 30) * 30))
+    if (!placeUnit(u, target) && (u.retainer || u.overdue)) warnings.push(`No room for ${u.name} today.`)
+  }
+  // Second pass: free stretches of an hour or more go to the next workstream
+  // still short of what it needs, then to live ones with nothing pressing.
+  for (let guard = 0; guard < 12; guard++) {
+    const gap = free().filter((f) => f.end - f.start >= WORK_MIN).sort((a, b) => a.start - b.start)[0]
+    if (!gap) break
+    const next = units.find((u) => (placed.get(u.key) ?? 0) < u.need) ?? units.find((u) => !placed.has(u.key))
+    if (!next) break
+    const want = Math.max(WORK_MIN, Math.ceil(Math.max(0, next.need - (placed.get(next.key) ?? 0)) / 30) * 30)
+    if (!placeUnit(next, Math.min(s.clientBlockMax, want, gap.end - gap.start))) break
   }
 
-  // 7. Admin block: small tasks, as late in the day as they fit, up to an hour.
+  // 7. Admin and inbox: one block, as late in the day as it fits.
   let adminMinutes = 0
-  if (small.length) {
-    const sorted = small
-      .map((t) => ({ task: t, minutes: taskMinutes(t, s), score: taskScore(t, dateKey, myFirstName) }))
-      .sort((a, b) => b.score - a.score)
-    const wanted = Math.min(60, Math.max(15, sorted.reduce((t, x) => t + x.minutes, 0)))
+  const loose = workingDay ? mine.filter((t) => !t.isFollowUp && !t.engagementId && !t.projectId && !handled.has(t.id)) : []
+  if (workingDay && s.adminMinutes > 0 && !keptKinds.has('admin')) {
     const f = free()
     let slot: Interval | null = null
     for (let i = f.length - 1; i >= 0 && !slot; i--) {
       if (f[i].end - f[i].start >= 15) slot = f[i]
     }
     if (slot) {
-      const length = Math.min(wanted, slot.end - slot.start)
+      const length = Math.min(s.adminMinutes, slot.end - slot.start)
       const start = slot.end - length
-      let used = 0
-      const items: PlanItem[] = []
-      for (const x of sorted) {
-        if (used + x.minutes > length) {
-          overflow.push({ taskId: x.task.id, title: x.task.title, minutes: x.minutes, priority: x.task.priority, dueDate: x.task.dueDate, href: x.task.href, reason: 'Admin block full' })
-          continue
-        }
-        items.push({ type: 'task', id: x.task.id, title: x.task.title, minutes: x.minutes, href: x.task.href })
-        used += x.minutes
-      }
-      blocks.push(block({ kind: 'admin', start, end: start + length, title: 'Admin and quick wins', detail: `${items.length} small task${items.length === 1 ? '' : 's'}`, items }))
+      const items: PlanItem[] = [{ type: 'link', title: 'Inbox', href: '/inbox' }]
+      if (loose.length) items.push({ type: 'link', title: `${loose.length} task${loose.length === 1 ? '' : 's'} not on a project`, href: '/tasks' })
+      blocks.push(block({ kind: 'admin', start, end: start + length, title: 'Admin and inbox', detail: 'Email, invoices, quick jobs', items }))
       reserve(start, start + length)
       adminMinutes = length
-    } else {
-      for (const x of sorted) {
-        overflow.push({ taskId: x.task.id, title: x.task.title, minutes: x.minutes, priority: x.task.priority, dueDate: x.task.dueDate, href: x.task.href, reason: 'No room today' })
-      }
     }
-  }
-
-  const dueMissed = overflow.filter((o) => o.dueDate && o.dueDate <= dateKey).length
-  if (dueMissed) {
-    warnings.push(`${dueMissed} task${dueMissed === 1 ? '' : 's'} due by today didn't fit. Push ${dueMissed === 1 ? 'it' : 'them'} on or clear time.`)
   }
 
   const salesMinutes = salesBlocks.reduce((t, b) => t + (b.end - b.start), 0)
@@ -577,7 +597,7 @@ export function planDay(input: EngineInput): EngineOutput {
       meetings: meetingMinutes,
       sales: salesMinutes,
       client: clientMinutes,
-      tasks: taskMinutesTotal,
+      tasks: 0,
       admin: adminMinutes,
       free: freeMinutes,
       waitingOnOthers,

@@ -57,13 +57,14 @@ describe('messages', () => {
       block({ kind: 'event', title: 'Qola call' }, '10:00', '10:30'),
       block({ kind: 'sales' }, '09:00', '09:50'),
       block({ kind: 'sales' }, '11:00', '12:00'),
-      block({ kind: 'client', engagement_id: 'e1' }, '13:30', '15:00'),
-      block({ kind: 'task', task_id: 't1' }, '15:00', '15:30'),
-      block({ kind: 'admin', items: [{ type: 'task', id: 't2', title: 'x', href: '/' }, { type: 'task', id: 't3', title: 'y', href: '/' }] }, '17:00', '17:30'),
+      block({ kind: 'client', engagement_id: 'e1', title: 'Qola' }, '13:30', '15:00'),
+      block({ kind: 'client', title: 'Bright Fire' }, '15:30', '16:30'),
+      block({ kind: 'follow_up', task_id: 't1' }, '15:00', '15:15'),
+      block({ kind: 'admin' }, '17:00', '17:30'),
     ]
     expect(morningMessage(blocks, 2, DAY)).toEqual({
       title: 'Your day is planned',
-      body: "1 meeting, first Qola call at 10:00, sales 1h50 from 09:00, 1h30 client time, 3 tasks. 2 didn't fit.",
+      body: "1 meeting, first Qola call at 10:00, sales 1h50 from 09:00, 2h30 work on Qola, Bright Fire, 1 follow-up. 2 follow-ups didn't fit.",
     })
     expect(morningMessage([], 0, DAY).body).toBe('A clear day. Nothing booked and nothing due.')
   })

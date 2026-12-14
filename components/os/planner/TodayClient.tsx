@@ -156,8 +156,7 @@ export default function TodayClient(props: TodayClientProps) {
     ? [
         stats.meetings ? `${durationLabel(stats.meetings)} meetings` : null,
         stats.sales ? `${durationLabel(stats.sales)} sales` : null,
-        stats.client ? `${durationLabel(stats.client)} client` : null,
-        stats.tasks ? `${durationLabel(stats.tasks)} tasks` : null,
+        stats.client ? `${durationLabel(stats.client)} work` : null,
         stats.free != null ? `${durationLabel(stats.free)} free` : null,
       ].filter(Boolean).join(' · ')
     : null
@@ -309,8 +308,8 @@ export default function TodayClient(props: TodayClientProps) {
           plan
             ? `${statLine || 'Planned'}. Last planned ${clock(plan.generated_at)}.`
             : props.autoPlan && !needsSql
-              ? `Plans itself at ${props.morningAt} on work days. Meetings fixed, sales time protected, client hours on pace, then tasks by urgency.`
-              : 'Meetings fixed, sales time protected, client hours on pace, then tasks by urgency.'
+              ? `Plans itself at ${props.morningAt} on work days. Meetings and follow-ups fixed, sales time protected, then work blocks per project.`
+              : 'Meetings and follow-ups fixed, sales time protected, then work blocks per project.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -368,7 +367,7 @@ export default function TodayClient(props: TodayClientProps) {
           {!plan && !needsSql ? (
             <div className="flex flex-col items-center gap-3 px-4 py-16 text-center">
               <p className="m-0 max-w-md text-sm text-[var(--text-2)]">
-                No plan for this day yet. It takes your calendar, follow-ups, call queue, retainer hours and tasks and lays out the day.
+                No plan for this day yet. It fixes your meetings and follow-ups, protects sales time, then blocks out the rest of the day for your projects and retainers.
               </p>
               <button type="button" className="btn btn-primary" disabled={pending} onClick={plan_}>{pending ? 'Planning…' : 'Plan my day'}</button>
             </div>
@@ -439,8 +438,8 @@ export default function TodayClient(props: TodayClientProps) {
                             <span className={`min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--text)] ${done ? 'line-through' : ''}`}>
                               {b.task_id && (b.kind === 'task' || b.kind === 'follow_up') ? (
                                 <Link href={`/my-work/${b.task_id}`} className="text-inherit no-underline hover:underline">{b.title}</Link>
-                              ) : b.kind === 'client' && b.engagement_id ? (
-                                <Link href={`/engagements/${b.engagement_id}`} className="text-inherit no-underline hover:underline">{b.title}</Link>
+                              ) : b.kind === 'client' && (items.find((i) => i.type === 'link') || b.engagement_id) ? (
+                                <Link href={items.find((i) => i.type === 'link')?.href ?? `/engagements/${b.engagement_id}`} className="text-inherit no-underline hover:underline">{b.title}</Link>
                               ) : b.title}
                             </span>
                             <span className={`shrink-0 text-[11px] tabular-nums text-[var(--text-3)] ${compact ? '' : 'hidden sm:inline'}`}>
@@ -559,30 +558,29 @@ export default function TodayClient(props: TodayClientProps) {
                 ))}
               </ul>
             ) : (
-              <p className="m-0 mt-2 text-xs text-[var(--text-3)]">{plan ? 'Everything in play today has a slot.' : 'Plan the day to see what won’t fit.'}</p>
+              <p className="m-0 mt-2 text-xs text-[var(--text-3)]">{plan ? 'Every follow-up due today has a slot.' : 'Follow-ups with no free slot show here.'}</p>
             )}
           </section>
 
           <section className="os-card min-w-0 p-4 text-xs text-[var(--text-2)]">
             <h2 className="m-0 text-sm font-semibold text-[var(--text)]">How it plans</h2>
             <ul className="m-0 mt-2 list-none space-y-1.5 p-0">
-              {(['event', 'sales', 'client', 'task', 'follow_up', 'admin'] as const).map((k) => (
+              {(['event', 'sales', 'follow_up', 'client', 'admin'] as const).map((k) => (
                 <li key={k} className="flex items-start gap-2">
                   <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-sm ${BLOCK_STYLE[k].bar}`} aria-hidden="true" />
                   <span>
                     <b className="text-[var(--text)]">{BLOCK_STYLE[k].label}.</b>{' '}
                     {k === 'event' && 'Fixed from your calendar, with prep before client calls and a gap after.'}
                     {k === 'sales' && 'Protected time for Engineer OS and MVP Cricket. Only a meeting moves it.'}
-                    {k === 'client' && 'Sized so each retainer finishes the month on its hours.'}
-                    {k === 'task' && 'Overdue first, then due today, then by priority.'}
+                    {k === 'client' && 'The rest of the day, per project or engagement. Retainers on pace, the most pressing work first. Open the board and pick the tasks.'}
                     {k === 'follow_up' && 'Afternoon reminders keep their time. Morning ones go in the sales block.'}
-                    {k === 'admin' && 'Anything quick, batched at the end of the day.'}
+                    {k === 'admin' && 'Inbox, invoices and quick jobs, late in the day.'}
                   </span>
                 </li>
               ))}
             </ul>
             <p className="m-0 mt-3 text-[var(--text-3)]">Drag a block to move it, or its bottom edge to resize. Moving pins it, so replanning works around it.</p>
-            {stats.waitingOnOthers ? <p className="m-0 mt-2 text-[var(--text-3)]">{stats.waitingOnOthers} task{stats.waitingOnOthers === 1 ? ' is' : 's are'} waiting on someone else and left out.</p> : null}
+            {stats.waitingOnOthers ? <p className="m-0 mt-2 text-[var(--text-3)]">{stats.waitingOnOthers} task{stats.waitingOnOthers === 1 ? ' is' : 's are'} waiting on someone else, so they don&apos;t count towards block time.</p> : null}
           </section>
         </aside>
       </div>
