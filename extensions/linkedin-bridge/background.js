@@ -117,12 +117,22 @@ async function liGet(url, csrf, accept = 'application/graphql') {
   const res = await fetch(url, { method: 'GET', credentials: 'include', headers: liHeaders(csrf, accept), redirect: 'manual' })
   if (res.status === 401 || res.type === 'opaqueredirect') throw new LoggedOut('LinkedIn says the session has ended')
   if (!res.ok) {
-    const err = new Error(`LinkedIn answered ${res.status} for ${new URL(url).pathname}`)
+    const u = new URL(url)
+    const query = (u.searchParams.get('queryId') || '').split('.')[0]
+    const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)
+    const err = new Error(`LinkedIn answered ${res.status} for ${query || u.pathname}${detail ? ` (${detail})` : ''}`)
     err.status = res.status
     throw err
   }
   return res.json()
 }
+
+/**
+ * Escape a value for LinkedIn's Rest.li variables, like Go's url.QueryEscape.
+ * encodeURIComponent leaves ( ) ! * ' raw, and a raw ( or ) inside a chat urn
+ * breaks the variables syntax, so LinkedIn answers 400.
+ */
+const liEscape = (v) => encodeURIComponent(v).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
 
 const graphql = (queryId, variables) => {
   const vars = `(${Object.entries(variables)
@@ -159,7 +169,7 @@ async function resolveHandles(csrf, conversations, enabled, selfId) {
       if (!id || id === selfId || id in handles || !p.participantType?.member || looked >= MAX_HANDLE_LOOKUPS) continue
       looked++
       try {
-        const body = await liGet(`${LI}/voyager/api/identity/dash/profiles/${encodeURIComponent(`urn:li:fsd_profile:${id}`)}`, csrf, 'application/json')
+        const body = await liGet(`${LI}/voyager/api/identity/dash/profiles/${liEscape(`urn:li:fsd_profile:${id}`)}`, csrf, 'application/json')
         handles[id] = body?.publicIdentifier || null
       } catch (err) {
         if (err instanceof LoggedOut) throw err
@@ -243,7 +253,7 @@ async function run({ manual = false } = {}) {
     const meBody = await me(csrf)
     const memberId = memberIdOfMe(meBody)
     if (!memberId) throw new Error('Could not read your LinkedIn member id')
-    const mailboxUrn = encodeURIComponent(`urn:li:fsd_profile:${memberId}`)
+    const mailboxUrn = liEscape(`urn:li:fsd_profile:${memberId}`)
 
     let { config = DEFAULT_CONFIG, syncToken = '' } = await get(['config', 'syncToken'])
     config = { ...DEFAULT_CONFIG, ...config, queryIds: { ...DEFAULT_CONFIG.queryIds, ...(config.queryIds || {}) } }
@@ -306,17 +316,28 @@ async function run({ manual = false } = {}) {
 
     let fetched = 0
     let inserted = 0
+    let failed = 0
+    let lastFailure = null
     for (const f of (synced.fetch || []).slice(0, config.maxFetchesPerRun || 12)) {
       await sleep(600 + Math.random() * 1400)
-      const body = await liGet(
-        graphql(config.queryIds.messagesByAnchorTimestamp, {
-          deliveredAt: String(Date.now()),
-          conversationUrn: encodeURIComponent(f.conversationUrn),
-          countBefore: String(f.count || 20),
-          countAfter: '0',
-        }),
-        csrf
-      )
+      let body
+      try {
+        body = await liGet(
+          graphql(config.queryIds.messagesByAnchorTimestamp, {
+            deliveredAt: String(Date.now()),
+            conversationUrn: liEscape(f.conversationUrn),
+            countBefore: String(f.count || 20),
+            countAfter: '0',
+          }),
+          csrf
+        )
+      } catch (err) {
+        // One chat that LinkedIn refuses should not stop the rest.
+        if (err instanceof LoggedOut) throw err
+        failed++
+        lastFailure = err.message || String(err)
+        continue
+      }
       const elements = body?.data?.messengerMessagesByAnchorTimestamp?.elements || []
       const messages = f.since ? elements.filter((m) => (m.deliveredAt || 0) > f.since) : elements
       const conversation = convs[f.conversationUrn] || { entityUrn: f.conversationUrn }
@@ -326,7 +347,8 @@ async function run({ manual = false } = {}) {
     }
 
     await reschedule(config.pollMinutes)
-    await log({ ok: true, conversations: conversations.length, matched: synced.matched || 0, fetched, inserted, full })
+    if (failed && !fetched) throw new Error(lastFailure)
+    await log({ ok: true, conversations: conversations.length, matched: synced.matched || 0, fetched, inserted, full, failed, ...(failed ? { warning: lastFailure } : {}) })
   } catch (err) {
     if (err instanceof LoggedOut) {
       const { reportedLogout } = await get('reportedLogout')
