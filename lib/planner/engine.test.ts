@@ -58,7 +58,7 @@ describe('planDay', () => {
   it('never lets a task take the sales block, only a meeting moves it', () => {
     const out = planDay(input({
       events: [{ id: 'e1', title: 'Qola call', start: t('10:00'), end: t('11:00'), allDay: false, external: true }],
-      tasks: [task({ id: 'big', priority: 'urgent', estimate: 120 })],
+      tasks: [task({ id: 'big', priority: 'urgent', estimate: 120, projectId: 'p1', projectName: 'Bright Fire' })],
     }))
     const sales = out.blocks.filter((b) => b.kind === 'sales')
     const total = sales.reduce((s, b) => s + b.end - b.start, 0)
@@ -67,9 +67,10 @@ describe('planDay', () => {
     expect(total).toBe(110)
     expect(out.warnings[0]).toBe('Sales block cut to 1h50 by meetings (normally 2h).')
     expect(out.blocks.some((b) => b.kind === 'prep' && b.eventId === 'e1')).toBe(false)
-    // The urgent 2h task goes in the first free 2h gap, not over sales time.
-    const big = out.blocks.find((b) => b.taskId === 'big')!
-    for (const s of sales) expect(big.start >= s.end || big.end <= s.start).toBe(true)
+    // The project's work block goes in the first free gap, not over sales time.
+    const work = out.blocks.find((b) => b.kind === 'client')!
+    expect(work.title).toBe('Bright Fire')
+    for (const s of sales) expect(work.start >= s.end || work.end <= s.start).toBe(true)
     expect(overlaps(out.blocks)).toBe(false)
   })
 
@@ -91,67 +92,75 @@ describe('planDay', () => {
     expect(lunch.start === t('13:40') || lunch.end <= t('12:30')).toBe(true)
   })
 
-  it('orders tasks overdue first, then due today, then by priority', () => {
+  it('blocks time per project, never per task, most pressing first', () => {
     const out = planDay(input({
       settings: { ...DEFAULT_PLANNER_SETTINGS, salesMinutes: 0, lunchMinutes: 0 },
       tasks: [
-        task({ id: 'later', dueDate: '2026-12-18', priority: 'normal', estimate: 30 }),
-        task({ id: 'today', dueDate: MON, priority: 'normal', estimate: 30 }),
-        task({ id: 'late', dueDate: '2026-12-10', priority: 'low', estimate: 30 }),
+        task({ id: 'b1', projectId: 'pb', projectName: 'Bright Fire', dueDate: '2026-12-18', estimate: 60 }),
+        task({ id: 'b2', projectId: 'pb', projectName: 'Bright Fire', dueDate: '2026-12-17', estimate: 30 }),
+        task({ id: 'y1', projectId: 'py', projectName: 'Yasin & Co', dueDate: '2026-12-10', priority: 'low', estimate: 30 }),
+        task({ id: 'g1', projectId: 'pg', projectName: 'MVP Golf', dueDate: null, priority: 'normal' }),
       ],
     }))
-    const order = out.blocks.filter((b) => b.kind === 'task').map((b) => b.taskId)
-    expect(order).toEqual(['late', 'today', 'later'])
+    expect(out.blocks.some((b) => b.kind === 'task' || b.taskId)).toBe(false)
+    const work = out.blocks.filter((b) => b.kind === 'client')
+    // Overdue Yasin first, then Bright Fire (1h30 due this week), then MVP Golf in the time left.
+    expect(work.map((b) => b.title)).toEqual(['Yasin & Co', 'Bright Fire', 'MVP Golf'])
+    expect(work[0].end - work[0].start).toBe(60)
+    expect(work[1].end - work[1].start).toBe(90)
+    expect(work[0].detail).toBe('1 overdue')
+    expect(work[1].detail).toBe('2 due this week')
+    expect(work[1].items).toEqual([{ type: 'link', title: 'Open task board', href: '/projects/records/pb?tab=tasks' }])
+    expect(work.every((b) => b.items.every((i) => i.type === 'link'))).toBe(true)
+    expect(overlaps(out.blocks)).toBe(false)
   })
 
-  it('skips tasks waiting on someone else but keeps your move', () => {
+  it('leaves out work waiting on someone else', () => {
     const out = planDay(input({
       tasks: [
-        task({ id: 'theirs', labels: ['waiting-lee'], estimate: 30 }),
-        task({ id: 'mine', labels: ['waiting-rob'], estimate: 30 }),
+        task({ id: 'theirs', projectId: 'p1', projectName: 'Theirs', labels: ['waiting-lee'], estimate: 30 }),
+        task({ id: 'mine', projectId: 'p2', projectName: 'Mine', labels: ['waiting-rob'], estimate: 30 }),
       ],
     }))
-    const ids = out.blocks.map((b) => b.taskId).filter(Boolean)
-    expect(ids).toContain('mine')
-    expect(ids).not.toContain('theirs')
+    const titles = out.blocks.filter((b) => b.kind === 'client').map((b) => b.title)
+    expect(titles).toContain('Mine')
+    expect(titles).not.toContain('Theirs')
     expect(out.stats.waitingOnOthers).toBe(1)
   })
 
-  it('leaves out low-priority backlog with no date', () => {
-    const out = planDay(input({ tasks: [task({ id: 'someday', dueDate: null, priority: 'normal' })] }))
-    expect(out.blocks.some((b) => b.taskId === 'someday')).toBe(false)
-    expect(out.overflow).toHaveLength(0)
-  })
-
-  it('batches small tasks into one late admin block', () => {
-    const out = planDay(input({
-      tasks: [task({ id: 's1', estimate: 10 }), task({ id: 's2', estimate: 5 }), task({ id: 'big', estimate: 60 })],
-    }))
+  it('ends the day with one admin and inbox block, no tasks in it', () => {
+    const out = planDay(input({ tasks: [task({ id: 's1', estimate: 10 }), task({ id: 's2', estimate: 5 })] }))
     const admin = out.blocks.find((b) => b.kind === 'admin')!
-    expect(admin.items.map((i) => i.id).sort()).toEqual(['s1', 's2'])
     expect(admin.end).toBe(t('17:30'))
-    expect(admin.end - admin.start).toBe(15)
+    expect(admin.end - admin.start).toBe(30)
+    expect(admin.items.map((i) => i.title)).toEqual(['Inbox', '2 tasks not on a project'])
+    expect(admin.items.every((i) => i.type === 'link')).toBe(true)
   })
 
-  it('sizes a client block to retainer pace and packs its tasks into it', () => {
+  it('sizes a retainer block to pace and counts its projects towards it', () => {
     // 20h a month, 8 used, period ends Thu 31 Dec: 14 work days from Mon 14 Dec.
     const engagement = { id: 'q', name: 'Qola', includedHours: 20, usedHours: 8, periodEnd: '2026-12-31' }
     expect(workDaysLeft(MON, '2026-12-31', DEFAULT_PLANNER_SETTINGS.workDays)).toBe(14)
     const out = planDay(input({
       engagements: [engagement],
-      tasks: [task({ id: 'q1', engagementId: 'q', estimate: 30 }), task({ id: 'x', estimate: 30 })],
+      tasks: [task({ id: 'q1', engagementId: 'q', projectId: 'qp', projectName: 'Qola UK launch', dueDate: '2026-12-20', estimate: 30 })],
     }))
-    const client = out.blocks.find((b) => b.kind === 'client')!
-    // 12h / 14 days = 51 min, rounded up to the quarter hour.
-    expect(client.end - client.start).toBe(60)
-    expect(client.items.filter((i) => i.type === 'task').map((i) => i.id)).toEqual(['q1'])
-    expect(out.blocks.some((b) => b.kind === 'task' && b.taskId === 'q1')).toBe(false)
+    const work = out.blocks.filter((b) => b.kind === 'client')
+    expect(work.map((b) => b.title)).toEqual(['Qola'])
+    // 12h / 14 days = 51 min, up to the hour minimum.
+    expect(work[0].end - work[0].start).toBe(60)
+    expect(work[0].engagementId).toBe('q')
+    expect(work[0].detail).toBe('12h left of 20h this month, 1 due this week')
+    expect(work[0].items[0].href).toBe('/engagements/q/tasks')
   })
 
   it('warns when a retainer is behind pace', () => {
     const out = planDay(input({ engagements: [{ id: 'q', name: 'Qola', includedHours: 40, usedHours: 2, periodEnd: '2026-12-16' }] }))
     expect(out.warnings.some((w) => w.startsWith('Qola is behind pace'))).toBe(true)
-    expect(out.blocks.find((b) => b.kind === 'client')!.end - out.blocks.find((b) => b.kind === 'client')!.start).toBe(180)
+    const work = out.blocks.filter((b) => b.kind === 'client')
+    expect(Math.max(...work.map((b) => b.end - b.start))).toBe(180)
+    // Behind pace, it also takes the other free stretches of an hour or more.
+    expect(work.reduce((n, b) => n + b.end - b.start, 0)).toBeGreaterThan(180)
   })
 
   it('puts follow-ups due today in the sales block and keeps an afternoon one at its time', () => {
@@ -171,29 +180,33 @@ describe('planDay', () => {
     expect(out.blocks.some((b) => b.taskId === 'future' || b.items.some((i) => i.id === 'future'))).toBe(false)
   })
 
-  it('replans from now around kept blocks without repeating their tasks', () => {
+  it('replans from now and counts a kept work block towards the project', () => {
     const kept = [{
-      kind: 'task' as const, start: t('09:00'), end: t('10:00'), title: 'done one', detail: null, items: [],
-      taskId: 'a', eventId: null, engagementId: null, locked: false, status: 'done' as const,
+      kind: 'client' as const, start: t('09:00'), end: t('10:00'), title: 'Bright Fire', detail: null,
+      items: [{ type: 'link' as const, title: 'Open task board', href: '/projects/records/pb?tab=tasks' }],
+      taskId: null, eventId: null, engagementId: null, locked: false, status: 'done' as const,
     }]
     const out = planDay(input({
       fromMinute: t('13:02'),
       kept,
-      tasks: [task({ id: 'a', estimate: 60 }), task({ id: 'b', estimate: 60 })],
+      tasks: [
+        task({ id: 'a', projectId: 'pb', projectName: 'Bright Fire', estimate: 60 }),
+        task({ id: 'b', projectId: 'py', projectName: 'Yasin & Co', estimate: 60 }),
+      ],
     }))
-    expect(out.blocks.some((b) => b.taskId === 'a')).toBe(false)
+    const work = out.blocks.filter((b) => b.kind === 'client')
+    expect(work[0].title).toBe('Yasin & Co')
     expect(out.blocks.every((b) => b.start >= t('13:05') || b.kind === 'event')).toBe(true)
-    expect(out.blocks.some((b) => b.taskId === 'b')).toBe(true)
   })
 
-  it('sends what does not fit to overflow and says so', () => {
+  it('fills a long free day without overlaps and keeps inside working hours', () => {
     const out = planDay(input({
-      tasks: Array.from({ length: 12 }, (_, i) => task({ id: `t${i}`, estimate: 60, priority: 'high' })),
+      tasks: Array.from({ length: 12 }, (_, i) => task({ id: `t${i}`, projectId: `p${i % 4}`, projectName: `P${i % 4}`, estimate: 60, priority: 'high' })),
     }))
-    expect(out.overflow.length).toBeGreaterThan(0)
-    expect(out.warnings.some((w) => w.includes("didn't fit"))).toBe(true)
     expect(overlaps(out.blocks)).toBe(false)
     expect(out.blocks.every((b) => b.start >= t('08:30') && b.end <= t('17:30'))).toBe(true)
+    expect(out.blocks.filter((b) => b.kind === 'client').every((b) => b.end - b.start <= 180)).toBe(true)
+    expect(out.overflow).toHaveLength(0)
   })
 
   it('skips the sales block and client pace at the weekend', () => {

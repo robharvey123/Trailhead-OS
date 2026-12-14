@@ -73,7 +73,7 @@ export default async function PlannerSettingsPage() {
       <SectionHeading slug="planner" />
       <SettingsCard
         title="How My day plans"
-        description="Meetings go in first, then the sales block, client time on retainer pace and tasks by urgency. These settings shape each step."
+        description="Meetings and follow-ups go in first, then the sales block, then the rest of the day in work blocks per project or engagement. These settings shape each step."
       >
         <SettingsForm save={savePlannerSettings}>
           <div className="grid gap-6">
@@ -112,18 +112,18 @@ export default async function PlannerSettingsPage() {
             </div>
 
             <div className="grid gap-4 border-t border-[var(--border)] pt-5">
-              <p className="m-0 text-sm text-[var(--text-2)]"><b className="text-[var(--text)]">Around meetings and tasks.</b></p>
+              <p className="m-0 text-sm text-[var(--text-2)]"><b className="text-[var(--text)]">Around meetings, and work blocks.</b> The rest of the day goes in blocks per project or engagement. Each block opens that project&apos;s task board; you pick the work there.</p>
               <div className={grid}>
                 <Field label="Gap after meetings" hint="Minutes"><input type="number" name="bufferMinutes" min={0} max={60} step={5} defaultValue={s.bufferMinutes} className={num} /></Field>
                 <Field label="Prep before client calls" hint="Minutes, 0 for none"><input type="number" name="prepMinutes" min={0} max={60} step={5} defaultValue={s.prepMinutes} className={num} /></Field>
-                <Field label="Admin block for tasks under" hint="Minutes"><input type="number" name="adminThreshold" min={0} max={60} step={5} defaultValue={s.adminThreshold} className={num} /></Field>
-                <Field label="Longest client block" hint="Minutes"><input type="number" name="clientBlockMax" min={30} max={480} step={15} defaultValue={s.clientBlockMax} className={num} /></Field>
+                <Field label="Admin and inbox block" hint="Minutes, 0 for none"><input type="number" name="adminMinutes" min={0} max={120} step={15} defaultValue={s.adminMinutes} className={num} /></Field>
+                <Field label="Longest work block" hint="Minutes"><input type="number" name="clientBlockMax" min={30} max={480} step={15} defaultValue={s.clientBlockMax} className={num} /></Field>
               </div>
             </div>
 
             <div className="grid gap-4 border-t border-[var(--border)] pt-5">
               <p className="m-0 text-sm text-[var(--text-2)]">
-                <b className="text-[var(--text)]">Task length when none is set.</b> Set one on the task page, or type <code>~45m</code> or <code>~2h</code> in quick add.
+                <b className="text-[var(--text)]">Sizing work blocks.</b> A project gets roughly the time its work due this week adds up to. A task with no length set counts as this much. Set one on the task page, or type <code>~45m</code> in quick add.
               </p>
               <div className={grid}>
                 <Field label="Urgent"><input type="number" name="default_urgent" min={5} max={480} step={5} defaultValue={s.defaultMinutes.urgent} className={num} /></Field>

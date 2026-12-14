@@ -53,7 +53,7 @@ export default function TodayPlanCard({
 
       {!plan ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <p className="m-0 text-sm text-[var(--text-2)]">No plan yet. Lay out meetings, sales time, client hours and tasks in one go.</p>
+          <p className="m-0 text-sm text-[var(--text-2)]">No plan yet. Lay out meetings, follow-ups, sales time and project blocks in one go.</p>
           <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={planToday}>{pending ? 'Planning…' : 'Plan my day'}</button>
         </div>
       ) : upcoming.length ? (
@@ -81,7 +81,7 @@ export default function TodayPlanCard({
         <p className="m-0 mt-3 text-xs text-[var(--text-3)]">
           {salesLeft > 0 ? `${durationLabel(Math.round(salesLeft))} of sales time left` : null}
           {salesLeft > 0 && overflow ? ' · ' : null}
-          {overflow ? `${overflow} task${overflow === 1 ? '' : 's'} didn't fit` : null}
+          {overflow ? `${overflow} follow-up${overflow === 1 ? '' : 's'} didn't fit` : null}
         </p>
       ) : null}
     </section>

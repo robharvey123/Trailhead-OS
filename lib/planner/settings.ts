@@ -1,5 +1,5 @@
 // Day planner settings: working hours, lunch, the protected sales block and
-// default task lengths. Stored per user in planner_settings.settings (jsonb)
+// work block sizes. Stored per user in planner_settings.settings (jsonb)
 // and always read through resolvePlannerSettings, so a missing or partial row
 // falls back to these defaults and new keys need no SQL.
 
@@ -22,11 +22,11 @@ export interface PlannerSettings {
   bufferMinutes: number
   /** Prep slot before meetings with a client, contact or call link. 0 = off. */
   prepMinutes: number
-  /** Tasks shorter than this go into one admin block. */
-  adminThreshold: number
-  /** Time a task gets when it has no estimate, by priority. */
+  /** Admin and inbox block at the end of the day. 0 = off. */
+  adminMinutes: number
+  /** Time a task counts for, when sizing a work block, if it has no estimate. */
   defaultMinutes: Record<EngagementTaskPriority, number>
-  /** Longest single client block. */
+  /** Longest single work block. */
   clientBlockMax: number
   /** Work days, used to spread retainer hours over the days left. */
   workDays: number[]
@@ -52,7 +52,7 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   salesDays: [1, 2, 3, 4, 5],
   bufferMinutes: 10,
   prepMinutes: 15,
-  adminThreshold: 15,
+  adminMinutes: 30,
   defaultMinutes: { urgent: 60, high: 60, normal: 30, low: 15 },
   clientBlockMax: 180,
   workDays: [1, 2, 3, 4, 5],
@@ -123,7 +123,7 @@ export function resolvePlannerSettings(raw: unknown): PlannerSettings {
     salesDays: days(r.salesDays, d.salesDays),
     bufferMinutes: int(r.bufferMinutes, d.bufferMinutes, 0, 60),
     prepMinutes: int(r.prepMinutes, d.prepMinutes, 0, 60),
-    adminThreshold: int(r.adminThreshold, d.adminThreshold, 0, 60),
+    adminMinutes: int(r.adminMinutes, d.adminMinutes, 0, 120),
     defaultMinutes: {
       urgent: int(dm.urgent, d.defaultMinutes.urgent, 5, 480),
       high: int(dm.high, d.defaultMinutes.high, 5, 480),

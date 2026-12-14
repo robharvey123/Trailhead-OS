@@ -31,7 +31,7 @@ export async function savePlannerSettings(form: FormData): Promise<{ error?: str
     workDays: days('workDays'),
     bufferMinutes: num('bufferMinutes'),
     prepMinutes: num('prepMinutes'),
-    adminThreshold: num('adminThreshold'),
+    adminMinutes: num('adminMinutes'),
     clientBlockMax: num('clientBlockMax'),
     autoPlan: form.get('autoPlan') === 'on',
     morningAt: str('morningAt'),
