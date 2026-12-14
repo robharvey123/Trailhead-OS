@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePageForm, parseQuestions, parseTypeForm, questionsToText, slugify } from './forms'
+import { parseBrandForm, parsePageForm, parseQuestions, parseTypeForm, questionsToText, slugify } from './forms'
 
 const getter = (o: Record<string, string>) => (k: string) => (k in o ? o[k]! : null)
 
@@ -32,5 +32,22 @@ describe('booking forms', () => {
   it('needs an address in person and a sane length', () => {
     expect(parseTypeForm(getter({ name: 'Visit', location: 'in_person', minutes: '60' }))).toEqual({ error: 'Add the address for an in-person meeting' })
     expect(parseTypeForm(getter({ name: 'Long', location: 'phone', minutes: '500' }))).toHaveProperty('error')
+  })
+})
+
+describe('booking brands', () => {
+  it('reads a brand and tidies the website to its origin', () => {
+    expect(parseBrandForm(getter({ name: 'MVP Golf', site_url: 'mvpgolf.app/home' }))).toEqual({
+      value: { name: 'MVP Golf', link: 'mvp-golf', site_url: 'https://mvpgolf.app' },
+    })
+  })
+  it('refuses a bad website or link name', () => {
+    expect(parseBrandForm(getter({ name: 'Labs', site_url: 'not a site' }))).toHaveProperty('error')
+    expect(parseBrandForm(getter({ name: 'Labs', link: 'x' }))).toHaveProperty('error')
+  })
+  it('only accepts a call on a known brand', () => {
+    const base = { name: 'Golf call', minutes: '30', location: 'google_meet' }
+    expect(parseTypeForm(getter({ ...base, brand: 'mvp-golf' }), ['trailhead', 'mvp-golf'])).toHaveProperty('value')
+    expect(parseTypeForm(getter({ ...base, brand: 'mvp-golf' }))).toEqual({ error: 'Pick a brand' })
   })
 })

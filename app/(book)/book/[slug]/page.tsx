@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import BookHeader from '@/components/booking/BookHeader'
-import { LOCATION_LABEL, brandFromLink, loadPublicPage } from '@/lib/booking/service'
+import { LOCATION_LABEL, brandByLink, brandName, loadPublicPage } from '@/lib/booking/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,9 +25,9 @@ export default async function BookingIndexPage({
 }) {
   const { slug } = await params
   const forParam = (await searchParams).for
-  const brand = brandFromLink(forParam)
   const found = await loadPublicPage(slug)
   if (!found) notFound()
+  const brand = brandByLink(found.brands, forParam)?.key ?? null
   const { page } = found
   const branded = brand ? found.types.filter((t) => t.brand === brand) : []
   const types = branded.length ? branded : found.types
@@ -36,7 +36,7 @@ export default async function BookingIndexPage({
 
   return (
     <main className="mx-auto grid w-full max-w-[720px] gap-6 px-5 py-10 sm:py-16">
-      <BookHeader name={name} brand={types.length && types.every((t) => t.brand === types[0]!.brand) ? types[0]!.brand : 'trailhead'} headline={page.headline || 'Pick the kind of call, then a time that suits you.'} />
+      <BookHeader name={name} brand={brandName(found.brands, types.length && types.every((t) => t.brand === types[0]!.brand) ? types[0]!.brand : 'trailhead')} headline={page.headline || 'Pick the kind of call, then a time that suits you.'} />
       {types.length === 0 ? (
         <div className="os-card p-6 text-sm text-[var(--text-2)]">No calls are open for booking right now.</div>
       ) : (

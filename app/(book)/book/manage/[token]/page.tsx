@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import ManageBooking from '@/components/booking/ManageBooking'
-import { LOCATION_LABEL, bookingByToken, type BookingBrand } from '@/lib/booking/service'
+import { LOCATION_LABEL, bookingByToken, brandName, loadBrands } from '@/lib/booking/service'
 import { supabaseService } from '@/lib/supabase/service'
 
 export const dynamic = 'force-dynamic'
@@ -30,7 +30,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
     <ManageBooking
       token={token}
       hostName={(page?.display_name as string | null) || 'Trailhead'}
-      brand={((type?.brand as BookingBrand | undefined) ?? 'trailhead')}
+      brand={brandName(await loadBrands(booking.user_id), (type?.brand as string | undefined) ?? 'trailhead')}
       booking={{
         typeName: booking.type_name,
         start: booking.start_at,

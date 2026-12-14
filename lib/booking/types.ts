@@ -1,7 +1,8 @@
 // Booking shapes and labels. No server imports, so client components can use them.
 
 export type BookingLocation = 'google_meet' | 'trailhead_call' | 'phone' | 'in_person'
-export type BookingBrand = 'trailhead' | 'engineer_os' | 'mvp_cricket'
+/** A brand's key (booking_brands.key). The originals are trailhead, engineer_os and mvp_cricket. */
+export type BookingBrand = string
 
 export interface BookingQuestion {
   label: string
@@ -65,25 +66,33 @@ export const LOCATION_LABEL: Record<BookingLocation, string> = {
   in_person: 'In person',
 }
 
-export const BRAND_LABEL: Record<BookingBrand, string> = {
-  trailhead: 'Trailhead Holdings',
-  engineer_os: 'Engineer OS',
-  mvp_cricket: 'MVP Cricket',
+
+export interface BrandRow {
+  id?: string
+  key: string
+  link: string
+  name: string
+  site_url: string | null
+  sort_order: number
 }
 
-/** Short names for a brand in shareable links: /book/<page>?for=engineer-os. */
-export const BRAND_LINK: Record<BookingBrand, string> = {
-  trailhead: 'consulting',
-  engineer_os: 'engineer-os',
-  mvp_cricket: 'mvp-cricket',
+/** Used until the brands SQL runs, and for anyone with no brands saved. */
+export const DEFAULT_BRANDS: BrandRow[] = [
+  { key: 'trailhead', link: 'consulting', name: 'Trailhead Holdings', site_url: 'https://www.trailheadholdings.uk', sort_order: 0 },
+  { key: 'engineer_os', link: 'engineer-os', name: 'Engineer OS', site_url: 'https://engineeros.uk', sort_order: 1 },
+  { key: 'mvp_cricket', link: 'mvp-cricket', name: 'MVP Cricket', site_url: 'https://mvpcricket.app', sort_order: 2 },
+]
+
+export function brandName(brands: BrandRow[], key: string | null | undefined): string {
+  return brands.find((b) => b.key === key)?.name ?? DEFAULT_BRANDS.find((b) => b.key === key)?.name ?? 'Trailhead Holdings'
 }
 
-export function brandFromLink(value: string | null | undefined): BookingBrand | null {
-  const hit = (Object.entries(BRAND_LINK) as [BookingBrand, string][]).find(([, v]) => v === value)
-  return hit ? hit[0] : null
+/** The brand a ?for= link name points at. */
+export function brandByLink(brands: BrandRow[], link: string | null | undefined): BrandRow | null {
+  return link ? brands.find((b) => b.link === link) ?? null : null
 }
 
 /** The public link for one brand's calls. Survives renaming a call's own link name. */
-export function brandBookingUrl(origin: string, pageSlug: string, brand: BookingBrand): string {
-  return `${origin}/book/${pageSlug}?for=${BRAND_LINK[brand]}`
+export function brandBookingUrl(origin: string, pageSlug: string, link: string): string {
+  return `${origin}/book/${pageSlug}?for=${link}`
 }

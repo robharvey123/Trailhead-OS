@@ -11,7 +11,7 @@ import { dayBounds } from '@/lib/planner/time'
 import { daySlots, type BusyEvent, type SlotRules } from './slots'
 
 export * from './types'
-import type { Booking, BookingPage, BookingQuestion, BookingType } from './types'
+import { DEFAULT_BRANDS, type Booking, type BookingPage, type BookingQuestion, type BookingType, type BrandRow } from './types'
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
@@ -46,7 +46,19 @@ function asType(row: Record<string, unknown>): BookingType {
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-export async function loadPublicPage(slug: string): Promise<{ page: BookingPage; types: BookingType[] } | null> {
+/** The owner's brands, or the original three until the brands SQL runs or none are saved. */
+export async function loadBrands(userId: string): Promise<BrandRow[]> {
+  const { data, error } = await supabaseService
+    .from('booking_brands')
+    .select('id, key, link, name, site_url, sort_order')
+    .eq('user_id', userId)
+    .order('sort_order')
+    .order('created_at')
+  if (error || !data?.length) return DEFAULT_BRANDS
+  return data as BrandRow[]
+}
+
+export async function loadPublicPage(slug: string): Promise<{ page: BookingPage; types: BookingType[]; brands: BrandRow[] } | null> {
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) return null
   const { data: page, error } = await supabaseService.from('booking_pages').select('*').eq('slug', slug).eq('active', true).maybeSingle()
   if (error || !page) return null
@@ -57,7 +69,8 @@ export async function loadPublicPage(slug: string): Promise<{ page: BookingPage;
     .eq('active', true)
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true })
-  return { page: page as BookingPage, types: ((types ?? []) as Record<string, unknown>[]).map(asType) }
+  const brands = await loadBrands(page.user_id as string)
+  return { page: page as BookingPage, types: ((types ?? []) as Record<string, unknown>[]).map(asType), brands }
 }
 
 export async function loadOwnerSettings(userId: string): Promise<PlannerSettings> {

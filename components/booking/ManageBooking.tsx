@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import BookHeader from '@/components/booking/BookHeader'
 import { cancelAction } from '@/app/(book)/book/actions'
-import type { BookingBrand } from '@/lib/booking/types'
 
 const UK = 'Europe/London'
 const ukWhen = new Intl.DateTimeFormat('en-GB', { timeZone: UK, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -19,7 +18,7 @@ export default function ManageBooking({
 }: {
   token: string
   hostName: string
-  brand: BookingBrand
+  brand: string
   booking: {
     typeName: string
     start: string
