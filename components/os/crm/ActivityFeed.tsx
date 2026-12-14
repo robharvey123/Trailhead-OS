@@ -8,6 +8,7 @@ import SyncMailButton from '../SyncMailButton'
 import MeetingNoteRematch from '../MeetingNoteRematch'
 import WhatsAppImportModal from '../WhatsAppImportModal'
 import { ConversationPanel } from '../WhatsAppTimeline'
+import ThreadPanel from '../inbox/ThreadPanel'
 import { MEETING_SOURCE_LABELS, fmtDuration } from '@/lib/meetings/view'
 import {
   FEED_GROUP_LABELS,
@@ -77,6 +78,7 @@ export default function ActivityFeed({
   emailLabel = 'Email',
   followUpTitle,
   whatsAppSync = false,
+  mail,
 }: {
   items: FeedItem[]
   contactId?: string | null
@@ -87,6 +89,13 @@ export default function ActivityFeed({
   followUpTitle?: string
   /** Sync now also catches up WhatsApp for this contact or account (owner with the bridge connected). */
   whatsAppSync?: boolean
+  /** Lets an email open over this page (reply, forward) instead of going to Mail. */
+  mail?: {
+    selfEmails: string[]
+    signature: string
+    contacts: Array<{ id: string; name: string; email: string | null; account_id: string | null }>
+    accounts: Array<{ id: string; name: string }>
+  }
 }) {
   const router = useRouter()
   const [added, setAdded] = useState<FeedItem[]>([])
@@ -96,6 +105,7 @@ export default function ActivityFeed({
   const [menuOpen, setMenuOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [askFollowUp, setAskFollowUp] = useState(false)
+  const [openEmail, setOpenEmail] = useState<{ id: string; subject: string; unread: boolean } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -209,7 +219,13 @@ export default function ActivityFeed({
               <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.09em] text-[color:var(--text-3)]">{b.label}</p>
               <ol className="m-0 list-none p-0">
                 {b.items.map((item, idx) => (
-                  <FeedRow key={item.id} item={item} last={idx === b.items.length - 1} onDelete={() => void deleteTouchpoint(item)} />
+                  <FeedRow
+                    key={item.id}
+                    item={item}
+                    last={idx === b.items.length - 1}
+                    onDelete={() => void deleteTouchpoint(item)}
+                    onOpenEmail={item.kind === 'email' ? () => setOpenEmail({ id: item.data.gmail_thread_id, subject: item.data.subject, unread: item.data.is_unread }) : undefined}
+                  />
                 ))}
               </ol>
             </div>
@@ -229,6 +245,21 @@ export default function ActivityFeed({
           defaultContactId={contactId}
           onClose={() => setImportOpen(false)}
           onImported={() => router.refresh()}
+        />
+      ) : null}
+      {openEmail ? (
+        <ThreadPanel
+          threadId={openEmail.id}
+          subject={openEmail.subject}
+          unread={openEmail.unread}
+          contactId={contactId}
+          accountId={accountId}
+          contacts={mail?.contacts}
+          accounts={mail?.accounts}
+          selfEmails={mail?.selfEmails}
+          signature={mail?.signature}
+          onClose={() => setOpenEmail(null)}
+          onChanged={() => router.refresh()}
         />
       ) : null}
     </section>
@@ -378,7 +409,7 @@ function QuickLog({
   )
 }
 
-function FeedRow({ item, last, onDelete }: { item: FeedItem; last: boolean; onDelete: () => void }) {
+function FeedRow({ item, last, onDelete, onOpenEmail }: { item: FeedItem; last: boolean; onDelete: () => void; onOpenEmail?: () => void }) {
   const [open, setOpen] = useState(false)
   const v = describe(item)
   const expandable = Boolean(v.detail) || item.kind === 'touchpoint'
@@ -412,7 +443,9 @@ function FeedRow({ item, last, onDelete }: { item: FeedItem; last: boolean; onDe
         <GroupIcon group={item.group} />
       </span>
       <div className="min-w-0 flex-1 rounded-control px-2 py-1.5 transition hover:bg-[var(--surface)] -mx-2 -my-1">
-        {v.href ? (
+        {onOpenEmail ? (
+          <button type="button" className="block w-full text-left" aria-haspopup="dialog" onClick={onOpenEmail}>{head}</button>
+        ) : v.href ? (
           <Link href={v.href} className="block text-inherit no-underline">{head}</Link>
         ) : expandable ? (
           <button type="button" className="block w-full text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{head}</button>

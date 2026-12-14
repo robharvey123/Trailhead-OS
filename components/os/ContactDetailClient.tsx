@@ -488,7 +488,20 @@ export default function ContactDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} contactId={contact.id} whatsAppSync={chatSync} accountId={contact.account_id} emailLabel={firstName || 'Email'} followUpTitle={`Follow up with ${firstName || contact.name}`} />
+              <ActivityFeed
+                items={feed}
+                contactId={contact.id}
+                whatsAppSync={chatSync}
+                accountId={contact.account_id}
+                emailLabel={firstName || 'Email'}
+                followUpTitle={`Follow up with ${firstName || contact.name}`}
+                mail={{
+                  selfEmails: selfEmail ? [selfEmail] : [],
+                  signature,
+                  contacts: [{ id: contact.id, name: contact.name, email: contact.email ?? null, account_id: contact.account_id }],
+                  accounts: contact.account ? [{ id: contact.account.id, name: contact.account.name }] : [],
+                }}
+              />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
