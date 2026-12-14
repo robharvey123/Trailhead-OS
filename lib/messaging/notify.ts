@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { InboundMessage } from './types'
+import { CHANNEL_LABELS, type InboundMessage } from './types'
 
 // Push to the owner when a contact, or a group with a contact in it, sends a
-// WhatsApp message. Only chats the bridge stores get here, so personal chats
+// WhatsApp or LinkedIn message. Only chats the bridge stores get here, so personal chats
 // with people outside the CRM never notify. Owner only: these chats are.
 
 const FRESH_MS = 15 * 60 * 1000
@@ -49,15 +49,22 @@ export async function notifyWhatsAppMessage(supabase: SupabaseClient, msg: Inbou
     const url = contactId ? `/crm/contacts/${contactId}` : c?.account_id ? `/crm/accounts/${c.account_id}` : '/crm/contacts'
 
     const who = s?.contact?.name || s?.display_name || msg.sender.name || 'Someone'
-    const title = msg.isGroup ? `${c?.title || msg.chatName || 'WhatsApp group'}` : who
+    const channel = CHANNEL_LABELS[msg.channel]
+    const title = msg.isGroup ? `${c?.title || msg.chatName || `${channel} group`}` : who
     const body = msg.isGroup ? `${who}: ${previewText(msg)}` : previewText(msg)
 
     await Promise.all(
       ((owners ?? []) as Array<{ id: string }>).map((o) =>
-        pushToUser(o.id, { title: `WhatsApp · ${title}`, body, url, tag: `wa:${conversationId}`, category: 'push_whatsapp' })
+        pushToUser(o.id, {
+          title: `${channel} · ${title}`,
+          body,
+          url,
+          tag: `${msg.channel === 'linkedin' ? 'li' : 'wa'}:${conversationId}`,
+          category: msg.channel === 'linkedin' ? 'push_linkedin' : 'push_whatsapp',
+        })
       )
     )
   } catch (err) {
-    console.error('WhatsApp notify failed:', err instanceof Error ? err.message : err)
+    console.error('Chat notify failed:', err instanceof Error ? err.message : err)
   }
 }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { partyLinkedinKeys, profileUrlFor } from './linkedin/keys'
 import { phoneKey } from './phone'
 import { storeWhatsAppMessages, type WhatsAppSinkResult } from './sinks/whatsapp'
 import type { InboundMessage, MessagingAccount, MessagingChannel, MessagingIdentity, Party, ResolvedParty } from './types'
@@ -41,20 +42,29 @@ export async function resolveParties(supabase: SupabaseClient, channel: Messagin
   type IdRow = { identifier: string; contact_id: string | null; ignored: boolean; contact: { id: string; name: string; account_id: string | null } | null }
   const identities = new Map((idRows as unknown as IdRow[] | null ?? []).map((r) => [r.identifier, r]))
 
-  const phoneKeys = channel === 'whatsapp' ? keys.filter((k, i) => !identities.get(k)?.contact_id && phoneKey(parties[i].phone) === k) : []
-  const byPhone = new Map<string, { id: string; name: string; account_id: string | null }>()
-  if (phoneKeys.length) {
-    const { data, error: rpcError } = await supabase.rpc('contacts_by_phone_keys', { keys: phoneKeys })
-    if (rpcError) throw new Error(`Contact phone match failed: ${rpcError.message}`)
-    for (const c of (data ?? []) as Array<{ id: string; name: string; account_id: string | null; key: string }>) {
-      if (!byPhone.has(c.key)) byPhone.set(c.key, c) // oldest contact wins on duplicates
+  type Hit = { id: string; name: string; account_id: string | null; key: string }
+  const unlinked = (i: number) => !identities.get(keys[i])?.contact_id
+  // Contact lookup key(s) per party: the phone key on WhatsApp, the profile
+  // keys (vanity name, member id) on LinkedIn.
+  const lookupKeys = parties.map((p, i) =>
+    !unlinked(i) ? [] : channel === 'whatsapp' ? (phoneKey(p.phone) === keys[i] ? [keys[i]] : []) : channel === 'linkedin' ? partyLinkedinKeys(p) : []
+  )
+  const allKeys = [...new Set(lookupKeys.flat())]
+  const byKey = new Map<string, Hit>()
+  if (allKeys.length) {
+    const fn = channel === 'whatsapp' ? 'contacts_by_phone_keys' : 'contacts_by_linkedin_keys'
+    const { data, error: rpcError } = await supabase.rpc(fn, { keys: allKeys })
+    if (rpcError) throw new Error(`Contact match failed: ${rpcError.message}`)
+    for (const c of (data ?? []) as Hit[]) {
+      if (!byKey.has(c.key)) byKey.set(c.key, c) // oldest contact wins on duplicates
     }
   }
 
   return parties.map((p, i) => {
     const key = keys[i]
     const ident = identities.get(key)
-    const contact = ident?.contact ?? (ident?.contact_id ? null : byPhone.get(key) ?? null)
+    const matched = lookupKeys[i].map((k) => byKey.get(k)).find(Boolean) ?? null
+    const contact = ident?.contact ?? (ident?.contact_id ? null : matched)
     return {
       ...p,
       identifier: key,
@@ -90,6 +100,7 @@ export async function recordIdentities(
     .eq('channel', account.channel)
     .in('identifier', resolved.map((r) => r.identifier))
   const byKey = new Map(((existing ?? []) as MessagingIdentity[]).map((r) => [r.identifier, r]))
+  const autoMatch = account.channel === 'whatsapp' ? 'phone' : 'profile'
   for (const r of resolved) {
     const cur = byKey.get(r.identifier)
     const add = counts.get(r.identifier) ?? 0
@@ -103,9 +114,14 @@ export async function recordIdentities(
       }
       if (r.name && !cur.display_name) patch.display_name = r.name
       if (r.phone && !cur.phone) patch.phone = r.phone
+      if (account.channel === 'linkedin') {
+        const url = profileUrlFor(r)
+        if (url && cur.profile_url !== url && (!cur.profile_url || r.handle)) patch.profile_url = url
+        if (r.headline && cur.headline !== r.headline) patch.headline = r.headline
+      }
       if (!cur.contact_id && r.contactId && !cur.ignored) {
         patch.contact_id = r.contactId
-        patch.matched_by = 'phone'
+        patch.matched_by = autoMatch
       }
       await supabase.from('messaging_identities').update(patch).eq('id', cur.id)
     } else {
@@ -116,8 +132,9 @@ export async function recordIdentities(
         display_name: r.name,
         phone: r.phone,
         contact_id: r.contactId,
-        matched_by: r.contactId ? 'phone' : null,
+        matched_by: r.contactId ? autoMatch : null,
         account_id: account.id,
+        ...(account.channel === 'linkedin' ? { profile_url: profileUrlFor(r), headline: r.headline ?? null } : {}),
         last_chat_id: chatId,
         message_count: add,
         last_seen_at: seenAt,
@@ -170,9 +187,11 @@ export async function ingestChat(supabase: SupabaseClient, account: MessagingAcc
 
   switch (account.channel) {
     case 'whatsapp':
+    case 'linkedin':
+      // Both land in the chat tables; the sink keys and labels by channel.
       return { stored: true, ...(await storeWhatsAppMessages(supabase, account, msgs, resolved)) }
-    // LinkedIn and Instagram: add a sink (lib/messaging/sinks/<channel>.ts) and
-    // a case here. Until then their chats are matched and counted, not stored.
+    // Instagram: add a provider adapter and a case here. Until then its chats
+    // are matched and counted, not stored.
     default:
       return { stored: false, reason: 'channel_not_stored' }
   }

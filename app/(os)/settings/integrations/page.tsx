@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@/lib/supabase/service'
 import { getDriveStatus, type DriveStatus } from '@/lib/google/drive'
 import DriveSettingsActions from '@/components/os/settings/DriveSettingsActions'
+import LinkedInSettings from '@/components/os/settings/LinkedInSettings'
 import MessagingSettings from '@/components/os/settings/MessagingSettings'
 import type { MessagingAccount, MessagingIdentity } from '@/lib/messaging/types'
 import { wahaConfigured } from '@/lib/messaging/waha/client'
@@ -39,22 +40,49 @@ export default async function IntegrationsSettingsPage() {
   // WhatsApp bridge: owner only (Rob's own chats). RLS on both tables is owner only too.
   let messagingAccounts: MessagingAccount[] = []
   let unmatched: MessagingIdentity[] = []
+  let unmatchedLinkedIn: MessagingIdentity[] = []
+  const linkedInSuggestions: Record<string, { id: string; name: string }> = {}
   if (isOwner) {
-    const [acc, ids] = await Promise.all([
-      supabase.from('messaging_accounts').select('*').order('created_at', { ascending: true }).then((r) => r.data ?? [], () => []),
+    const unmatchedOn = (channel: string) =>
       supabase
         .from('messaging_identities')
         .select('*')
+        .eq('channel', channel)
         .is('contact_id', null)
         .eq('ignored', false)
         .order('last_seen_at', { ascending: false, nullsFirst: false })
         .limit(15)
-        .then((r) => r.data ?? [], () => []),
+        .then((r) => r.data ?? [], () => [])
+    const [acc, ids, liIds] = await Promise.all([
+      supabase.from('messaging_accounts').select('*').order('created_at', { ascending: true }).then((r) => r.data ?? [], () => []),
+      unmatchedOn('whatsapp'),
+      unmatchedOn('linkedin'),
     ])
     messagingAccounts = acc as MessagingAccount[]
     unmatched = ids as MessagingIdentity[]
+    unmatchedLinkedIn = liIds as MessagingIdentity[]
+    // One-click link when exactly one contact has the same name.
+    const names = [...new Set(unmatchedLinkedIn.map((i) => i.display_name?.trim()).filter((n): n is string => !!n))]
+    if (names.length) {
+      const { data: hits } = await supabase.from('contacts').select('id, name').in('name', names)
+      const byName = new Map<string, Array<{ id: string; name: string }>>()
+      for (const c of (hits ?? []) as Array<{ id: string; name: string }>) byName.set(c.name.toLowerCase(), [...(byName.get(c.name.toLowerCase()) ?? []), c])
+      for (const i of unmatchedLinkedIn) {
+        const same = byName.get(i.display_name?.trim().toLowerCase() ?? '')
+        if (same?.length === 1) linkedInSuggestions[i.id] = same[0]
+      }
+    }
   }
-  const liveWhatsApp = messagingAccounts.find((a) => a.channel === 'whatsapp' && a.status !== 'disconnected' && a.status !== 'pending')
+  const whatsAppAccounts = messagingAccounts.filter((a) => a.channel === 'whatsapp')
+  const linkedInAccount = [...messagingAccounts].reverse().find((a) => a.channel === 'linkedin' && a.provider === 'extension') ?? null
+  const linkedInStatus: Status = !linkedInAccount || linkedInAccount.status === 'disconnected'
+    ? { tone: 'grey', text: 'Not connected' }
+    : linkedInAccount.status === 'connected'
+      ? { tone: 'green', text: 'Live' }
+      : linkedInAccount.status === 'pending'
+        ? { tone: 'grey', text: 'Waiting for extension' }
+        : { tone: 'amber', text: 'Needs attention' }
+  const liveWhatsApp = whatsAppAccounts.find((a) => a.status !== 'disconnected' && a.status !== 'pending')
   const whatsappStatus: Status = !wahaConfigured()
     ? { tone: 'grey', text: 'Not set up' }
     : !liveWhatsApp
@@ -137,9 +165,20 @@ export default async function IntegrationsSettingsPage() {
         >
           <MessagingSettings
             configured={wahaConfigured()}
-            accounts={messagingAccounts}
+            accounts={whatsAppAccounts}
             unmatched={unmatched}
           />
+        </SettingsCard>
+      ) : null}
+
+      {isOwner ? (
+        <SettingsCard
+          id="linkedin"
+          title="LinkedIn"
+          description="Your LinkedIn messages with CRM contacts file themselves into each contact's Activity, matched by LinkedIn profile. A private extension in your own Chrome reads your inbox every few minutes, signed in as you, from your own computer. Only you can see these messages."
+          status={<SettingsPill tone={linkedInStatus.tone}>{linkedInStatus.text}</SettingsPill>}
+        >
+          <LinkedInSettings account={linkedInAccount} unmatched={unmatchedLinkedIn} suggestions={linkedInSuggestions} />
         </SettingsCard>
       ) : null}
 

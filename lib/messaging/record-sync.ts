@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { backfillAccount } from './backfill'
+import { linkedinKey } from './linkedin/keys'
 import { dialDigits, phoneKey } from './phone'
 import type { MessagingAccount, MessagingIdentity } from './types'
 import { lidForPhone, listChatMessages } from './waha/client'
@@ -80,5 +81,51 @@ export async function syncContactsWhatsApp(service: SupabaseClient, contactIds: 
   const r = await backfillAccount(service, account, { chatIds: [...chatIds], days: SYNC_DAYS })
   result.chats = r.chats
   result.inserted = r.inserted
+  return result
+}
+
+export interface LinkedInRecordSyncResult {
+  connected: boolean
+  /** People newly linked to the contact(s) by their LinkedIn URL. */
+  linked: number
+  /** Chats the extension will pull on its next run. */
+  requested: number
+}
+
+/**
+ * LinkedIn side of "Sync now": link LinkedIn people whose profile matches the
+ * contact's LinkedIn URL (covers a URL added after their messages were seen)
+ * and ask the Chrome extension for those chats on its next run.
+ */
+export async function syncContactsLinkedIn(service: SupabaseClient, contactIds: string[]): Promise<LinkedInRecordSyncResult> {
+  const { data: acc } = await service
+    .from('messaging_accounts')
+    .select('id')
+    .eq('provider', 'extension')
+    .eq('channel', 'linkedin')
+    .eq('status', 'connected')
+    .limit(1)
+  const result: LinkedInRecordSyncResult = { connected: (acc?.length ?? 0) > 0, linked: 0, requested: 0 }
+  if (!result.connected || contactIds.length === 0) return result
+
+  const { data } = await service.from('contacts').select('id, linkedin_url').in('id', contactIds.slice(0, MAX_CONTACTS))
+  const now = new Date().toISOString()
+  for (const c of (data ?? []) as Array<{ id: string; linkedin_url: string | null }>) {
+    const key = linkedinKey(c.linkedin_url)?.replace(/[^a-z0-9_-]/g, '')
+    const filters = [`contact_id.eq.${c.id}`, ...(key ? [`profile_url.ilike.*/in/${key}`, `identifier.ilike.${key}`] : [])]
+    const { data: rows } = await service.from('messaging_identities').select('*').eq('channel', 'linkedin').or(filters.join(','))
+    for (const i of (rows ?? []) as MessagingIdentity[]) {
+      if (i.ignored || (i.contact_id && i.contact_id !== c.id)) continue
+      const patch: Record<string, unknown> = { history_requested_at: now }
+      if (!i.contact_id) {
+        patch.contact_id = c.id
+        patch.matched_by = 'profile'
+        result.linked++
+        if (i.provider_id) await service.from('whatsapp_participants').update({ contact_id: c.id }).eq('wa_id', i.provider_id).is('contact_id', null)
+      }
+      await service.from('messaging_identities').update(patch).eq('id', i.id)
+      if (i.last_chat_id) result.requested++
+    }
+  }
   return result
 }

@@ -14,7 +14,7 @@ import { listLinkedTasks } from '@/lib/db/engagement-tasks'
 import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
 import { getPhoneCallPolicy } from '@/lib/calls/phone-policy'
-import { canSendWhatsApp } from '@/lib/messaging/accounts'
+import { canSendWhatsApp, linkedInBridgeLive } from '@/lib/messaging/accounts'
 import { wahaConfigured } from '@/lib/messaging/waha/client'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Workstream } from '@/lib/types'
@@ -40,7 +40,7 @@ export default async function ContactDetailPage({
     .order('occurred_at', { ascending: false })
     .order('created_at', { ascending: false })
 
-  const [contact, workstreams, accounts, linkedTasks, enquiryResult, touchpointsResult, projects, quotes, meetingNotes, meetings, whatsappConversations, emailThreads, companySettings, userResult, phonePolicy, whatsAppSend] = await Promise.all([
+  const [contact, workstreams, accounts, linkedTasks, enquiryResult, touchpointsResult, projects, quotes, meetingNotes, meetings, whatsappConversations, emailThreads, companySettings, userResult, phonePolicy, whatsAppSend, linkedInLive] = await Promise.all([
     getContactById(id, supabase).catch(() => null),
     getWorkstreams(supabase).catch(() => []),
     getAccounts({}, supabase).catch(() => []),
@@ -57,6 +57,7 @@ export default async function ContactDetailPage({
     supabase.auth.getUser(),
     getPhoneCallPolicy(supabase as unknown as SupabaseClient, id),
     wahaConfigured() ? canSendWhatsApp(supabase as unknown as SupabaseClient).catch(() => false) : false,
+    linkedInBridgeLive(supabase as unknown as SupabaseClient).catch(() => false),
   ])
 
   if (!contact) {
@@ -92,6 +93,7 @@ export default async function ContactDetailPage({
       initialTouchpoints={touchpointsResult.data ?? []}
       phonePolicy={phonePolicy}
       canWhatsApp={whatsAppSend}
+      chatSync={whatsAppSend || linkedInLive}
       meetingNotes={meetingNotes}
       meetings={meetings}
       whatsappConversations={whatsappConversations}

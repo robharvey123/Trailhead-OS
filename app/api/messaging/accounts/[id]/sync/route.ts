@@ -16,6 +16,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!account?.external_account_id || account.status === 'disconnected') {
     return NextResponse.json({ error: 'Connect the account first' }, { status: 400 })
   }
+  if (account.provider !== 'waha') return NextResponse.json({ error: 'LinkedIn syncs from the Chrome extension; use Sync in its Settings card' }, { status: 400 })
   try {
     const result = await backfillAccount(auth.service, account, { days: 30, maxChats: 60 })
     return NextResponse.json(result)

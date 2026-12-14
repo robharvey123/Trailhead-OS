@@ -517,7 +517,7 @@ function describe(item: FeedItem): { title: string; meta: ReactNode[]; snippet?:
     case 'whatsapp': {
       const w = item.data
       const latest = w.messages[0]
-      const meta: ReactNode[] = ['WhatsApp', `${w.message_count} message${w.message_count === 1 ? '' : 's'}`]
+      const meta: ReactNode[] = [w.channel === 'linkedin' ? 'LinkedIn' : 'WhatsApp', `${w.message_count} message${w.message_count === 1 ? '' : 's'}`]
       if (w.is_group) meta.push(`Group of ${w.participants.length}`)
       const who = latest?.display_name ? `${latest.display_name}: ` : ''
       return {

@@ -34,3 +34,15 @@ export async function canSendWhatsApp(supabase: SupabaseClient): Promise<boolean
     .limit(1)
   return (data?.length ?? 0) > 0
 }
+
+/** Whether the LinkedIn bridge (Chrome extension) is live for this viewer. Owner only under RLS, like the above. */
+export async function linkedInBridgeLive(supabase: SupabaseClient): Promise<boolean> {
+  const { data } = await supabase
+    .from('messaging_accounts')
+    .select('id')
+    .eq('provider', 'extension')
+    .eq('channel', 'linkedin')
+    .eq('status', 'connected')
+    .limit(1)
+  return (data?.length ?? 0) > 0
+}

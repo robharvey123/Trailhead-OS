@@ -72,6 +72,13 @@ export const PUSH_CATEGORIES = [
     adminOnly: true,
   },
   {
+    key: 'push_linkedin',
+    label: 'LinkedIn messages',
+    hint: 'A contact messages you on LinkedIn (needs the LinkedIn bridge in Chrome).',
+    defaultOn: true,
+    adminOnly: true,
+  },
+  {
     key: 'push_new_email',
     label: 'New emails',
     hint: 'Every new message in the Inbox. Off by default, as it gets noisy.',

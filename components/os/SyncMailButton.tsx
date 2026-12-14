@@ -32,7 +32,7 @@ export default function SyncMailButton({ whatsApp = null }: { whatsApp?: { conta
           body: JSON.stringify({ sinceDays: 7 }),
         }),
         whatsApp
-          ? apiFetch<{ connected: boolean; linked: number; chats: number; inserted: number }>('/api/messaging/sync-record', {
+          ? apiFetch<{ connected: boolean; linked: number; chats: number; inserted: number; linkedin?: { connected: boolean; requested: number } | null }>('/api/messaging/sync-record', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(whatsApp),
@@ -41,7 +41,10 @@ export default function SyncMailButton({ whatsApp = null }: { whatsApp?: { conta
       ])
       if (wa.status === 'fulfilled' && wa.value) {
         const w = wa.value
-        setNote(w.chats === 0 ? 'No WhatsApp chat found' : `WhatsApp: ${w.inserted} new message${w.inserted === 1 ? '' : 's'}`)
+        const parts: string[] = []
+        if (w.connected) parts.push(w.chats === 0 ? 'No WhatsApp chat found' : `WhatsApp: ${w.inserted} new message${w.inserted === 1 ? '' : 's'}`)
+        if (w.linkedin?.connected && w.linkedin.requested > 0) parts.push('LinkedIn chat syncing, back in a few minutes')
+        setNote(parts.join(' · ') || null)
       } else if (wa.status === 'rejected') {
         setError(wa.reason instanceof Error ? `WhatsApp: ${wa.reason.message}` : 'WhatsApp sync failed')
       }

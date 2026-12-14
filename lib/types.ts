@@ -2155,8 +2155,10 @@ export interface WhatsAppConversation {
   engagement_id: string | null
   is_personal: boolean
   client_visible: boolean
-  /** Live bridge chats (self-hosted WAHA): visible to the owner role only (RLS). */
+  /** Live bridge chats (self-hosted WAHA, LinkedIn extension): visible to the owner role only (RLS). */
   owner_only?: boolean
+  /** Which app the chat is on. LinkedIn chats share these tables (wa_chat_id 'li:<urn>'). */
+  channel?: 'whatsapp' | 'linkedin'
   last_message_at: string | null
   created_at: string
   updated_at: string

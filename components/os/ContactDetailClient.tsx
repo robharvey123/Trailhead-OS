@@ -110,6 +110,7 @@ export default function ContactDetailClient({
   engagements = [],
   phonePolicy = { salesScope: false, callable: true, reason: null },
   canWhatsApp = false,
+  chatSync = false,
 }: {
   initialContact: ContactWithRelations
   workstreams: Workstream[]
@@ -130,6 +131,8 @@ export default function ContactDetailClient({
   phonePolicy?: PhoneCallPolicy
   /** Owner with the live WhatsApp bridge connected. */
   canWhatsApp?: boolean
+  /** Sync now also catches up WhatsApp/LinkedIn chats (owner with a bridge live). */
+  chatSync?: boolean
 }) {
   const router = useRouter()
   const [contact, setContact] = useState(initialContact)
@@ -485,7 +488,7 @@ export default function ContactDetailClient({
 
           <div className="grid grid-cols-1 items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
             <div className={panelClass(tab === 'activity')}>
-              <ActivityFeed items={feed} contactId={contact.id} whatsAppSync={canWhatsApp} accountId={contact.account_id} emailLabel={firstName || 'Email'} followUpTitle={`Follow up with ${firstName || contact.name}`} />
+              <ActivityFeed items={feed} contactId={contact.id} whatsAppSync={chatSync} accountId={contact.account_id} emailLabel={firstName || 'Email'} followUpTitle={`Follow up with ${firstName || contact.name}`} />
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
