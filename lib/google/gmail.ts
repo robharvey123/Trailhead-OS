@@ -4,6 +4,7 @@ import { convert as htmlToText } from 'html-to-text'
 import type { EmailLog, EmailAttachmentMeta } from '@/lib/types'
 import { getAuthenticatedClient } from './oauth'
 import { stripDocumentWrappers } from '@/lib/email/strip-document'
+import { inlineListStyles } from '@/lib/email/list-styles'
 
 export async function getGmailClient() {
   const auth = await getAuthenticatedClient()
@@ -15,7 +16,8 @@ export async function getGmailClient() {
  * wrap it in ONE clean HTML document and derive a readable plain-text alternative.
  */
 export function composeOutboundEmail(inner: string): { html: string; text: string } {
-  const cleanInner = stripDocumentWrappers(inner)
+  // Lists get inline margins so they render the same in Apple Mail, iPhone Mail and Gmail.
+  const cleanInner = inlineListStyles(stripDocumentWrappers(inner))
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>${cleanInner}</body></html>`
   const text = htmlToText(html, { wordwrap: 80 })
   return { html, text }

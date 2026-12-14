@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { matchListMarker, plainTextToListHtml } from './paste-lists'
+
+describe('plainTextToListHtml', () => {
+  it('turns dash, star and bullet lines into one bulleted list', () => {
+    expect(plainTextToListHtml('Intro\n- one\n* two\n• three\nOutro')).toBe(
+      '<p>Intro</p><ul><li><p>one</p></li><li><p>two</p></li><li><p>three</p></li></ul><p>Outro</p>'
+    )
+  })
+
+  it('builds numbered lists, keeps the start number and nests by indent', () => {
+    expect(plainTextToListHtml('3. three\n4) four\n   - sub a\n   - sub b\n5. five')).toBe(
+      '<ol start="3"><li><p>three</p></li><li><p>four</p><ul><li><p>sub a</p></li><li><p>sub b</p></li></ul></li><li><p>five</p></li></ol>'
+    )
+  })
+
+  it('handles Markdown from ChatGPT/Claude copy buttons: loose lists and bold', () => {
+    expect(plainTextToListHtml("Plan:\n\n1. **Audit** setup\n\n2. Ship\n\nThanks")).toBe(
+      '<p>Plan:</p><ol><li><p><strong>Audit</strong> setup</p></li><li><p>Ship</p></li></ol><p>Thanks</p>'
+    )
+  })
+
+  it('switching between bullets and numbers starts a new list', () => {
+    expect(plainTextToListHtml('- a\n- b\n1. c\n2. d')).toBe(
+      '<ul><li><p>a</p></li><li><p>b</p></li></ul><ol><li><p>c</p></li><li><p>d</p></li></ol>'
+    )
+  })
+
+  it('escapes HTML and folds indented continuation lines into the item', () => {
+    expect(plainTextToListHtml('- a <b>\n  more\n- c & d')).toBe(
+      '<ul><li><p>a &lt;b&gt;<br>more</p></li><li><p>c &amp; d</p></li></ul>'
+    )
+  })
+
+  it('leaves ordinary text alone (null = default paste)', () => {
+    expect(plainTextToListHtml('Hello\nWorld')).toBeNull()
+    expect(plainTextToListHtml('1. just one numbered line')).toBeNull()
+    expect(plainTextToListHtml('---\n-not a bullet\n2026 was good')).toBeNull()
+  })
+})
+
+describe('matchListMarker', () => {
+  it('needs a space and text after the marker', () => {
+    expect(matchListMarker('- x')).toMatchObject({ ordered: false })
+    expect(matchListMarker('12. x')).toMatchObject({ ordered: true, start: 12 })
+    expect(matchListMarker('-x')).toBeNull()
+    expect(matchListMarker('1.5 litres')).toBeNull()
+    expect(matchListMarker('- ')).toBeNull()
+  })
+})
