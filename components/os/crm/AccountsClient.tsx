@@ -7,6 +7,8 @@ import { apiFetch } from '@/lib/api-fetch'
 import PageHeader from '@/components/ui/PageHeader'
 import type { AccountStatus, SavedView, Tag } from '@/lib/types'
 import type { AccountListItem } from '@/lib/db/accounts'
+import { relativeAgo } from '@/lib/crm/activity'
+import { compareLastTouched, type LastTouchedMap } from '@/lib/crm/last-touched'
 
 const STATUS_ORDER: AccountStatus[] = [
   'prospect',
@@ -35,6 +37,8 @@ interface AccountsClientProps {
   channels: string[]
   savedViews: SavedView[]
   defaultTermsDays?: number
+  /** Account id to ISO time of the newest touch on the account or any of its contacts. */
+  lastTouched?: LastTouchedMap
 }
 
 interface Filters {
@@ -44,7 +48,7 @@ interface Filters {
   tag: string
   /** '' all · 'custom' has own payment terms · 'default' inherits the company default */
   terms: string
-  /** '' none · 'terms_asc' · 'terms_desc' — saved with views like the filters */
+  /** '' last touched (default) · 'name' · 'created' · 'terms_asc' · 'terms_desc'. Saved with views like the filters */
   sort: string
 }
 
@@ -57,6 +61,7 @@ export default function AccountsClient({
   channels,
   savedViews: initialViews,
   defaultTermsDays = 14,
+  lastTouched = {},
 }: AccountsClientProps) {
   const router = useRouter()
   const [accounts] = useState(initialAccounts)
@@ -88,9 +93,15 @@ export default function AccountsClient({
     if (filters.sort === 'terms_asc' || filters.sort === 'terms_desc') {
       const dir = filters.sort === 'terms_asc' ? 1 : -1
       rows.sort((a, b) => ((a.payment_terms_days ?? defaultTermsDays) - (b.payment_terms_days ?? defaultTermsDays)) * dir || a.name.localeCompare(b.name))
+    } else if (filters.sort === 'name') {
+      rows.sort((a, b) => a.name.localeCompare(b.name))
+    } else if (filters.sort === 'created') {
+      rows.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
+    } else {
+      rows.sort((a, b) => compareLastTouched(a, b, lastTouched))
     }
     return rows
-  }, [accounts, filters, tagMap, defaultTermsDays])
+  }, [accounts, filters, tagMap, defaultTermsDays, lastTouched])
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {}
@@ -337,6 +348,17 @@ export default function AccountsClient({
             <option value="custom">Own terms</option>
             <option value="default">Inheriting default</option>
           </select>
+          <select
+            className="filter-select"
+            value={filters.sort === 'terms_asc' || filters.sort === 'terms_desc' ? 'terms' : filters.sort}
+            onChange={(e) => setFilter('sort', e.target.value === 'terms' ? 'terms_asc' : e.target.value)}
+            aria-label="Sort accounts"
+          >
+            <option value="">Sort: Last touched</option>
+            <option value="name">Sort: Name A to Z</option>
+            <option value="created">Sort: Recently added</option>
+            <option value="terms">Sort: Payment terms</option>
+          </select>
           {(filters.search || filters.channel || filters.status || filters.tag || filters.terms || filters.sort) ? (
             <button className="btn btn-ghost btn-sm" onClick={() => setFilters(EMPTY_FILTERS)}>Clear</button>
           ) : null}
@@ -392,6 +414,7 @@ export default function AccountsClient({
                     Terms{filters.sort === 'terms_asc' ? ' ▲' : filters.sort === 'terms_desc' ? ' ▼' : ''}
                   </button>
                 </th>
+                <th>Last touched</th>
                 <th>Tags</th>
                 <th>Website</th>
                 <th>Key contact</th>
@@ -400,7 +423,7 @@ export default function AccountsClient({
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={9} className="empty">No accounts match this view.</td></tr>
+                <tr><td colSpan={10} className="empty">No accounts match this view.</td></tr>
               ) : (
                 filtered.map((a) => (
                   <tr key={a.id} className={selected.has(a.id) ? 'selected' : ''}>
@@ -421,6 +444,9 @@ export default function AccountsClient({
                       ) : (
                         <span>{defaultTermsDays}d default</span>
                       )}
+                    </td>
+                    <td className="td-num whitespace-nowrap" title={lastTouched[a.id] ? new Date(lastTouched[a.id]).toLocaleString('en-GB') : undefined}>
+                      {relativeAgo(lastTouched[a.id]) ?? 'Never'}
                     </td>
                     <td>
                       <div className="flex flex-wrap gap-1">

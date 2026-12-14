@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getAccounts } from '@/lib/db/accounts'
+import { getLastTouched } from '@/lib/crm/last-touched'
 import { listTags, accountTagMap } from '@/lib/db/tags'
 import { listSavedViews } from '@/lib/db/saved-views'
 import { getCompanySettings } from '@/lib/company-settings'
@@ -13,12 +14,13 @@ export const metadata = {
 export default async function AccountsPage() {
   const supabase = await createClient()
 
-  const [accounts, tags, tagMap, views, companySettings] = await Promise.all([
+  const [accounts, tags, tagMap, views, companySettings, touched] = await Promise.all([
     getAccounts({}, supabase).catch(() => []),
     listTags(supabase).catch(() => []),
     accountTagMap(supabase).catch(() => ({})),
     listSavedViews('accounts', supabase).catch(() => []),
     getCompanySettings(supabase).catch(() => null),
+    getLastTouched(supabase, { rollUpContacts: true }).catch(() => ({ contacts: {}, accounts: {} })),
   ])
 
   const channels = Array.from(
@@ -33,6 +35,7 @@ export default async function AccountsPage() {
         accountTags={tagMap}
         channels={channels}
         savedViews={views}
+        lastTouched={touched.accounts}
         defaultTermsDays={companySettings?.default_payment_terms_days ?? 14}
       />
     </div>
