@@ -11,6 +11,8 @@ import {
 } from '@/lib/messaging/linkedin/bridge'
 import type { LiConversation, LiMessage } from '@/lib/messaging/linkedin/normalise'
 import { createClient as createServiceClient } from '@/lib/supabase/service'
+import { matchContactsToConnections, saveExtensionConnections } from '@/lib/crm/linkedin-connections'
+import { parseConnectionsPage } from '@/lib/crm/linkedin-match'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -26,6 +28,13 @@ type Body = {
   state?: string
   detail?: string
   version?: string
+  /** type connections: one raw page of LinkedIn's My Network list. */
+  page?: unknown
+  start?: number
+  /** The last page of the whole list. */
+  done?: boolean
+  /** A daily look at the newest page, after the whole list was read. */
+  refresh?: boolean
 }
 
 const MAX_BODY = 4 * 1024 * 1024
@@ -85,6 +94,21 @@ export async function POST(request: NextRequest) {
       const live = await markAlive(service, account, me)
       const result = await handleMessages(service, live, me, body.conversation, body.messages, body.handles ?? {})
       return NextResponse.json({ ok: true, ...result })
+    }
+
+    if (body.type === 'connections') {
+      const people = parseConnectionsPage(body.page, me.memberId)
+      const now = new Date().toISOString()
+      const extra: Record<string, unknown> = { extension_version: body.version ?? null, connections_seen_at: now }
+      // The first page of a fresh read answers the "Read connections again" button.
+      if (body.start === 0 && !body.refresh) extra.connections_requested_at = null
+      if (body.done) extra.connections_synced_at = now
+      const live = await markAlive(service, account, me, extra)
+      const saved = await saveExtensionConnections(service, people)
+      // Match once the whole list is in (or on the daily refresh), so a name
+      // is only called unique when every connection has been seen.
+      const matched = body.done || body.refresh ? await matchContactsToConnections(service) : null
+      return NextResponse.json({ ok: true, saved, matched, config: bridgeConfig(live) })
     }
 
     return NextResponse.json({ error: `Unknown type ${String(body.type)}` }, { status: 400 })

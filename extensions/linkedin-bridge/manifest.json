@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Trailhead LinkedIn bridge",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Files your LinkedIn messages with Trailhead OS contacts into the CRM. Private to Rob's Trailhead OS.",
   "permissions": ["alarms", "storage", "cookies", "idle", "declarativeNetRequest"],
   "host_permissions": ["https://www.linkedin.com/*", "https://app.trailheadholdings.uk/*"],

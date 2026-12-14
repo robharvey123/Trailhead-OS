@@ -40,6 +40,30 @@ export interface BridgeConfig {
   maxFetchesPerRun: number
   /** Inbox pages (20 chats each) read on a full sync. */
   fullSyncPages: number
+  /** Reading Rob's 1st-degree connections (My Network list) to match contacts. */
+  connections: ConnectionsConfig
+}
+
+export interface ConnectionsConfig {
+  enabled: boolean
+  /** GET {path}?decorationId=…&q=search&sortType=RECENTLY_ADDED&start=N&count=N, as the My Network page does. */
+  path: string
+  decorationId: string
+  pageSize: number
+  /** Pages per run while reading the whole list (a run is every few minutes). */
+  pagesPerRun: number
+  /** Once the whole list is read, look at the newest page this often. */
+  refreshHours: number
+  /** Read the whole list again from the top (Settings button). */
+  restart: boolean
+}
+
+export const CONNECTIONS_DEFAULTS: Omit<ConnectionsConfig, 'enabled' | 'restart'> = {
+  path: '/voyager/api/relationships/dash/connections',
+  decorationId: 'com.linkedin.voyager.dash.deco.web.mynetwork.ConnectionListWithProfile-16',
+  pageSize: 40,
+  pagesPerRun: 4,
+  refreshHours: 24,
 }
 
 export interface FetchRequest {
@@ -61,7 +85,7 @@ export function newBridgeToken(): string {
 }
 
 export function bridgeConfig(account: MessagingAccount): BridgeConfig {
-  const state = (account.sync_state ?? {}) as { resync_requested_at?: string | null }
+  const state = (account.sync_state ?? {}) as { resync_requested_at?: string | null; connections_requested_at?: string | null }
   return {
     queryIds: LINKEDIN_QUERY_IDS,
     pollMinutes: 4,
@@ -69,6 +93,11 @@ export function bridgeConfig(account: MessagingAccount): BridgeConfig {
     resetSyncToken: !!state.resync_requested_at,
     maxFetchesPerRun: 12,
     fullSyncPages: 3,
+    connections: {
+      ...CONNECTIONS_DEFAULTS,
+      enabled: process.env.LINKEDIN_CONNECTIONS !== 'off',
+      restart: !!state.connections_requested_at,
+    },
   }
 }
 

@@ -14,6 +14,8 @@ import { getDriveStatus, type DriveStatus } from '@/lib/google/drive'
 import DriveSettingsActions from '@/components/os/settings/DriveSettingsActions'
 import LinkedInSettings from '@/components/os/settings/LinkedInSettings'
 import MessagingSettings from '@/components/os/settings/MessagingSettings'
+import LinkedInMatchSettings from '@/components/os/settings/LinkedInMatchSettings'
+import { linkedInMatchSummary, type LinkedInMatchSummary } from '@/lib/crm/linkedin-connections'
 import type { MessagingAccount, MessagingIdentity } from '@/lib/messaging/types'
 import { wahaConfigured } from '@/lib/messaging/waha/client'
 
@@ -42,7 +44,9 @@ export default async function IntegrationsSettingsPage() {
   let unmatched: MessagingIdentity[] = []
   let unmatchedLinkedIn: MessagingIdentity[] = []
   const linkedInSuggestions: Record<string, { id: string; name: string }> = {}
+  let linkedInMatch: LinkedInMatchSummary | null = null
   if (isOwner) {
+    linkedInMatch = await linkedInMatchSummary(createServiceClient() as never).catch(() => null)
     const unmatchedOn = (channel: string) =>
       supabase
         .from('messaging_identities')
@@ -179,6 +183,13 @@ export default async function IntegrationsSettingsPage() {
           status={<SettingsPill tone={linkedInStatus.tone}>{linkedInStatus.text}</SettingsPill>}
         >
           <LinkedInSettings account={linkedInAccount} unmatched={unmatchedLinkedIn} suggestions={linkedInSuggestions} />
+          {linkedInMatch ? (
+            <LinkedInMatchSettings
+              summary={linkedInMatch}
+              live={!!linkedInAccount && linkedInAccount.status === 'connected'}
+              state={(linkedInAccount?.sync_state ?? {}) as { connections_synced_at?: string | null; connections_seen_at?: string | null; connections_requested_at?: string | null }}
+            />
+          ) : null}
         </SettingsCard>
       ) : null}
 
