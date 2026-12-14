@@ -112,6 +112,8 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
   const [filingAccount, setFilingAccount] = useState(false)
   // Live bridge chats can be replied to from here, one chat at a time.
   const canReply = !!conversation.wa_chat_id?.startsWith('waha:')
+  const isLinkedIn = conversation.channel === 'linkedin'
+  const linkedInThread = isLinkedIn ? linkedInThreadUrl(conversation.wa_chat_id) : null
   const stickToBottom = useRef(false)
 
   const byId = useMemo(() => new Map(participants.map((p) => [p.id, p])), [participants])
@@ -256,6 +258,7 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-[color:var(--text-3)]">{expanded ? '▾' : '▸'}</span>
             <p className="truncate text-sm font-semibold text-[color:var(--text)]">{conversation.title}</p>
+            {isLinkedIn ? <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">LinkedIn</span> : null}
             <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">
               {conversation.is_group ? `Group · ${participants.length}` : '1:1'}
             </span>
@@ -271,6 +274,11 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
         </button>
         {expanded ? (
           <div className="flex items-center gap-1">
+            {linkedInThread ? (
+              <a className="btn btn-ghost btn-sm" href={linkedInThread} target="_blank" rel="noopener noreferrer">
+                Reply on LinkedIn ↗
+              </a>
+            ) : null}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilingAccount((v) => !v)}>
               {account ? 'Change account' : 'Link to account'}
             </button>
@@ -541,11 +549,17 @@ function Bubble({
             </>
           ) : null}
           {m.source === 'cowork_capture' && !m.is_draft ? <span title="Captured live by Cowork; a later export supersedes it">live</span> : null}
-          {m.source === 'live_bridge' ? <span title="Synced live from your WhatsApp. Only you can see it.">synced</span> : null}
+          {m.source === 'live_bridge' ? <span title="Synced live from your WhatsApp or LinkedIn. Only you can see it.">synced</span> : null}
           {m.edited_at ? <span className="rounded-pill border border-[var(--border)] px-1.5 py-px text-[color:var(--text-3)]">edited</span> : null}
           <span>{fmtTime(m)}</span>
         </div>
       </div>
     </div>
   )
+}
+
+/** linkedin.com/messaging/thread/<id>/ from a stored 'li:urn:li:msg_conversation:(<profile>,<id>)' key. */
+export function linkedInThreadUrl(chatKey: string | null | undefined): string | null {
+  const m = /,([^,()]+)\)$/.exec(chatKey ?? '')
+  return m ? `https://www.linkedin.com/messaging/thread/${encodeURIComponent(m[1])}/` : 'https://www.linkedin.com/messaging/'
 }

@@ -14,7 +14,7 @@ import { listThreads } from '@/lib/db/inbox'
 import { getCompanySettings } from '@/lib/company-settings'
 import { mockupFontVars } from '@/lib/fonts'
 import { createClient } from '@/lib/supabase/server'
-import { canSendWhatsApp } from '@/lib/messaging/accounts'
+import { canSendWhatsApp, linkedInBridgeLive } from '@/lib/messaging/accounts'
 import { wahaConfigured } from '@/lib/messaging/waha/client'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -41,7 +41,10 @@ export default async function AccountDetailPage({
       listMeetingsForAccount(id, supabase).catch(() => []),
       listConversationsForAccount(id, supabase).then((c) => withMessages(c, { includeDrafts: true, limit: 500 }, supabase)).catch(() => []),
       listEngagements({ accountId: id }, supabase).catch(() => []),
-      wahaConfigured() ? canSendWhatsApp(supabase as unknown as SupabaseClient).catch(() => false) : false,
+      Promise.all([
+        wahaConfigured() ? canSendWhatsApp(supabase as unknown as SupabaseClient).catch(() => false) : false,
+        linkedInBridgeLive(supabase as unknown as SupabaseClient).catch(() => false),
+      ]).then(([wa, li]) => wa || li),
     ])
   const settings = await getCompanySettings(supabase).catch(() => null)
 

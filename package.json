@@ -25,7 +25,8 @@
     "rfi:seed-sql": "tsx scripts/rfi-seed-sql.ts",
     "test": "vitest run",
     "test:ci": "vitest run && npm run -s test:reports-leakage && npm run -s test:whatsapp-parser && npm run -s test:mcp-connector && npm run -s test:cowork-quotes",
-    "contracts:sql": "tsx scripts/contracts-seed-sql.ts"
+    "contracts:sql": "tsx scripts/contracts-seed-sql.ts",
+    "build:linkedin-bridge": "cd extensions/linkedin-bridge && rm -f ../../public/downloads/trailhead-linkedin-bridge.zip && zip -q -X -r ../../public/downloads/trailhead-linkedin-bridge.zip ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",

@@ -16,7 +16,7 @@ const STATUS: Record<MessagingAccount['status'], { tone: string; text: string }>
   disconnected: { tone: 'grey', text: 'Disconnected' },
 }
 
-function ago(iso: string | null): string {
+export function ago(iso: string | null): string {
   if (!iso) return 'never'
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (mins < 1) return 'just now'
@@ -26,7 +26,7 @@ function ago(iso: string | null): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
-async function call(url: string, init: RequestInit): Promise<Record<string, unknown>> {
+export async function call(url: string, init: RequestInit): Promise<Record<string, unknown>> {
   const res = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) } })
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
   if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Something went wrong')
@@ -158,17 +158,21 @@ export default function MessagingSettings({
   )
 }
 
-function UnmatchedRow({
+export function UnmatchedRow({
   identity,
   disabled,
   onDone,
   onError,
+  suggestion = null,
 }: {
   identity: MessagingIdentity
   disabled: boolean
   onDone: (text: string) => void
   onError: (text: string) => void
+  /** A contact with the same name, offered as a one-click link. */
+  suggestion?: { id: string; name: string } | null
 }) {
+  const isLinkedIn = identity.channel === 'linkedin'
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<ContactHit[]>([])
@@ -193,7 +197,13 @@ function UnmatchedRow({
     setWorking(true)
     try {
       const b = await call(`/api/messaging/identities/${identity.id}`, { method: 'PATCH', body: JSON.stringify(body) })
-      onDone(typeof b.pulled === 'number' && b.pulled > 0 ? `${done} ${b.pulled} messages filed.` : done)
+      onDone(
+        typeof b.pulled === 'number' && b.pulled > 0
+          ? `${done} ${b.pulled} messages filed.`
+          : b.history_requested
+            ? `${done} Their chat files itself within a few minutes.`
+            : done
+      )
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
@@ -205,16 +215,35 @@ function UnmatchedRow({
     <li className="px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm text-[color:var(--text)]">{who}</p>
+          <p className="truncate text-sm text-[color:var(--text)]">
+            {isLinkedIn && identity.profile_url ? (
+              <a href={identity.profile_url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
+                {who}
+              </a>
+            ) : (
+              who
+            )}
+          </p>
+          {isLinkedIn && identity.headline ? <p className="truncate text-xs text-[color:var(--text-2)]">{identity.headline}</p> : null}
           <p className="text-xs text-[color:var(--text-3)]">
             {[identity.display_name && identity.phone ? formatPhone(identity.phone) : null, `${identity.message_count} message${identity.message_count === 1 ? '' : 's'}`, `last ${ago(identity.last_seen_at)}`]
               .filter(Boolean)
               .join(' · ')}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {suggestion ? (
+            <button type="button" className="btn btn-primary btn-sm" disabled={disabled || working} onClick={() => void patch({ contact_id: suggestion.id }, `Linked ${who} to ${suggestion.name}.`)}>
+              Link to {suggestion.name}
+            </button>
+          ) : null}
+          {isLinkedIn && !suggestion ? (
+            <button type="button" className="btn btn-primary btn-sm" disabled={disabled || working} onClick={() => void patch({ create_contact: true }, `Added ${who} as a contact.`)}>
+              Add as contact
+            </button>
+          ) : null}
           <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || working} onClick={() => setOpen((v) => !v)}>
-            Link to contact
+            {suggestion ? 'Someone else' : 'Link to contact'}
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={disabled || working} onClick={() => void patch({ ignored: true }, `Ignoring ${who}.`)}>
             Ignore

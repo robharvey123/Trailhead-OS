@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cleanDisplayName, normaliseParticipantName } from '@/lib/whatsapp/normalise'
 import { formatPhone } from '../phone'
-import type { InboundMessage, MessagingAccount, Party, ResolvedParty } from '../types'
+import type { InboundMessage, MessagingAccount, MessagingChannel, Party, ResolvedParty } from '../types'
 
-// Live WhatsApp messages into the existing whatsapp_* tables, so the contact
-// and account Activity feeds show them with no extra reader. Every row the
-// bridge writes is owner_only (RLS: owner role only) and source 'live_bridge'.
+// Live bridge messages into the existing whatsapp_* chat tables, so the
+// contact and account Activity feeds show them with no extra reader. WhatsApp
+// (WAHA) and LinkedIn (Chrome extension) both land here, told apart by the
+// conversation's channel and the key prefix. Every row the bridge writes is
+// owner_only (RLS: owner role only) and source 'live_bridge'.
 
 export interface WhatsAppSinkResult {
   conversationId: string
@@ -15,8 +17,9 @@ export interface WhatsAppSinkResult {
 
 const SELF_NAME = 'You'
 
-export const bridgeChatKey = (chatId: string) => `waha:${chatId}`
-export const bridgeMessageKey = (messageId: string) => `waha:${messageId}`
+const PREFIX: Record<MessagingChannel, string> = { whatsapp: 'waha', linkedin: 'li', instagram: 'ig' }
+export const bridgeChatKey = (chatId: string, channel: MessagingChannel = 'whatsapp') => `${PREFIX[channel]}:${chatId}`
+export const bridgeMessageKey = (messageId: string, channel: MessagingChannel = 'whatsapp') => `${PREFIX[channel]}:${messageId}`
 
 function partyName(p: Party, contactName?: string | null): string {
   return cleanDisplayName(contactName || p.name || formatPhone(p.phone) || p.providerId.split('@')[0]) || 'Unknown'
@@ -27,16 +30,17 @@ async function findOrCreateConversation(
   msg: InboundMessage,
   resolved: ResolvedParty[]
 ): Promise<{ id: string; account_id: string | null }> {
-  const key = bridgeChatKey(msg.chatId)
+  const key = bridgeChatKey(msg.chatId, msg.channel)
   const existing = await supabase.from('whatsapp_conversations').select('id, account_id').eq('wa_chat_id', key).maybeSingle()
   if (existing.data) return existing.data as { id: string; account_id: string | null }
 
   const counterpart = !msg.isGroup ? resolved.find((r) => r.contactId) ?? resolved[0] : null
-  const title = msg.chatName || (counterpart ? partyName(counterpart, counterpart.contactName) : 'WhatsApp group')
+  const title = msg.chatName || (counterpart ? partyName(counterpart, counterpart.contactName) : msg.channel === 'linkedin' ? 'LinkedIn group' : 'WhatsApp group')
   const { data, error } = await supabase
     .from('whatsapp_conversations')
     .insert({
       wa_chat_id: key,
+      channel: msg.channel === 'linkedin' ? 'linkedin' : 'whatsapp',
       title,
       is_group: msg.isGroup,
       account_id: counterpart?.accountId ?? null,
@@ -128,7 +132,7 @@ export async function storeWhatsAppMessages(
   let updated = 0
   let lastAt: string | null = null
   for (const m of ordered) {
-    const key = bridgeMessageKey(m.messageId)
+    const key = bridgeMessageKey(m.messageId, m.channel)
     if (m.kind === 'edited') {
       const { count } = await supabase
         .from('whatsapp_messages')
