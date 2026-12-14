@@ -2,6 +2,7 @@ import Link from 'next/link'
 import PricingTierSettings from '@/components/os/PricingTierSettings'
 import { PayPalCheckoutControl } from '@/components/os/PayPalSettings'
 import { CardPaymentsControl } from '@/components/os/RevolutSettings'
+import { StripeCheckoutControl } from '@/components/os/StripeSettings'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { Field, SettingsPill, SettingsRow } from '@/components/os/settings/SettingsCard'
 import SettingsForm from '@/components/os/settings/SettingsForm'
@@ -13,6 +14,7 @@ import { paypalConfigured, paypalIsSandbox } from '@/lib/paypal/client'
 import { cardPaymentsDefault, merchantWebhookRegistered } from '@/lib/revolut/card-links'
 import { merchantConfigured } from '@/lib/revolut/merchant'
 import { requireSettingsAdmin } from '@/lib/settings/guard'
+import { stripeClientCheckoutEnabled, stripeMode } from '@/lib/stripe/checkout'
 import type { PricingTier } from '@/lib/types'
 import { saveSettings } from '../actions'
 
@@ -29,13 +31,15 @@ export default async function InvoicingSettingsPage() {
   } catch {}
 
   const merchant = merchantConfigured()
+  const stripe = stripeMode()
   let cardDefault = true
   let merchantWebhook = false
-  if (merchant) {
+  if (merchant || stripe) {
     try {
-      ;[cardDefault, merchantWebhook] = await Promise.all([cardPaymentsDefault(), merchantWebhookRegistered()])
+      ;[cardDefault, merchantWebhook] = await Promise.all([cardPaymentsDefault(), merchant ? merchantWebhookRegistered() : Promise.resolve(false)])
     } catch {}
   }
+  const stripeClients = stripe === 'live' ? await stripeClientCheckoutEnabled().catch(() => false) : false
 
   const paypal = paypalConfigured()
   const paypalEnabled = paypal ? await paypalCheckoutEnabled().catch(() => false) : false
@@ -71,8 +75,9 @@ export default async function InvoicingSettingsPage() {
         </SettingsForm>
       </SettingsCard>
 
-      <SettingsCard title="How clients pay" description="What the online invoice, PDF and email offer. Bank transfer leads; card and PayPal are optional.">
-        <CardPaymentsControl merchantConfigured={merchant} merchantWebhookRegistered={merchantWebhook} cardPaymentsDefault={cardDefault} />
+      <SettingsCard title="How clients pay" description="What the online invoice, PDF and email offer, in this order: bank transfer, card (Stripe, with Apple Pay and Google Pay), then PayPal.">
+        <CardPaymentsControl merchantConfigured={merchant} merchantWebhookRegistered={merchantWebhook} cardPaymentsDefault={cardDefault} stripeConfigured={stripe !== null} />
+        <StripeCheckoutControl mode={stripe} enabled={stripeClients} revolutFallback={merchant} />
         <PayPalCheckoutControl configured={paypal} sandbox={paypalIsSandbox()} enabled={paypalEnabled} />
         <div className="mt-4 border-t border-[color:var(--border)] pt-4">
           <SettingsRow

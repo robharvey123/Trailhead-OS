@@ -10,14 +10,17 @@ import { recordInvoiceView } from '@/lib/invoices/events'
 import { getInvoiceContextByToken } from '@/lib/invoices/public'
 import { paypalIsSandbox } from '@/lib/paypal/client'
 import { paypalOfferedForInvoice } from '@/lib/paypal/checkout'
-import { cardOfferedForInvoice, listCardLinks, settleOrder } from '@/lib/revolut/card-links'
+import { listCardLinks, settleOrder } from '@/lib/revolut/card-links'
+import { cardProviderForInvoice, sessionBelongsToInvoice, settleStripeSession, stripeClientCheckoutEnabled, stripeMode } from '@/lib/stripe/checkout'
 import { createClient } from '@/lib/supabase/server'
 
 /**
  * Client invoice page, reached by an unguessable 256-bit token. Shows what is
- * owed and the two ways to pay: card (Revolut checkout for the live balance,
- * so a part payment never leaves a stale amount) and bank transfer with copy
- * buttons. Every failure is the same notFound(), so the response never says why.
+ * owed and the ways to pay, in this order: bank transfer with copy buttons,
+ * card (Stripe checkout with Apple Pay and Google Pay, Revolut as the
+ * fallback, always for the live balance so a part payment never leaves a
+ * stale amount), then PayPal. Every failure is the same notFound(), so the
+ * response never says why.
  */
 export const dynamic = 'force-dynamic'
 
@@ -66,6 +69,16 @@ export default async function InvoicePayPage({
     if (open.length > 0) ctx = (await getInvoiceContextByToken(token)) ?? ctx
   }
 
+  // Back from Stripe checkout: settle the session now so the page says paid.
+  const stripeFlag = typeof query.stripe === 'string' ? query.stripe : null
+  const sessionId = typeof query.session_id === 'string' ? query.session_id : ''
+  let stripeStatus: 'paid' | 'pending' | 'cancelled' | null = stripeFlag === 'cancelled' ? 'cancelled' : null
+  if (stripeFlag === 'paid' && /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(sessionId) && (await sessionBelongsToInvoice(sessionId, ctx.invoice.id).catch(() => false))) {
+    const result = await settleStripeSession(sessionId).catch(() => null)
+    stripeStatus = result === 'paid' ? 'paid' : result === 'pending' || result === 'open' ? 'pending' : null
+    if (result === 'paid') ctx = (await getInvoiceContextByToken(token)) ?? ctx
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
@@ -80,13 +93,18 @@ export default async function InvoicePayPage({
   }
 
   const paypalFlag = typeof query.paypal === 'string' ? query.paypal : null
+  const cardProvider = await cardProviderForInvoice(ctx.invoice, Boolean(user)).catch(() => null)
+  const stripeLiveForClients = stripeMode() === 'live' && (await stripeClientCheckoutEnabled().catch(() => false))
   const paypalReady = await paypalOfferedForInvoice(ctx.invoice.currency ?? 'GBP', Boolean(user), ctx.invoice.paypal_payment_override ?? null).catch(() => false)
 
   return (
     <InvoicePayView
       ctx={ctx}
       token={token}
-      cardReady={await cardOfferedForInvoice(ctx.invoice.id)}
+      cardReady={cardProvider !== null}
+      cardProvider={cardProvider}
+      stripeTest={cardProvider === 'stripe' && !stripeLiveForClients}
+      stripeStatus={stripeStatus}
       paypalReady={paypalReady}
       paypalSandbox={paypalReady && paypalIsSandbox()}
       paypalStatus={

@@ -4,6 +4,7 @@ import { sendInvoicePaidNotification } from '@/lib/stripe/notifications'
 import { getStripe } from '@/lib/stripe/client'
 import { invoiceTotal, listPayments, recalcInvoicePaymentState } from '@/lib/db/invoice-payments'
 import { roundMoney, type Invoice } from '@/lib/types'
+import { settleStripeSession } from '@/lib/stripe/checkout'
 
 /**
  * Record a Stripe payment in the ledger and re-derive the invoice's state.
@@ -88,11 +89,24 @@ export async function POST(request: NextRequest) {
   const notes: string[] = []
 
   try {
+    // Checkouts started from the client invoice page: read back from Stripe
+    // and settled through the same path as the return page and the sync.
+    if (
+      event.type === 'checkout.session.completed' ||
+      event.type === 'checkout.session.async_payment_succeeded' ||
+      event.type === 'checkout.session.async_payment_failed' ||
+      event.type === 'checkout.session.expired'
+    ) {
+      const result = await settleStripeSession(event.data.object.id)
+      if (result !== 'unknown_session') return NextResponse.json({ received: true, result })
+    }
+
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object
       const invoiceId = session.metadata?.invoice_id
 
-      if (invoiceId) {
+      // Older payment links: only once the money is actually in.
+      if (invoiceId && session.payment_status === 'paid') {
         const pi = typeof session.payment_intent === 'string' ? session.payment_intent : null
         await recordStripePayment(invoiceId, {
           paymentIntentId: pi,

@@ -89,10 +89,13 @@ export function CardPaymentsControl({
   merchantConfigured,
   merchantWebhookRegistered,
   cardPaymentsDefault,
+  stripeConfigured = false,
 }: {
   merchantConfigured: boolean
   merchantWebhookRegistered: boolean
   cardPaymentsDefault: boolean
+  /** Stripe is set up: it takes card payments, with Revolut as the fallback. */
+  stripeConfigured?: boolean
 }) {
   const router = useRouter()
   const { busy, post } = usePost()
@@ -124,13 +127,15 @@ export function CardPaymentsControl({
         description="Always offered first, on the online invoice, the PDF and the email. Money lands straight in the account set in Banking."
         control={<span className="status-badge no-dot status-green">Always on</span>}
       />
-      {merchantConfigured ? (
+      {merchantConfigured || stripeConfigured ? (
         <>
           <SettingsRow
             title="Card payment"
             description={
               cardPaymentsDefault
-                ? 'Clients also see Pay by card. Card money settles through the Revolut merchant account. Any single invoice can turn it off.'
+                ? stripeConfigured
+                  ? 'Clients also see Pay by card, after bank transfer and before PayPal. Stripe takes the card, with Apple Pay and Google Pay. Any single invoice can turn it off.'
+                  : 'Clients also see Pay by card. Card money settles through the Revolut merchant account. Any single invoice can turn it off.'
                 : 'Off by default. Any single invoice can still be set to offer card.'
             }
             control={
@@ -152,8 +157,9 @@ export function CardPaymentsControl({
               </button>
             }
           />
-          <SettingsRow
-            title={`Card payment updates: ${merchantWebhookRegistered ? 'On' : 'Off'}`}
+          {merchantConfigured ? (
+            <SettingsRow
+            title={`${stripeConfigured ? 'Revolut card (fallback) updates' : 'Card payment updates'}: ${merchantWebhookRegistered ? 'On' : 'Off'}`}
             description={
               merchantWebhookRegistered
                 ? 'Card links on invoices and quotes update as soon as the client pays.'
@@ -164,14 +170,15 @@ export function CardPaymentsControl({
                 {busy === 'merchant-webhook' ? 'Registering…' : merchantWebhookRegistered ? 'Re-register' : 'Turn on'}
               </button>
             }
-          />
+            />
+          ) : null}
         </>
       ) : (
         <SettingsRow
           title="Card payment"
           description={
             <>
-              Set <code>REVOLUT_MERCHANT_SECRET_KEY</code> in Vercel to offer pay-by-card links on invoices and quotes.
+              Set <code>STRIPE_SECRET_KEY</code> in Vercel to offer card, Apple Pay and Google Pay on invoices. Steps are in <code>docs/stripe-setup.md</code>.
             </>
           }
           control={<span className="status-badge no-dot status-grey">Not set up</span>}

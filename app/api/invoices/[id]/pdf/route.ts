@@ -54,7 +54,7 @@ export async function GET(
     payments,
     remittanceAccounts,
     invoice.public_token ? invoicePayUrl(invoice.public_token) : null,
-    { paypal: options.paypal, bankTransfer: options.bankTransfer }
+    { paypal: options.paypal, card: options.card, cardProvider: options.cardProvider, bankTransfer: options.bankTransfer }
   )
 
   return new NextResponse(new Uint8Array(buffer), {

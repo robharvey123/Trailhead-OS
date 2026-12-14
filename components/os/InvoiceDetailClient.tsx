@@ -622,7 +622,7 @@ export default function InvoiceDetailClient({
                 <span className="text-[color:var(--text-3)] transition group-open:rotate-180">⌄</span>
               </summary>
               <p className="mt-2 text-xs text-[color:var(--text-3)]">
-                The online invoice already takes card (Revolut) and bank transfer. Use these only for a one-off link.
+                The online invoice already takes bank transfer, card (Stripe) and PayPal. Use these only for a one-off link.
               </p>
               <div className="mt-4 space-y-4">
                 <CardPaymentPanel entityType="invoice" entityId={invoice.id} currency={currency} disabledReason={null} />

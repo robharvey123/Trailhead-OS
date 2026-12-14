@@ -23,6 +23,9 @@ export default function InvoicePayView({
   paypalReady: paypalAvailable = false,
   paypalSandbox = false,
   paypalStatus = null,
+  cardProvider = null,
+  stripeTest = false,
+  stripeStatus = null,
 }: {
   ctx: InvoiceBundle
   token: string
@@ -34,6 +37,12 @@ export default function InvoicePayView({
   /** Sandbox: only shown to a signed-in OS user, labelled as a test. */
   paypalSandbox?: boolean
   paypalStatus?: 'paid' | 'pending' | 'cancelled' | 'declined' | 'error' | 'unavailable' | null
+  /** Who takes the card: Stripe (card, Apple Pay, Google Pay) or Revolut. */
+  cardProvider?: 'stripe' | 'revolut' | null
+  /** Stripe on test keys, or live but not yet switched on for clients: only a signed-in OS user sees it. */
+  stripeTest?: boolean
+  /** Back from Stripe checkout. */
+  stripeStatus?: 'paid' | 'pending' | 'cancelled' | null
 }) {
   const billTo = getInvoiceBillToDisplay(ctx.invoice, ctx.contact, ctx.account)
   const { invoice, totals, amountPaid, balance, companySettings, payments } = ctx
@@ -73,7 +82,17 @@ export default function InvoicePayView({
             : paypalStatus === 'unavailable'
               ? { tone: 'warn', text: 'PayPal is not available on this invoice. Please pay by bank transfer below.' }
               : null
-  const banner = paypalBanner ?? (returnedFromCard
+  const stripeBanner =
+    stripeStatus === 'paid'
+      ? settled
+        ? { tone: 'ok', text: 'Thank you. Your card payment has been received and this invoice is paid.' }
+        : { tone: 'ok', text: 'Thank you. Your card payment has been received.' }
+      : stripeStatus === 'pending'
+        ? { tone: 'info', text: 'Thank you. Your payment is still clearing. This page will show it as paid once it does.' }
+        : stripeStatus === 'cancelled'
+          ? { tone: 'info', text: 'Card payment cancelled. Nothing has been taken. You can try again, or pay by bank transfer.' }
+          : null
+  const banner = stripeBanner ?? paypalBanner ?? (returnedFromCard
     ? settled
       ? { tone: 'ok', text: 'Thank you. Your payment has been received and a receipt is on its way to your inbox.' }
       : { tone: 'info', text: 'Thank you. Your card payment is being processed. This page will show it as paid once it clears, usually within a minute.' }
@@ -161,13 +180,18 @@ export default function InvoicePayView({
           {!settled && (cardReady || stripeLink || paypalReady) ? (
             <div className="mt-6 space-y-2 border-t border-[color:var(--border)] pt-5">
               {bankRows.length > 0 ? (
-                <p className="text-sm text-[color:var(--text-2)]">{paypalReady ? 'Prefer to pay by card or PayPal?' : 'Prefer to pay by card?'}</p>
+                <p className="text-sm text-[color:var(--text-2)]">
+                  {cardReady && paypalReady ? 'Prefer to pay by card or PayPal?' : paypalReady && !cardReady && !stripeLink ? 'Prefer to pay with PayPal?' : 'Prefer to pay by card?'}
+                </p>
               ) : null}
               {cardReady ? (
                 <form action={`/api/pay/${token}/card`} method="post">
                   <button type="submit" className="btn btn-primary w-full justify-center py-3 text-base">
                     Pay {formatMoney(balance, currency)} by card
                   </button>
+                  {cardProvider === 'stripe' ? (
+                    <p className="mt-1.5 text-center text-xs text-[color:var(--text-3)]">Card, Apple Pay or Google Pay</p>
+                  ) : null}
                 </form>
               ) : stripeLink ? (
                 <a href={stripeLink} className="btn btn-primary w-full justify-center py-3 text-base">
@@ -180,6 +204,9 @@ export default function InvoicePayView({
                     {cardReady ? `Pay ${formatMoney(balance, currency)} with PayPal` : `Pay ${formatMoney(balance, currency)} with PayPal or card`}
                   </button>
                 </form>
+              ) : null}
+              {cardReady && cardProvider === 'stripe' && stripeTest ? (
+                <p className="text-center text-xs font-medium text-[color:var(--amber-strong)]">Stripe card checkout is only visible to you while signed in. Clients see it once Stripe is live for clients.</p>
               ) : null}
               {paypalReady && paypalSandbox ? (
                 <p className="text-center text-xs font-medium text-[color:var(--amber-strong)]">PayPal test mode. Only you can see this button while signed in.</p>

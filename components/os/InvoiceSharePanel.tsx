@@ -38,8 +38,10 @@ function eventText(e: InvoiceEvent): string | null {
       return 'Client started a card payment'
     case 'paypal_checkout':
       return 'Client started a PayPal payment'
+    case 'stripe_checkout':
+      return e.meta?.live === false ? 'Test card payment started (Stripe test mode)' : 'Client started a card payment'
     case 'paid':
-      return e.meta?.provider === 'paypal' ? 'Paid through PayPal' : null
+      return e.meta?.provider === 'paypal' ? 'Paid through PayPal' : e.meta?.provider === 'stripe' ? 'Paid by card through Stripe' : null
     case 'published':
       return e.meta?.regenerated ? 'New client link created' : 'Client link created'
     case 'revoked':

@@ -70,7 +70,7 @@ export async function recordBankPayment(
   tx: BankTxForMatch,
   invoice: { id: string; invoice_number: string },
   note: string,
-  method: 'bank_transfer' | 'paypal' = 'bank_transfer'
+  method: 'bank_transfer' | 'paypal' | 'stripe' = 'bank_transfer'
 ): Promise<void> {
   const { data: before } = await admin.from('invoices').select('status').eq('id', invoice.id).maybeSingle<{ status: string }>()
   const paidOn = (tx.completed_at ?? tx.occurred_at).slice(0, 10)
@@ -146,12 +146,13 @@ export async function reconcileIncoming(admin: SupabaseClient): Promise<{ matche
     )
     if (result.kind === 'auto') {
       const paypal = row.provider === 'paypal'
+      const stripe = row.provider === 'stripe'
       await recordBankPayment(
         admin,
         tx,
         result.invoice,
-        `Matched automatically from ${paypal ? 'PayPal' : row.provider === 'revolut' || !row.provider ? 'Revolut' : 'the bank feed'}. ${result.reason}.`,
-        paypal ? 'paypal' : 'bank_transfer'
+        `Matched automatically from ${paypal ? 'PayPal' : stripe ? 'Stripe' : row.provider === 'revolut' || !row.provider ? 'Revolut' : 'the bank feed'}. ${result.reason}.`,
+        paypal ? 'paypal' : stripe ? 'stripe' : 'bank_transfer'
       )
       matched += 1
       // Balances moved: reload so the next payment sees the new state.

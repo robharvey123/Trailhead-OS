@@ -3,7 +3,7 @@
 import { paypalCheckoutEnabled } from '@/lib/paypal/checkout'
 import { paypalConfigured } from '@/lib/paypal/client'
 import { cardPaymentsDefault } from '@/lib/revolut/card-links'
-import { merchantConfigured } from '@/lib/revolut/merchant'
+import { anyCardProcessorConfigured } from '@/lib/stripe/checkout'
 
 export interface InvoicePaymentDefaults {
   cardConfigured: boolean
@@ -13,7 +13,7 @@ export interface InvoicePaymentDefaults {
 }
 
 export async function invoicePaymentDefaults(): Promise<InvoicePaymentDefaults> {
-  const cardReady = merchantConfigured()
+  const cardReady = anyCardProcessorConfigured()
   const paypalReady = paypalConfigured()
   const [cardDefault, paypalDefault] = await Promise.all([
     cardReady ? cardPaymentsDefault().catch(() => true) : Promise.resolve(false),
