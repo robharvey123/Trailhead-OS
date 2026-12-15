@@ -18,28 +18,19 @@ import {
 import { BUILD_FORM_ID, BuildSelectedBar } from '@/components/os/growth/BuildSelectedBar'
 import GrowthTabs from '@/components/os/growth/GrowthTabs'
 import { HowGrowthWorks } from '@/components/os/growth/GrowthGuide'
+import { SiteTickAll } from '@/components/os/growth/SiteTickAll'
+import { describeFix, type FixFact } from '@/lib/growth/fix-display'
 
 export const metadata = { title: 'Growth fixes' }
 
 const STATUS_LABEL: Record<SeoFixStatus, string> = {
-  open: 'Up next',
+  open: 'To build',
   building: 'Being built',
   pr_open: 'Ready to review',
   needs_rob: 'Needs you',
-  merged: 'Done',
+  merged: 'Live',
   closed: 'Rejected',
   skipped: 'Skipped',
-}
-
-/** One plain sentence per status: what happens next and who does it. */
-const NEXT_STEP: Record<SeoFixStatus, string> = {
-  open: 'Claude Code builds this at 08:52, or press Build now. Tick several to build them together.',
-  building: 'Claude Code is making the change now. The PR appears here when it is ready.',
-  pr_open: 'Open the PR and check the change. Merge it to go live, or close it to reject.',
-  needs_rob: 'This one is not a code change. The note says what to do, then press Done.',
-  merged: 'Done. The daily report checks whether the numbers move.',
-  closed: 'The PR was closed, so nothing changed on the site.',
-  skipped: 'You skipped this. Queue it again if you change your mind.',
 }
 
 const STATUS_CLASS: Record<SeoFixStatus, string> = {
@@ -52,100 +43,200 @@ const STATUS_CLASS: Record<SeoFixStatus, string> = {
   skipped: 'border-[color:var(--border)] text-[color:var(--text-3)]',
 }
 
-const GROUPS: Array<{ title: string; description: string; statuses: SeoFixStatus[]; collapsed?: boolean }> = [
-  { title: 'Your turn', description: 'Changes ready for you to check, and jobs only you can do.', statuses: ['pr_open', 'needs_rob'] },
-  { title: 'Up next', description: 'Each morning at 08:52 Claude Code builds one per site, most valuable first. To catch a site up, tick as many as you like and press Build: each becomes its own PR.', statuses: ['building', 'open'] },
-  { title: 'Done', description: 'Merged, done by hand, rejected or skipped.', statuses: ['merged', 'closed', 'skipped'], collapsed: true },
-]
+const FACT_CLASS: Record<FixFact['tone'], string> = {
+  good: 'bg-[var(--emerald-dim)] text-[var(--emerald-strong)]',
+  neutral: 'bg-[var(--surface-2)] text-[color:var(--text-2)]',
+  warn: 'bg-[var(--amber-dim)] text-[var(--amber-strong)]',
+}
 
-function FixRow({ fix, canBuild }: { fix: SeoFix; canBuild: boolean }) {
-  const skip = skipSeoFixAction.bind(null, fix.id)
-  const reopen = reopenSeoFixAction.bind(null, fix.id)
-  const build = buildSeoFixNowAction.bind(null, fix.id)
-  const done = markSeoFixDoneAction.bind(null, fix.id)
-  const requested = fix.status === 'open' && fix.requested_at
-  const selectable = fix.status === 'open' && canBuild && Boolean(fix.site?.repo)
+const shortDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+function StatusPill({ status }: { status: SeoFixStatus }) {
   return (
-    <li className="os-card p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          {selectable ? (
-            <input
-              type="checkbox"
-              name="ids"
-              value={fix.id}
-              form={BUILD_FORM_ID}
-              data-site={fix.site_id}
-              aria-label={`Tick to build: ${fix.title}`}
-              className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
-            />
-          ) : null}
-          <div className="min-w-0">
-          <p className="text-xs text-[color:var(--text-3)]">
-            {fix.site?.name ?? 'Unknown site'} · #{fix.rank} from{' '}
-            {new Date(`${fix.report_date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
-            {fix.target ? ` · ${fix.target}` : ''}
-          </p>
-          <p className="mt-1 font-medium text-[color:var(--text)]">{fix.title}</p>
-          </div>
-        </div>
-        <span className={`shrink-0 rounded-pill border px-3 py-1 text-xs font-medium ${STATUS_CLASS[fix.status]}`}>
-          {STATUS_LABEL[fix.status]}
+    <span className={`shrink-0 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[status]}`}>
+      {STATUS_LABEL[status]}
+    </span>
+  )
+}
+
+/** Kind of change, the plain-English "what it should do", and the numbers behind it. */
+function FixSummary({ fix, showSite = false }: { fix: SeoFix; showSite?: boolean }) {
+  const d = describeFix(fix)
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="rounded-pill border border-[color:var(--accent)]/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--accent-strong)]">
+          {d.kindLabel}
         </span>
+        {showSite ? <span className="text-xs font-medium text-[color:var(--text-2)]">{fix.site?.name ?? 'Unknown site'}</span> : null}
+        {fix.target && fix.target !== 'new page' ? <span className="truncate font-mono text-xs text-[color:var(--text-3)]">{fix.target}</span> : null}
       </div>
-      <p className="mt-2 text-sm text-[color:var(--text-2)]">{fix.detail}</p>
-      {fix.evidence ? (
-        <p className="mt-1 text-xs text-[color:var(--text-3)]">
-          <span className="font-semibold">Why:</span> {fix.evidence}
-        </p>
+      <p className="mt-1.5 font-medium leading-snug text-[color:var(--text)]">{fix.title}</p>
+      <p className="mt-1 text-sm text-[color:var(--text-2)]">{d.impact}</p>
+      {d.facts.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {d.facts.map((f) => (
+            <span key={f.label} className={`rounded-pill px-2 py-0.5 text-xs font-medium ${FACT_CLASS[f.tone]}`}>
+              {f.label}
+            </span>
+          ))}
+        </div>
       ) : null}
+      <details className="group mt-2 text-sm">
+        <summary className="cursor-pointer text-xs font-medium text-[color:var(--text-3)] hover:text-[color:var(--text-2)]">
+          What changes and why
+        </summary>
+        <div className="mt-2 space-y-1.5 rounded-card bg-[var(--surface)] p-3">
+          <p className="text-[color:var(--text)]">{fix.detail}</p>
+          {fix.evidence ? (
+            <p className="text-xs text-[color:var(--text-2)]">
+              <span className="font-semibold">From the data:</span> {fix.evidence}
+            </p>
+          ) : null}
+          <p className="text-xs text-[color:var(--text-3)]">
+            Priority #{fix.rank} in the {shortDate(fix.report_date)} report
+          </p>
+        </div>
+      </details>
+    </div>
+  )
+}
+
+/** A fix waiting on Rob: a PR to review, or a job only he can do. */
+function ReviewCard({ fix }: { fix: SeoFix }) {
+  const skip = skipSeoFixAction.bind(null, fix.id)
+  const done = markSeoFixDoneAction.bind(null, fix.id)
+  return (
+    <li className="os-card border-l-4 border-l-[color:var(--accent)] p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <FixSummary fix={fix} showSite />
+        <StatusPill status={fix.status} />
+      </div>
       {fix.note ? (
-        <p className="mt-2 text-sm text-[color:var(--text)]">
+        <p className="mt-3 rounded-card bg-[var(--amber-dim)] px-3 py-2 text-sm text-[color:var(--text)]">
           <span className="font-semibold">Note:</span> {fix.note}
         </p>
       ) : null}
-      <p className="mt-3 text-xs font-medium text-[color:var(--text-2)]">Next: {NEXT_STEP[fix.status]}</p>
-      {requested ? (
-        <p className="mt-2 text-xs text-[color:var(--accent-strong)]">
-          Build requested {new Date(fix.requested_at as string).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' })}
-          {fix.run_url ? (
-            <>
-              {' · '}
-              <a href={fix.run_url} target="_blank" rel="noreferrer" className="underline">
-                watch it run
-              </a>
-            </>
-          ) : null}
-        </p>
-      ) : null}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {fix.pr_url ? (
-          <a href={fix.pr_url} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
-            Review PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
-          </a>
-        ) : null}
-        {fix.status === 'open' && canBuild && fix.site?.repo ? (
-          <form action={build}>
-            <PendingButton pendingLabel="Starting…">{requested ? 'Build again' : 'Build now'}</PendingButton>
-          </form>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {fix.status === 'pr_open' && fix.pr_url ? (
+          <>
+            <a href={fix.pr_url} target="_blank" rel="noreferrer" className="btn btn-primary">
+              Review PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
+            </a>
+            <span className="text-xs text-[color:var(--text-3)]">Merge it to go live, or close it to reject. This page updates by itself.</span>
+          </>
         ) : null}
         {fix.status === 'needs_rob' ? (
-          <form action={done}>
-            <PendingButton pendingLabel="Saving…">Done</PendingButton>
-          </form>
-        ) : null}
-        {fix.status === 'open' || fix.status === 'needs_rob' ? (
-          <form action={skip}>
-            <PendingButton pendingLabel="Skipping…">Skip</PendingButton>
-          </form>
-        ) : null}
-        {fix.status === 'skipped' ? (
-          <form action={reopen}>
-            <PendingButton pendingLabel="Queuing…">Queue again</PendingButton>
-          </form>
+          <>
+            <form action={done}>
+              <PendingButton variant="primary" pendingLabel="Saving…">I&apos;ve done it</PendingButton>
+            </form>
+            <form action={skip}>
+              <PendingButton pendingLabel="Skipping…">Skip</PendingButton>
+            </form>
+            <span className="text-xs text-[color:var(--text-3)]">Not a code change. Do what the note says, then tick it off.</span>
+          </>
         ) : null}
       </div>
     </li>
+  )
+}
+
+/** A queued fix in its site group: tick box, summary, Build now and Skip. */
+function QueueRow({ fix, canBuild }: { fix: SeoFix; canBuild: boolean }) {
+  const skip = skipSeoFixAction.bind(null, fix.id)
+  const build = buildSeoFixNowAction.bind(null, fix.id)
+  const selectable = canBuild && Boolean(fix.site?.repo)
+  return (
+    <li className="flex gap-3 px-5 py-4">
+      {selectable ? (
+        <input
+          type="checkbox"
+          name="ids"
+          value={fix.id}
+          form={BUILD_FORM_ID}
+          data-site={fix.site_id}
+          aria-label={`Tick to build: ${fix.title}`}
+          className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+        />
+      ) : (
+        <span className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <FixSummary fix={fix} />
+          {fix.requested_at ? (
+            <p className="mt-2 text-xs text-[color:var(--accent-strong)]">
+              Build requested {new Date(fix.requested_at).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' })}
+              {fix.run_url ? (
+                <>
+                  {' · '}
+                  <a href={fix.run_url} target="_blank" rel="noreferrer" className="underline">
+                    watch it run
+                  </a>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {selectable ? (
+            <form action={build}>
+              <PendingButton pendingLabel="Starting…" className="btn-sm">
+                {fix.requested_at ? 'Build again' : 'Build now'}
+              </PendingButton>
+            </form>
+          ) : null}
+          <form action={skip}>
+            <PendingButton pendingLabel="Skipping…" className="btn-sm">
+              Skip
+            </PendingButton>
+          </form>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+/** A finished fix: one line, with its PR and, if skipped, Queue again. */
+function DoneRow({ fix }: { fix: SeoFix }) {
+  const reopen = reopenSeoFixAction.bind(null, fix.id)
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
+      <StatusPill status={fix.status} />
+      <span className="text-xs font-medium text-[color:var(--text-2)]">{fix.site?.name ?? 'Unknown site'}</span>
+      <span className="min-w-0 flex-1 truncate text-[color:var(--text)]">{fix.title}</span>
+      {fix.pr_url ? (
+        <a href={fix.pr_url} target="_blank" rel="noreferrer" className="text-xs text-[color:var(--accent-strong)] underline">
+          PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
+        </a>
+      ) : null}
+      {fix.status === 'skipped' ? (
+        <form action={reopen}>
+          <PendingButton pendingLabel="Queuing…" className="btn-sm">
+            Queue again
+          </PendingButton>
+        </form>
+      ) : null}
+    </li>
+  )
+}
+
+function SectionHead({ id, step, title, count, children }: { id: string; step?: number; title: string; count: number; children?: React.ReactNode }) {
+  return (
+    <div id={id} className="scroll-mt-4">
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-[color:var(--text)]">
+        {step ? (
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent-dim)] text-xs font-semibold text-[color:var(--accent-strong)]">
+            {step}
+          </span>
+        ) : null}
+        {title}
+        <span className="text-sm font-normal text-[color:var(--text-3)]">{count}</span>
+      </h2>
+      {children ? <p className="mt-0.5 text-sm text-[color:var(--text-2)]">{children}</p> : null}
+    </div>
   )
 }
 
@@ -164,35 +255,43 @@ export default async function SeoFixesPage({
   }
   const canBuild = fixRoutineConfigured()
   const buildable = nextFixPerSite(fixes).length
-  const selectableBySite = new Map<string, { id: string; name: string; count: number }>()
-  for (const f of fixes) {
-    if (f.status !== 'open' || !f.site?.repo) continue
-    const s = selectableBySite.get(f.site_id) ?? { id: f.site_id, name: f.site.name, count: 0 }
-    s.count++
-    selectableBySite.set(f.site_id, s)
+
+  const by = (statuses: SeoFixStatus[]) => fixes.filter((f) => statuses.includes(f.status))
+  const review = by(['pr_open', 'needs_rob'])
+  const building = by(['building'])
+  const queued = by(['open'])
+  const finished = by(['merged', 'closed', 'skipped'])
+  const live = finished.filter((f) => f.status === 'merged').length
+
+  // Queued fixes grouped by site, biggest backlog first, fixes in priority order.
+  const siteGroups = new Map<string, { id: string; name: string; domain: string; hasRepo: boolean; fixes: SeoFix[] }>()
+  for (const f of queued) {
+    const g = siteGroups.get(f.site_id) ?? { id: f.site_id, name: f.site?.name ?? 'Unknown site', domain: f.site?.domain ?? '', hasRepo: Boolean(f.site?.repo), fixes: [] }
+    g.fixes.push(f)
+    siteGroups.set(f.site_id, g)
   }
-  const selectSites = [...selectableBySite.values()].sort((a, b) => b.count - a.count)
-  const count = (statuses: SeoFixStatus[]) => fixes.filter((f) => statuses.includes(f.status)).length
-  const waitingCount = count(['pr_open', 'needs_rob'])
-  const summary = [
-    { label: 'Your turn', value: waitingCount, tone: waitingCount > 0 ? 'text-[var(--red-strong)]' : 'text-[color:var(--text)]' },
-    { label: 'Up next', value: count(['open', 'building']), tone: 'text-[color:var(--text)]' },
-    { label: 'Done', value: count(['merged']), tone: 'text-[var(--emerald-strong)]' },
+  const sites = [...siteGroups.values()]
+    .map((g) => ({ ...g, fixes: g.fixes.sort((a, b) => b.report_date.localeCompare(a.report_date) || a.rank - b.rank) }))
+    .sort((a, b) => b.fixes.length - a.fixes.length || a.name.localeCompare(b.name))
+
+  const pipeline = [
+    { href: '#to-build', step: 1, label: 'To build', value: queued.length, hint: 'Pick what Claude Code makes next' },
+    { href: '#being-built', step: 2, label: 'Being built', value: building.length, hint: 'Claude Code is on it' },
+    { href: '#your-review', step: 3, label: 'Your review', value: review.length, hint: review.length > 0 ? 'Waiting on you' : 'Nothing waiting', alert: review.length > 0 },
+    { href: '#finished', step: 4, label: 'Live on the site', value: live, hint: 'Merged and done' },
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
         eyebrow="Growth"
         title="Fixes"
         description="Changes that should lift each site in Google. Claude Code makes them, you approve them. Nothing goes live until you merge."
-        tabs={<GrowthTabs active="/growth/fixes" waiting={waitingCount} />}
+        tabs={<GrowthTabs active="/growth/fixes" waiting={review.length} />}
         actions={
           canBuild && buildable > 0 ? (
             <form action={buildAllQueuedAction}>
-              <PendingButton pendingLabel="Starting…">
-                Build {buildable} now (one per site)
-              </PendingButton>
+              <PendingButton pendingLabel="Starting…">Build the top fix for each site ({buildable})</PendingButton>
             </form>
           ) : null
         }
@@ -207,60 +306,134 @@ export default async function SeoFixesPage({
           {resolved.error}
         </div>
       ) : null}
-      <LiveFixes />
-      <div className="grid grid-cols-3 gap-4">
-        {summary.map((s) => (
-          <div key={s.label} className="os-card p-5">
-            <p className="os-label">{s.label}</p>
-            <p className={`stat-value mt-2 ${s.tone}`}>{s.value}</p>
-          </div>
-        ))}
-      </div>
 
-      <HowGrowthWorks />
+      <div className="space-y-3">
+        <ol className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {pipeline.map((p) => (
+            <li key={p.label}>
+              <a
+                href={p.href}
+                className={`block h-full rounded-card border p-4 transition hover:border-[color:var(--border-light)] ${
+                  p.alert ? 'border-[color:var(--accent)] bg-[var(--accent-dim)]' : 'border-[color:var(--border)] bg-[var(--bg)]'
+                }`}
+              >
+                <p className="flex items-center gap-2 text-xs font-semibold text-[color:var(--text-2)]">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-2)] text-[11px] text-[color:var(--text)]">{p.step}</span>
+                  {p.label}
+                </p>
+                <p className={`stat-value mt-2 ${p.alert ? 'text-[color:var(--accent-strong)]' : 'text-[color:var(--text)]'}`}>{p.value}</p>
+                <p className="mt-1 text-xs text-[color:var(--text-3)]">{p.hint}</p>
+              </a>
+            </li>
+          ))}
+        </ol>
+        <LiveFixes />
+      </div>
 
       {!canBuild ? (
         <div className="rounded-card border border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text-2)]">
           Build now is off until the fix builder is connected: add SEO_FIX_ROUTINE_ID and SEO_FIX_ROUTINE_TOKEN in Vercel. Fixes still build at 08:52 each morning.
         </div>
       ) : null}
-      {GROUPS.map((group) => {
-        const rows = fixes.filter((f) => group.statuses.includes(f.status))
-        const list =
-          rows.length === 0 ? (
-            <p className="text-sm text-[color:var(--text-3)]">
-              {group.title === 'Your turn' ? 'Nothing needs you right now.' : 'Nothing here.'}
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {rows.map((fix) => (
-                <FixRow key={fix.id} fix={fix} canBuild={canBuild} />
-              ))}
-            </ul>
-          )
-        const heading = (
-          <>
-            <h2 className="inline text-lg font-semibold text-[color:var(--text)]">
-              {group.title} <span className="text-sm font-normal text-[color:var(--text-3)]">{rows.length}</span>
-            </h2>
-            <p className="text-xs text-[color:var(--text-3)]">{group.description}</p>
-          </>
-        )
-        return group.collapsed ? (
-          <details key={group.title} className="space-y-3">
-            <summary className="cursor-pointer">{heading}</summary>
-            <div className="mt-3">{list}</div>
-          </details>
+
+      {review.length > 0 ? (
+        <section className="space-y-3">
+          <SectionHead id="your-review" title="Your review" count={review.length}>
+            These are waiting on you. Nothing goes live until you merge.
+          </SectionHead>
+          <ul className="space-y-3">
+            {review.map((fix) => (
+              <ReviewCard key={fix.id} fix={fix} />
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <div id="your-review" className="scroll-mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text-2)]">
+          <span className="font-semibold text-[color:var(--text)]">Nothing to review.</span> New PRs appear here by themselves as Claude Code finishes them.
+        </div>
+      )}
+
+      {building.length > 0 ? (
+        <section className="space-y-3">
+          <SectionHead id="being-built" title="Being built" count={building.length}>
+            Claude Code is making these now. Each moves to Your review when its PR is ready.
+          </SectionHead>
+          <ul className="os-card divide-y divide-[color:var(--border)] p-0">
+            {building.map((fix) => (
+              <li key={fix.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                <span className="text-xs font-medium text-[color:var(--text-2)]">{fix.site?.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[color:var(--text)]">{fix.title}</span>
+                {fix.run_url ? (
+                  <a href={fix.run_url} target="_blank" rel="noreferrer" className="text-xs text-[color:var(--accent-strong)] underline">
+                    watch it run
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <span id="being-built" />
+      )}
+
+      <section className="space-y-3">
+        <SectionHead id="to-build" title="To build" count={queued.length}>
+          Each morning at 08:52 Claude Code builds the top fix for each site. To catch a site up, tick as many as you like and press Build: each becomes its own PR.
+        </SectionHead>
+        {canBuild && queued.length > 0 ? <BuildSelectedBar action={buildSelectedFixesAction} max={MAX_FIXES_PER_RUN} /> : null}
+        {sites.length === 0 ? (
+          <p className="text-sm text-[color:var(--text-3)]">Nothing queued. The daily report adds new fixes at 07:41.</p>
         ) : (
-          <section key={group.title} className="space-y-3">
-            <div>{heading}</div>
-            {group.title === 'Up next' && canBuild && selectSites.length > 0 ? (
-              <BuildSelectedBar action={buildSelectedFixesAction} sites={selectSites} max={MAX_FIXES_PER_RUN} />
-            ) : null}
-            {list}
-          </section>
-        )
-      })}
+          <div className="space-y-4">
+            {sites.map((site) => (
+              <details key={site.id} open className="os-card group overflow-hidden p-0">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 border-b border-[color:var(--border)] bg-[var(--surface)] px-5 py-3 [&::-webkit-details-marker]:hidden">
+                  <span className="text-[color:var(--text-3)] transition group-open:rotate-90" aria-hidden="true">▸</span>
+                  <span className="font-semibold text-[color:var(--text)]">{site.name}</span>
+                  <span className="text-xs text-[color:var(--text-3)]">{site.domain}</span>
+                  <span className="rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[color:var(--text-2)]">
+                    {site.fixes.length} to build
+                  </span>
+                  {!site.hasRepo ? <span className="text-xs text-[var(--amber-strong)]">No repo set, so these can only be skipped</span> : null}
+                  {canBuild && site.hasRepo && site.fixes.length > 1 ? (
+                    <span className="ml-auto">
+                      <SiteTickAll siteId={site.id} count={site.fixes.length} />
+                    </span>
+                  ) : null}
+                </summary>
+                <ul className="divide-y divide-[color:var(--border)]">
+                  {site.fixes.map((fix) => (
+                    <QueueRow key={fix.id} fix={fix} canBuild={canBuild} />
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <details id="finished" className="scroll-mt-4 space-y-3">
+        <summary className="cursor-pointer">
+          <h2 className="inline text-lg font-semibold text-[color:var(--text)]">
+            Finished <span className="text-sm font-normal text-[color:var(--text-3)]">{finished.length}</span>
+          </h2>
+          <span className="ml-2 text-sm text-[color:var(--text-2)]">
+            {live} live · {finished.filter((f) => f.status === 'closed').length} rejected · {finished.filter((f) => f.status === 'skipped').length} skipped
+          </span>
+        </summary>
+        {finished.length === 0 ? (
+          <p className="mt-3 text-sm text-[color:var(--text-3)]">Nothing finished yet.</p>
+        ) : (
+          <ul className="os-card mt-3 divide-y divide-[color:var(--border)] p-0">
+            {finished.map((fix) => (
+              <DoneRow key={fix.id} fix={fix} />
+            ))}
+          </ul>
+        )}
+      </details>
+
+      <HowGrowthWorks />
     </div>
   )
 }

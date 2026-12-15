@@ -8,16 +8,14 @@ export const BUILD_FORM_ID = 'build-selected-fixes'
 /**
  * The tick boxes on each queued fix belong to this form through their `form`
  * attribute, so the rows keep their own Skip and Build now forms. This bar
- * counts the ticks, offers "all for one site", and sends the ticked fixes to
- * Claude Code in one run, one PR per fix.
+ * counts the ticks and sends the ticked fixes to Claude Code in one run, one
+ * PR per fix. "Tick all" for a site lives in that site's group (SiteTickAll).
  */
 export function BuildSelectedBar({
   action,
-  sites,
   max,
 }: {
   action: (formData: FormData) => Promise<void>
-  sites: Array<{ id: string; name: string; count: number }>
   max: number
 }) {
   const [count, setCount] = useState(0)
@@ -32,6 +30,7 @@ export function BuildSelectedBar({
     []
   )
   const recount = useCallback(() => setCount(boxes().filter((b) => b.checked).length), [boxes])
+  const tooMany = count > max
 
   useEffect(() => {
     const onChange = (e: Event) => {
@@ -42,12 +41,6 @@ export function BuildSelectedBar({
     return () => document.removeEventListener('change', onChange)
   }, [recount])
 
-  const tickSite = (siteId: string) => {
-    const site = boxes(siteId)
-    const allOn = site.every((b) => b.checked)
-    site.forEach((b) => (b.checked = !allOn))
-    recount()
-  }
   const clear = () => {
     boxes().forEach((b) => (b.checked = false))
     recount()
@@ -57,31 +50,36 @@ export function BuildSelectedBar({
     <form
       id={BUILD_FORM_ID}
       action={action}
-      className="os-card sticky top-2 z-10 flex flex-wrap items-center gap-2 p-4"
+      className={`sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-card border p-3 pl-4 shadow-[var(--shadow-sm)] transition ${
+        count > 0
+          ? 'border-[color:var(--accent)] bg-[var(--accent-dim)]'
+          : 'border-[color:var(--border)] bg-[var(--bg)]'
+      }`}
     >
-      <p className="mr-2 text-sm text-[color:var(--text)]">
-        <span className="font-semibold">{count}</span> ticked
-        <span className="text-[color:var(--text-3)]"> · each one becomes its own PR · up to {max} at once</span>
-      </p>
-      {sites.map((s) => (
-        <button key={s.id} type="button" onClick={() => tickSite(s.id)} className="btn btn-ghost btn-sm">
-          Tick all {s.name} ({s.count})
-        </button>
-      ))}
-      {count > 0 ? (
-        <button type="button" onClick={clear} className="btn btn-ghost btn-sm">
-          Clear
-        </button>
-      ) : null}
-      <div className="ml-auto">
+      <p className="text-sm text-[color:var(--text)]">
         {count > 0 ? (
-          <PendingButton variant="primary" pendingLabel="Starting…">
-            Build {count} ticked
-          </PendingButton>
+          <>
+            <span className="font-semibold">{count} ticked.</span>{' '}
+            <span className={tooMany ? 'text-[var(--red-strong)]' : 'text-[color:var(--text-2)]'}>
+              {tooMany ? `Only the first ${max} build in one go.` : 'Each one becomes its own PR for you to review.'}
+            </span>
+          </>
         ) : (
-          <span className="text-xs text-[color:var(--text-3)]">Tick fixes below to build several at once</span>
+          <span className="text-[color:var(--text-2)]">
+            Tick fixes below, or use <span className="font-medium">Tick all</span> on a site, to build several at once (up to {max}).
+          </span>
         )}
-      </div>
+      </p>
+      {count > 0 ? (
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={clear} className="btn btn-ghost btn-sm">
+            Clear
+          </button>
+          <PendingButton variant="primary" pendingLabel="Starting…">
+            Build {Math.min(count, max)} ticked
+          </PendingButton>
+        </div>
+      ) : null}
     </form>
   )
 }
