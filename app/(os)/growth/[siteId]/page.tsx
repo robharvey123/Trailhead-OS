@@ -131,6 +131,14 @@ export default async function GrowthSitePage({
         }
       />
 
+      {site.last_gsc_error && !resolved?.error ? (
+        <div className="rounded-card border border-[var(--red)]/40 bg-[var(--red-dim)] px-4 py-3 text-sm text-[var(--red-strong)]">
+          Search Console sync failing
+          {site.last_gsc_error_at ? ` since ${new Date(site.last_gsc_error_at).toLocaleString('en-GB')}` : ''}:{' '}
+          {site.last_gsc_error}
+        </div>
+      ) : null}
+
       {resolved?.error ? (
         <div className="rounded-card border border-[var(--red)]/40 bg-[var(--red-dim)] px-4 py-3 text-sm text-[var(--red-strong)]">
           {resolved.error}

@@ -41,21 +41,76 @@ interface QueryTotals {
   positionWeighted: number // sum(position × impressions), for a weighted average
 }
 
-/** The most recent Google grant that covers Search Console. Flags the newest
- *  account for reconnect (surfacing the existing banner) when none does. */
-async function gscAuthClient() {
-  const tokens = await getAllGoogleTokens()
-  if (tokens.length === 0) throw new Error('No Google account connected')
+type GoogleTokenRow = Awaited<ReturnType<typeof getAllGoogleTokens>>[number]
 
-  const withScope = [...tokens].reverse().find((row) => tokenHasScope(row, GSC_SCOPE))
-  if (!withScope) {
-    const newest = tokens[tokens.length - 1]
+/** Properties each connected Google account can read, keyed by token id. */
+export type GscAccess = Map<string, Set<string>>
+
+/** Permission levels that can read Search Analytics. */
+const READABLE = new Set(['siteOwner', 'siteFullUser', 'siteRestrictedUser'])
+
+/**
+ * Pick the Google account that can actually read a property. Several Google
+ * accounts can be connected (work and personal), and each Search Console
+ * property is usually verified on only one of them, so "the newest grant" is
+ * wrong as soon as a second account is added. Newest matching account wins.
+ */
+export function pickTokenForProperty<T extends { id: string }>(
+  tokens: T[],
+  access: GscAccess,
+  property: string
+): T | null {
+  for (const token of [...tokens].reverse()) {
+    if (access.get(token.id)?.has(property)) return token
+  }
+  return null
+}
+
+/** Every connected account with the Search Console scope, plus the properties
+ *  each can read. Flags the newest account for reconnect when none has it. */
+async function loadGscAccess(): Promise<{ tokens: GoogleTokenRow[]; access: GscAccess }> {
+  const all = await getAllGoogleTokens()
+  if (all.length === 0) throw new Error('No Google account connected')
+
+  const tokens = all.filter((row) => tokenHasScope(row, GSC_SCOPE))
+  if (tokens.length === 0) {
+    const newest = all[all.length - 1]
     await markTokenNeedsReconnect(newest.id, `missing_scope:${GSC_SCOPE}`)
     throw new Error(
-      'The connected Google account has not granted Search Console access — reconnect Google to grant the new scope'
+      'The connected Google account has not granted Search Console access. Reconnect Google to grant the new scope'
     )
   }
-  return getAuthenticatedClientForToken(withScope)
+
+  const access: GscAccess = new Map()
+  for (const token of tokens) {
+    try {
+      const auth = await getAuthenticatedClientForToken(token)
+      const { data } = await google.searchconsole({ version: 'v1', auth }).sites.list()
+      const readable = (data.siteEntry ?? [])
+        .filter((e) => e.siteUrl && e.permissionLevel && READABLE.has(e.permissionLevel))
+        .map((e) => e.siteUrl as string)
+      access.set(token.id, new Set(readable))
+    } catch (err) {
+      console.error(`[gsc] could not list properties for ${token.email}:`, err instanceof Error ? err.message : err)
+      access.set(token.id, new Set())
+    }
+  }
+  return { tokens, access }
+}
+
+async function gscClientForProperty(
+  property: string,
+  ctx?: { tokens: GoogleTokenRow[]; access: GscAccess }
+) {
+  const { tokens, access } = ctx ?? (await loadGscAccess())
+  const token = pickTokenForProperty(tokens, access, property)
+  if (!token) {
+    const accounts = tokens.map((t) => t.email).filter(Boolean).join(', ')
+    throw new Error(
+      `None of the connected Google accounts (${accounts}) can read ${property} in Search Console. Add one of them as a user on the property, or connect the account that owns it.`
+    )
+  }
+  return getAuthenticatedClientForToken(token)
 }
 
 function isoDaysAgo(days: number): string {
@@ -142,12 +197,15 @@ async function upsertQueryPage(
   return deduped.length
 }
 
-export async function syncSiteGsc(site: SeoSite): Promise<GscSyncResult> {
+export async function syncSiteGsc(
+  site: SeoSite,
+  ctx?: { tokens: GoogleTokenRow[]; access: GscAccess }
+): Promise<GscSyncResult> {
   if (!site.gsc_property) {
     throw new Error(`Site ${site.domain} has no gsc_property configured`)
   }
 
-  const auth = await gscAuthClient()
+  const auth = await gscClientForProperty(site.gsc_property, ctx)
   const searchconsole = google.searchconsole({ version: 'v1', auth })
 
   const [{ data }, { data: dailyData }] = await Promise.all([
@@ -271,7 +329,10 @@ export async function syncSiteGsc(site: SeoSite): Promise<GscSyncResult> {
   // ── D1: keyword → ranking URL cache ──
   const rankingUrls = await refreshRankingUrls(site.id)
 
-  await supabase.from('seo_sites').update({ last_gsc_sync_at: now }).eq('id', site.id)
+  await supabase
+    .from('seo_sites')
+    .update({ last_gsc_sync_at: now, last_gsc_error: null, last_gsc_error_at: null })
+    .eq('id', site.id)
 
   return {
     site: site.domain,
@@ -283,6 +344,15 @@ export async function syncSiteGsc(site: SeoSite): Promise<GscSyncResult> {
     backfilled,
     rankingUrls,
   }
+}
+
+/** Store a sync failure on the site so the Growth pages can show it. */
+export async function recordGscError(siteId: string, message: string): Promise<void> {
+  const supabase = createClient()
+  await supabase
+    .from('seo_sites')
+    .update({ last_gsc_error: message.slice(0, 500), last_gsc_error_at: new Date().toISOString() })
+    .eq('id', siteId)
 }
 
 /** Cron entry point — sync every site with a GSC property; never let one site's
@@ -298,13 +368,17 @@ export async function syncAllGscSites(): Promise<{
     .not('gsc_property', 'is', null)
   if (error) throw new Error(error.message)
 
+  const ctx = await loadGscAccess()
   const synced: GscSyncResult[] = []
   const errors: Array<{ site: string; error: string }> = []
   for (const site of (sites ?? []) as SeoSite[]) {
     try {
-      synced.push(await syncSiteGsc(site))
+      synced.push(await syncSiteGsc(site, ctx))
     } catch (err) {
-      errors.push({ site: site.domain, error: err instanceof Error ? err.message : String(err) })
+      const message = err instanceof Error ? err.message : String(err)
+      console.error(`[gsc-sync] ${site.domain}: ${message}`)
+      errors.push({ site: site.domain, error: message })
+      await recordGscError(site.id, message)
     }
   }
   return { synced, errors }

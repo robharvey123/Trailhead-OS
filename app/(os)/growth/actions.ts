@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/roles'
 import { createSeoSite, getSeoSiteById } from '@/lib/db/growth'
-import { syncSiteGsc } from '@/lib/growth/gsc'
+import { recordGscError, syncSiteGsc } from '@/lib/growth/gsc'
 import { requestKeywordIdeas } from '@/lib/growth/keywords'
 
 function errMessage(err: unknown): string {
@@ -145,6 +145,8 @@ export async function syncGscNowAction(siteId: string) {
   } catch (err) {
     // redirect() throws internally — let it through.
     if (err && typeof err === 'object' && 'digest' in err) throw err
+    await recordGscError(siteId, errMessage(err))
+    revalidatePath('/growth')
     redirect(`/growth/${siteId}?error=${encodeURIComponent(errMessage(err))}`)
   }
 }

@@ -8,6 +8,16 @@ import PageHeader from '@/components/ui/PageHeader'
 
 export const metadata = { title: 'Growth engine' }
 
+const STALE_MS = 36 * 60 * 60 * 1000
+
+function syncLabel(site: { gsc_property: string | null; last_gsc_sync_at: string | null }, now: number): string {
+  if (!site.gsc_property) return 'No GSC property'
+  if (!site.last_gsc_sync_at) return 'GSC not synced yet'
+  const when = new Date(site.last_gsc_sync_at)
+  const stale = now - when.getTime() > STALE_MS
+  return `GSC synced ${when.toLocaleDateString('en-GB')}${stale ? ' (stale)' : ''}`
+}
+
 const INPUT_CLASS =
   'os-input w-full px-4 py-2.5 text-sm'
 
@@ -17,6 +27,8 @@ export default async function GrowthPage({
   searchParams?: Promise<{ error?: string }>
 }) {
   const resolved = searchParams ? await searchParams : undefined
+  // eslint-disable-next-line react-hooks/purity -- server component, one read per request
+  const now = Date.now()
   const supabase = await createClient()
   const [sites, accounts, workstreams] = await Promise.all([
     getSeoSites(supabase).catch(() => []),
@@ -67,14 +79,13 @@ export default async function GrowthPage({
             </div>
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-[color:var(--text-2)]">
               <span>{site.keyword_count} keywords</span>
-              <span>
-                {site.last_gsc_sync_at
-                  ? `GSC synced ${new Date(site.last_gsc_sync_at).toLocaleDateString('en-GB')}`
-                  : site.gsc_property
-                    ? 'GSC not synced yet'
-                    : 'No GSC property'}
-              </span>
+              <span>{syncLabel(site, now)}</span>
             </div>
+            {site.last_gsc_error ? (
+              <p className="mt-3 rounded-card border border-[var(--red)]/40 bg-[var(--red-dim)] px-3 py-2 text-xs text-[var(--red-strong)]">
+                Sync failing: {site.last_gsc_error}
+              </p>
+            ) : null}
           </Link>
         ))}
         {sites.length === 0 ? (

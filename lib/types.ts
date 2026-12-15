@@ -1798,6 +1798,9 @@ export interface SeoSite {
   gsc_property: string | null
   is_client: boolean
   last_gsc_sync_at: string | null
+  /** Last Search Console sync failure, cleared on the next good sync. */
+  last_gsc_error?: string | null
+  last_gsc_error_at?: string | null
   referring_domains: number | null
   referring_domains_checked_at: string | null
   outreach_campaign_id: string | null
