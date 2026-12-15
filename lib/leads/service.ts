@@ -14,6 +14,7 @@ import {
   type ProductSlug,
 } from './detect'
 import { enrichLead, mergeEnrichment, type Enrichment } from './enrich'
+import { notifyLeadEvent } from './notify'
 
 /**
  * Lead inbox service. Runs with the service role (cron, and server actions
@@ -23,9 +24,9 @@ import { enrichLead, mergeEnrichment, type Enrichment } from './enrich'
 type Db = SupabaseClient
 
 export const LEAD_SELECT =
-  'id, source, email, source_name, source_company, source_role, subject, snippet, product_slug, workstream_slug, enquiry_id, email_log_id, inbound_lead_id, message_count, first_seen_at, last_seen_at, name, job_title, linkedin_url, company_name, company_domain, company_website, company_size, company_industry, company_linkedin_url, location, is_free_mail, confidence, enrich_status, enrich_provider, enrich_error, enriched_at, existing_contact_id, existing_account_id, status, contact_id, account_id, decided_at, dismiss_reason, created_at'
+  'id, source, email, source_name, source_company, source_role, subject, snippet, product_slug, workstream_slug, enquiry_id, email_log_id, inbound_lead_id, message_count, first_seen_at, last_seen_at, name, job_title, linkedin_url, company_name, company_domain, company_website, company_size, company_industry, company_linkedin_url, location, is_free_mail, confidence, enrich_status, enrich_provider, enrich_error, enriched_at, existing_contact_id, existing_account_id, status, contact_id, account_id, decided_at, dismiss_reason, created_at, phone, enquiry_kind, enquiry_fields, assigned_to, assigned_at, follow_up_task_id'
 
-export type LeadSource = 'enquiry' | 'form_email' | 'email' | 'engineer_os' | 'manual'
+export type LeadSource = 'enquiry' | 'form_email' | 'email' | 'engineer_os' | 'manual' | 'product_form'
 
 export type LeadCandidate = {
   id: string
@@ -68,6 +69,12 @@ export type LeadCandidate = {
   decided_at: string | null
   dismiss_reason: string | null
   created_at: string
+  phone: string | null
+  enquiry_kind: string | null
+  enquiry_fields: Record<string, string | number | boolean | null | string[]> | null
+  assigned_to: string | null
+  assigned_at: string | null
+  follow_up_task_id: string | null
 }
 
 type NewCandidate = {
@@ -118,8 +125,15 @@ async function loadContext(db: Db): Promise<DetectContext & { accountByDomain: M
 }
 
 /** Insert new candidates, or bump the ones we already have. Returns how many were new. */
-async function upsertCandidates(db: Db, items: NewCandidate[], accountByDomain: Map<string, string>): Promise<{ added: number; bumped: number }> {
-  if (items.length === 0) return { added: 0, bumped: 0 }
+type AddedLead = { id: string; email: string; name: string | null; company: string | null; product: string | null; source: LeadSource; subject: string | null; message: string | null; assigned_to: string | null }
+
+async function upsertCandidates(
+  db: Db,
+  items: NewCandidate[],
+  accountByDomain: Map<string, string>,
+  owners: Map<string, string> = new Map()
+): Promise<{ added: number; bumped: number; addedRows: AddedLead[] }> {
+  if (items.length === 0) return { added: 0, bumped: 0, addedRows: [] }
   // Collapse repeats inside the batch: keep the first sighting, count the rest.
   const byEmail = new Map<string, { item: NewCandidate; count: number; last: string }>()
   for (const it of items) {
@@ -141,6 +155,7 @@ async function upsertCandidates(db: Db, items: NewCandidate[], accountByDomain: 
 
   let added = 0
   let bumped = 0
+  const addedRows: AddedLead[] = []
   for (const [email, { item, count, last }] of byEmail) {
     const prev = have.get(email)
     if (prev) {
@@ -184,16 +199,51 @@ async function upsertCandidates(db: Db, items: NewCandidate[], accountByDomain: 
       is_free_mail: free,
       existing_contact_id: item.existing_contact_id ?? null,
       existing_account_id: item.existing_account_id ?? (domain && !free ? accountByDomain.get(domain) ?? null : null),
+      ...(item.product && owners.get(item.product) ? { assigned_to: owners.get(item.product), assigned_at: new Date().toISOString() } : {}),
     }
-    const { error: insErr } = await db.from('lead_candidates').insert(row)
+    const { data: ins, error: insErr } = await db.from('lead_candidates').insert(row).select('id').maybeSingle()
     if (insErr) {
       // A concurrent run got there first: fine.
       if (insErr.code !== '23505') console.error('[leads] insert failed', { code: insErr.code, message: insErr.message })
       continue
     }
     added++
+    if (ins?.id) {
+      addedRows.push({
+        id: ins.id as string,
+        email,
+        name: item.name,
+        company: item.company,
+        product: item.product,
+        source: item.source,
+        subject: item.subject,
+        message: item.message,
+        assigned_to: (row as { assigned_to?: string }).assigned_to ?? null,
+      })
+    }
   }
-  return { added, bumped }
+  return { added, bumped, addedRows }
+}
+
+/** Default lead owner per product (team_products.lead_owner_id). Empty if the column is not there yet. */
+async function loadLeadOwners(db: Db): Promise<Map<string, string>> {
+  const { data, error } = await db.from('team_products').select('slug, lead_owner_id')
+  if (error) return new Map()
+  return new Map((data ?? []).filter((r) => r.lead_owner_id).map((r) => [r.slug as string, r.lead_owner_id as string]))
+}
+
+/** Form notification emails for an enquiry the site already posted to the intake are not counted twice. */
+async function alreadyPostedByIntake(db: Db, email: string, at: string): Promise<boolean> {
+  const t = Date.parse(at)
+  if (Number.isNaN(t)) return false
+  const { data, error } = await db
+    .from('product_enquiries')
+    .select('id')
+    .eq('email', email)
+    .gte('received_at', new Date(t - 2 * 3_600_000).toISOString())
+    .lte('received_at', new Date(t + 2 * 3_600_000).toISOString())
+    .limit(1)
+  return !error && (data?.length ?? 0) > 0
 }
 
 export type ScanResult = { enquiries: number; emails: number; engineerOs: number; added: number; bumped: number; skipped: Record<string, number> }
@@ -254,6 +304,10 @@ export async function scanForLeads(db: Db): Promise<ScanResult> {
     cursors.emails = m.created_at as string
     const r = classifyInboundEmail(m as unknown as InboundEmail, ctx)
     if ('skip' in r) { skip(r.skip); continue }
+    if (r.lead.source === 'form_email' && (await alreadyPostedByIntake(db, r.lead.email, (m.received_at as string | null) ?? (m.created_at as string)))) {
+      skip('form already received via intake')
+      continue
+    }
     found.push({
       source: r.lead.source,
       email: r.lead.email,
@@ -305,7 +359,21 @@ export async function scanForLeads(db: Db): Promise<ScanResult> {
     })
   }
 
-  const { added, bumped } = await upsertCandidates(db, found, ctx.accountByDomain)
+  const owners = await loadLeadOwners(db)
+  const { added, bumped, addedRows } = await upsertCandidates(db, found, ctx.accountByDomain, owners)
+  // Tell the team about real enquiries (forms, enquiries, signups). Plain emails from strangers stay quiet.
+  for (const l of addedRows.filter((r) => r.source !== 'email')) {
+    const q = `?${l.product ? `product=${encodeURIComponent(l.product)}&` : ''}lead=${l.id}`
+    await notifyLeadEvent(db, {
+      product: l.product,
+      title: `New lead: ${l.name ?? l.email}${l.company ? ` (${l.company})` : ''}`,
+      body: [l.subject, l.message].filter(Boolean).join(' · ').slice(0, 180) || 'Waiting in Leads.',
+      osPath: `/crm/leads${q}`,
+      seatPath: `/sales/leads${q}`,
+      tag: `lead:${l.id}`,
+      extraUserIds: [l.assigned_to],
+    })
+  }
   const result: ScanResult = {
     enquiries: enquiries?.length ?? 0,
     emails: mails?.length ?? 0,
@@ -502,7 +570,7 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
   const size = sizeBand(pick('company_size', c.company_size))
   const industry = pick('company_industry', c.company_industry)
   const product = pick('product_slug', c.product_slug)
-  const phone = pick('phone', null)
+  const phone = pick('phone', c.phone)
   const { address_line1, postcode } = splitAddress(pick('address', null))
   const manual = c.source === 'manual'
 
@@ -575,6 +643,7 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
     email: 'inbound email',
     engineer_os: 'Engineer OS',
     manual: 'manual add',
+    product_form: 'product website form',
   }
   const note = manual
     ? `Added from Mail on ${new Date().toLocaleDateString('en-GB')}${c.subject ? ` (email: "${c.subject.slice(0, 200)}")` : ''}.`
@@ -648,6 +717,24 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
     if (accountId) await db.from('email_logs').update({ account_id: accountId }).eq('gmail_thread_id', thread).is('account_id', null)
   }
 
+  // ---- Hand-off: a "call them" task for whoever owns the lead ----------------
+  let followUpTaskId = c.follow_up_task_id
+  if (c.assigned_to && !followUpTaskId && !manual) {
+    followUpTaskId = await createFollowUpTask(db, {
+      assigneeUserId: c.assigned_to,
+      byUserId: userId,
+      name,
+      company: companyName,
+      phone: phone ?? c.phone,
+      email: c.email,
+      productLabel: (productRow as { label?: string } | null)?.label ?? null,
+      product,
+      summary: c.subject ? `${c.subject}${c.snippet ? `\n\n${c.snippet}` : ''}` : c.snippet,
+      contactId,
+      accountId,
+    })
+  }
+
   const { error: doneErr } = await db
     .from('lead_candidates')
     .update({
@@ -661,10 +748,121 @@ export async function approveLead(db: Db, id: string, edits: ApproveEdits, userI
       linkedin_url: linkedin,
       company_name: companyName,
       product_slug: product,
+      ...(followUpTaskId ? { follow_up_task_id: followUpTaskId } : {}),
     })
     .eq('id', id)
   if (doneErr) throw new Error(doneErr.message)
   return { contact_id: contactId, account_id: accountId }
+}
+
+/** Today's date in London (tasks are date-only). */
+export function londonToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+/** Title for the hand-off task: a call when we have a number (phone-led sales), else a reply. */
+export function followUpTitle(input: { name: string; company: string | null; phone: string | null; productLabel: string | null }): string {
+  const who = `${input.name}${input.company ? ` (${input.company})` : ''}`
+  return `${input.phone ? 'Call' : 'Reply to'} ${who}${input.productLabel ? `: ${input.productLabel} enquiry` : ''}`.slice(0, 200)
+}
+
+async function createFollowUpTask(
+  db: Db,
+  t: {
+    assigneeUserId: string
+    byUserId: string | null
+    name: string
+    company: string | null
+    phone: string | null
+    email: string
+    productLabel: string | null
+    product: string | null
+    summary: string | null
+    contactId: string
+    accountId: string | null
+  }
+): Promise<string | null> {
+  const { data: prof } = await db.from('profiles').select('person_id').eq('id', t.assigneeUserId).maybeSingle()
+  const personId = (prof?.person_id as string | null | undefined) ?? null
+  if (!personId) {
+    console.warn('[leads] assignee has no person record; no follow-up task made')
+    return null
+  }
+  let reporter: string | null = null
+  if (t.byUserId) {
+    const { data: by } = await db.from('profiles').select('person_id').eq('id', t.byUserId).maybeSingle()
+    reporter = (by?.person_id as string | null | undefined) ?? null
+  }
+  const description = [
+    t.phone ? `Phone: ${t.phone}` : null,
+    `Email: ${t.email}`,
+    t.summary ? `What they said:\n${t.summary.slice(0, 1500)}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const { data, error } = await db
+    .from('engagement_tasks')
+    .insert({
+      title: followUpTitle({ name: t.name, company: t.company, phone: t.phone, productLabel: t.productLabel }),
+      description,
+      status: 'backlog',
+      priority: 'high',
+      due_date: londonToday(),
+      labels: ['lead', ...(t.product ? [t.product] : [])],
+      contact_id: t.contactId,
+      account_id: t.accountId,
+      assignee_person_id: personId,
+      reporter_person_id: reporter ?? personId,
+      created_by: t.byUserId,
+      position: 0,
+    })
+    .select('id')
+    .single()
+  if (error) {
+    console.error('[leads] follow-up task failed', error.message)
+    return null
+  }
+  if (t.byUserId !== t.assigneeUserId) {
+    await notifyLeadEvent(db, {
+      product: t.product,
+      title: `New lead for you: ${t.name}`,
+      body: `${t.phone ? `Call ${t.phone}` : `Reply to ${t.email}`}${t.productLabel ? ` · ${t.productLabel}` : ''}. It's on your tasks for today.`,
+      osPath: `/crm/contacts/${t.contactId}`,
+      seatPath: `/sales/contacts/${t.contactId}`,
+      tag: `lead-task:${data.id}`,
+      onlyUserIds: [t.assigneeUserId],
+    })
+  }
+  return data.id as string
+}
+
+/**
+ * Hand a lead to someone (or take it back with null). The new owner gets a
+ * push; nothing is created in the CRM until the lead is approved.
+ */
+export async function assignLead(db: Db, id: string, assignee: string | null, byUserId: string | null): Promise<void> {
+  const { data: row } = await db.from('lead_candidates').select('id, email, name, source_name, company_name, product_slug, phone, status, assigned_to').eq('id', id).maybeSingle()
+  if (!row) throw new Error('Lead not found')
+  if (row.assigned_to === assignee) return
+  const { error } = await db
+    .from('lead_candidates')
+    .update({ assigned_to: assignee, assigned_at: assignee ? new Date().toISOString() : null })
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+  if (assignee && assignee !== byUserId && row.status === 'pending') {
+    const who = (row.name as string | null) ?? (row.source_name as string | null) ?? (row.email as string)
+    const product = row.product_slug as string | null
+    const q = `?${product ? `product=${encodeURIComponent(product)}&` : ''}lead=${id}`
+    await notifyLeadEvent(db, {
+      product,
+      title: `Lead handed to you: ${who}`,
+      body: [row.company_name, row.phone ? `Phone ${row.phone}` : null].filter(Boolean).join(' · ') || 'Waiting in Leads.',
+      osPath: `/crm/leads${q}`,
+      seatPath: `/sales/leads${q}`,
+      tag: `lead:${id}:assigned`,
+      onlyUserIds: [assignee],
+    })
+  }
 }
 
 export type DismissScope = 'sender' | 'domain'

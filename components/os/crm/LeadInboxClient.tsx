@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import PageHeader from '@/components/ui/PageHeader'
 import { linkedInSearchUrl } from '@/lib/leads/detect'
+import { ENQUIRY_KIND_LABEL, fieldLabel, fieldText, type EnquiryKind } from '@/lib/leads/product-intake'
 import type { ActionResult, LeadInboxData } from '@/lib/leads/actions-core'
 import type { ApproveEdits, DismissScope, LeadCandidate, LeadSource } from '@/lib/leads/service'
 
@@ -14,7 +15,11 @@ type Actions = {
   restore: (id: string) => Promise<ActionResult>
   reEnrich: (id: string) => Promise<ActionResult<{ status: string }>>
   scanNow: () => Promise<ActionResult<{ added: number; enriched: number }>>
+  assign: (id: string, assignee: string | null) => Promise<ActionResult>
+  setOwner: (product: string, owner: string | null) => Promise<ActionResult>
 }
+
+type Team = LeadInboxData['team']
 
 const SOURCE_LABEL: Record<LeadSource, string> = {
   enquiry: 'Website enquiry',
@@ -22,6 +27,14 @@ const SOURCE_LABEL: Record<LeadSource, string> = {
   email: 'Email',
   engineer_os: 'Engineer OS signup',
   manual: 'Added by hand',
+  product_form: 'Product site',
+}
+
+const PRODUCT_TONE: Record<string, string> = { 'engineer-os': 'accent', 'mvp-cricket': 'green', 'mvp-golf': 'amber' }
+
+/** Who can take a lead for this product. */
+function eligible(team: Team, product: string | null): Team {
+  return team.filter((m) => m.products === null || (!!product && m.products.includes(product)))
 }
 
 const CONFIDENCE_TONE: Record<string, string> = { high: 'green', medium: 'amber', low: 'grey' }
@@ -60,12 +73,18 @@ function EnrichLine({ lead }: { lead: LeadCandidate }) {
 function LeadCard({
   lead,
   products,
+  team,
+  me,
+  focused,
   accountName,
   actions,
   onDone,
 }: {
   lead: LeadCandidate
   products: LeadInboxData['products']
+  team: Team
+  me: string
+  focused: boolean
   accountName: string | null
   actions: Actions
   onDone: (id: string, message: string) => void
@@ -123,14 +142,30 @@ function LeadCard({
               }
             : {}
         ),
-      () => onDone(lead.id, `${name ?? lead.email} added to the CRM`)
+      () => {
+        const owner = lead.assigned_to ? team.find((m) => m.id === lead.assigned_to) : null
+        const task = owner ? ` and a "${lead.phone ? 'call' : 'reply'}" task is on ${owner.id === me ? 'your' : `${owner.name}'s`} list for today` : ''
+        onDone(lead.id, `${name ?? lead.email} added to the CRM${task}`)
+      }
     )
+
+  const assignees = eligible(team, lead.product_slug)
+  const assign = (value: string) =>
+    run(
+      () => actions.assign(lead.id, value || null),
+      () => {
+        const m = team.find((t) => t.id === value)
+        onDone('', value ? `${name ?? lead.email} handed to ${m?.id === me ? 'you' : m?.name ?? 'them'}` : 'Lead unassigned')
+      }
+    )
+  const fields = Object.entries(lead.enquiry_fields ?? {}).filter(([, v]) => fieldText(v))
+  const kind = lead.enquiry_kind && lead.enquiry_kind in ENQUIRY_KIND_LABEL ? ENQUIRY_KIND_LABEL[lead.enquiry_kind as EnquiryKind] : null
 
   const dismiss = (scope: DismissScope) =>
     run(() => actions.dismiss(lead.id, scope, scope === 'domain' ? 'Ignore this company' : null), () => onDone(lead.id, `${name ?? lead.email} dismissed`))
 
   return (
-    <article className="os-card p-4" aria-busy={pending}>
+    <article id={`lead-${lead.id}`} className={`os-card p-4 ${focused ? 'ring-2 ring-[var(--accent)]' : ''}`} aria-busy={pending}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--accent-dim)] text-sm font-bold text-[color:var(--accent-strong)]">
           {initials(name, lead.email)}
@@ -138,8 +173,8 @@ function LeadCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[15px] font-semibold text-[color:var(--text)]">{name ?? lead.email}</h3>
-            <span className="tag-chip accent">{SOURCE_LABEL[lead.source]}</span>
-            {product ? <span className="tag-chip green">{product.label}</span> : null}
+            {product ? <span className={`tag-chip ${PRODUCT_TONE[product.slug] ?? 'green'}`}>{product.label}</span> : null}
+            <span className="tag-chip grey">{kind ?? SOURCE_LABEL[lead.source]}</span>
             {lead.message_count > 1 ? <span className="tag-chip grey">{lead.message_count} messages</span> : null}
           </div>
           <p className="mt-0.5 text-sm text-[color:var(--text-2)]">
@@ -149,6 +184,11 @@ function LeadCard({
           <p className="td-num mt-0.5 break-all">
             {lead.email} · {when(lead.last_seen_at)}
           </p>
+          {lead.phone ? (
+            <a href={`tel:${lead.phone}`} className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-[color:var(--accent-strong)] hover:underline">
+              Call {lead.phone}
+            </a>
+          ) : null}
         </div>
       </div>
 
@@ -157,6 +197,17 @@ function LeadCard({
           {lead.subject ? <div className="font-semibold text-[color:var(--text)]">{lead.subject}</div> : null}
           {lead.snippet ? <div className="line-clamp-3 whitespace-pre-line">{lead.snippet}</div> : null}
         </blockquote>
+      ) : null}
+
+      {fields.length ? (
+        <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {fields.map(([k, v]) => (
+            <div key={k} className="flex gap-2">
+              <dt className="w-28 flex-shrink-0 text-[color:var(--text-3)]">{fieldLabel(k)}</dt>
+              <dd className="min-w-0 break-words text-[color:var(--text)]">{fieldText(v)}</dd>
+            </div>
+          ))}
+        </dl>
       ) : null}
 
       <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
@@ -205,6 +256,25 @@ function LeadCard({
       <div className="mt-2">
         <EnrichLine lead={lead} />
       </div>
+
+      <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-[color:var(--text-3)]">Handled by</span>
+        <select
+          className="os-input w-auto min-w-[10rem]"
+          value={lead.assigned_to ?? ''}
+          disabled={pending}
+          onChange={(e) => assign(e.target.value)}
+          aria-label="Who is handling this lead"
+        >
+          <option value="">Nobody yet</option>
+          {assignees.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id === me ? `${m.name} (me)` : m.name}
+            </option>
+          ))}
+        </select>
+        {lead.assigned_to ? <span className="td-num">Approving puts a {lead.phone ? 'call' : 'reply'} task on their list for today.</span> : null}
+      </label>
 
       {editing ? (
         <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-2">
@@ -287,14 +357,95 @@ function LeadCard({
   )
 }
 
-export default function LeadInboxClient({ data, actions, contactHref }: { data: LeadInboxData; actions: Actions; contactHref: string }) {
+function RoutingPanel({ data, actions, onSaved }: { data: LeadInboxData; actions: Actions; onSaved: (m: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [pending, start] = useTransition()
+  const [error, setError] = useState('')
+  const summary = data.products
+    .map((p) => {
+      const o = data.owners[p.slug]
+      return `${p.label}: ${o ? data.team.find((m) => m.id === o)?.name ?? 'someone' : 'nobody'}`
+    })
+    .join(' · ')
+  return (
+    <div className="os-card p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-[color:var(--text)]">New leads go to</span>
+        <span className="td-num min-w-0 flex-1">{summary}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen((v) => !v)}>
+          {open ? 'Done' : 'Change'}
+        </button>
+      </div>
+      {open ? (
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {data.products.map((p) => (
+            <label key={p.slug} className="block">
+              <span className="field-label block">{p.label}</span>
+              <select
+                className="os-input w-full"
+                disabled={pending}
+                value={data.owners[p.slug] ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value || null
+                  setError('')
+                  start(async () => {
+                    const r = await actions.setOwner(p.slug, v)
+                    if (r.ok) onSaved(`${p.label} leads now go to ${v ? data.team.find((m) => m.id === v)?.name ?? 'them' : 'nobody in particular'}`)
+                    else setError(r.error)
+                  })
+                }}
+              >
+                <option value="">Nobody (whoever picks it up)</option>
+                {eligible(data.team, p.slug).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          {error ? <p className="text-[color:var(--red-strong)] sm:col-span-3">{error}</p> : null}
+          <p className="td-num sm:col-span-3">They get a push for every new enquiry on that product, and the lead starts in their name.</p>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export default function LeadInboxClient({
+  data,
+  actions,
+  contactHref,
+  initialProduct = null,
+  focusLeadId = null,
+}: {
+  data: LeadInboxData
+  actions: Actions
+  contactHref: string
+  initialProduct?: string | null
+  focusLeadId?: string | null
+}) {
   const router = useRouter()
   const [tab, setTab] = useState<'pending' | 'decided'>('pending')
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [toast, setToast] = useState('')
   const [scanning, startScan] = useTransition()
+  const knownProduct = initialProduct && data.products.some((p) => p.slug === initialProduct) ? initialProduct : 'all'
+  const [product, setProduct] = useState<string>(knownProduct)
+  const [mine, setMine] = useState(false)
 
-  const pending = useMemo(() => data.pending.filter((l) => !gone.has(l.id)), [data.pending, gone])
+  const open = useMemo(() => data.pending.filter((l) => !gone.has(l.id)), [data.pending, gone])
+  const matches = (l: LeadCandidate) =>
+    (product === 'all' || (product === 'none' ? !l.product_slug : l.product_slug === product)) && (!mine || l.assigned_to === data.me)
+  const pending = open.filter(matches)
+  const decided = data.decided.filter(matches)
+  const countFor = (slug: string) => open.filter((l) => (slug === 'none' ? !l.product_slug : l.product_slug === slug)).length
+  const mineCount = open.filter((l) => l.assigned_to === data.me).length
+
+  useEffect(() => {
+    if (!focusLeadId) return
+    document.getElementById(`lead-${focusLeadId}`)?.scrollIntoView({ block: 'center' })
+  }, [focusLeadId])
 
   const onDone = (id: string, message: string) => {
     if (id) setGone((g) => new Set(g).add(id))
@@ -311,7 +462,7 @@ export default function LeadInboxClient({ data, actions, contactHref }: { data: 
         eyebrow="Sell"
         title="Leads"
         count={pending.length}
-        description="People who filled in a form or emailed us and are not in the CRM yet. Approve to add them as a contact and account."
+        description="Every enquiry from Engineer OS, MVP Cricket, MVP Golf and Trailhead, plus people who emailed us and are not in the CRM yet. Hand one to whoever will call, then approve to add them as a contact and account."
         actions={
           cfg ? (
             <button
@@ -342,6 +493,28 @@ export default function LeadInboxClient({ data, actions, contactHref }: { data: 
         }
       />
 
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by product">
+        <button type="button" className={`btn btn-sm ${product === 'all' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setProduct('all')}>
+          All ({open.length})
+        </button>
+        {data.products.map((p) => (
+          <button key={p.slug} type="button" className={`btn btn-sm ${product === p.slug ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setProduct(p.slug)}>
+            {p.label} ({countFor(p.slug)})
+          </button>
+        ))}
+        {data.isAdmin ? (
+          <button type="button" className={`btn btn-sm ${product === 'none' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setProduct('none')}>
+            Trailhead and other ({countFor('none')})
+          </button>
+        ) : null}
+        <span className="mx-1 h-5 w-px bg-[var(--border)]" aria-hidden />
+        <button type="button" className={`btn btn-sm ${mine ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMine((v) => !v)} aria-pressed={mine}>
+          Mine ({mineCount})
+        </button>
+      </div>
+
+      {data.isAdmin && data.products.length ? <RoutingPanel data={data} actions={actions} onSaved={(m) => { setToast(m); router.refresh() }} /> : null}
+
       {cfg ? (
         <p className="td-num">
           Lookups: {cfg.pdl ? `People Data Labs ${cfg.pdlUsed ?? 0} of ${cfg.pdlLimit} this month` : 'People Data Labs off'} · {cfg.web ? 'web search on' : 'web search off'}
@@ -363,7 +536,9 @@ export default function LeadInboxClient({ data, actions, contactHref }: { data: 
           <div className="os-card">
             <div className="empty">
               <div className="empty-title">All caught up</div>
-              New enquiries and emails from people outside the CRM show up here within ten minutes.
+              {product === 'all' && !mine
+                ? 'Product site enquiries land here the moment they are sent. Emails from people outside the CRM show up within ten minutes.'
+                : 'Nothing waiting for this filter.'}
             </div>
           </div>
         ) : (
@@ -373,6 +548,9 @@ export default function LeadInboxClient({ data, actions, contactHref }: { data: 
                 key={lead.id}
                 lead={lead}
                 products={data.products}
+                team={data.team}
+                me={data.me}
+                focused={lead.id === focusLeadId}
                 accountName={lead.existing_account_id ? data.accounts[lead.existing_account_id] ?? null : null}
                 actions={actions}
                 onDone={onDone}
@@ -382,7 +560,7 @@ export default function LeadInboxClient({ data, actions, contactHref }: { data: 
         )
       ) : (
         <div className="os-card overflow-x-auto p-0">
-          {data.decided.length === 0 ? (
+          {decided.length === 0 ? (
             <div className="empty">Nothing decided yet.</div>
           ) : (
             <table className="data-table">
@@ -396,7 +574,7 @@ export default function LeadInboxClient({ data, actions, contactHref }: { data: 
                 </tr>
               </thead>
               <tbody>
-                {data.decided.map((l) => (
+                {decided.map((l) => (
                   <tr key={l.id}>
                     <td className="td-name">
                       {l.contact_id ? <Link href={`${contactHref}/${l.contact_id}`}>{l.name ?? l.email}</Link> : l.name ?? l.email}

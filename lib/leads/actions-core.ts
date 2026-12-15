@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getCurrentProfile } from '@/lib/auth/roles'
 import {
   approveLead,
+  assignLead,
   dismissLead,
   enrichPending,
   enrichmentConfigured,
@@ -34,6 +35,33 @@ export type LeadInboxData = {
   products: Array<{ slug: string; label: string }>
   accounts: Record<string, string>
   config: { pdl: boolean; web: boolean; pdlUsed: number | null; pdlLimit: number; lastRunAt: string | null } | null
+  /** People a lead can be handed to. products null = sees every product (owner/admin). */
+  team: Array<{ id: string; name: string; products: string[] | null }>
+  /** Default lead owner per product slug. */
+  owners: Record<string, string | null>
+  me: string
+  isAdmin: boolean
+}
+
+async function loadTeam(): Promise<{ team: LeadInboxData['team']; owners: LeadInboxData['owners'] }> {
+  const db = admin()
+  const [{ data: profiles }, { data: links }, { data: products }] = await Promise.all([
+    db.from('profiles').select('id, role, display_name').in('role', ['owner', 'admin', 'sales', 'team']),
+    db.from('user_products').select('user_id, product_slug'),
+    db.from('team_products').select('slug, lead_owner_id'),
+  ])
+  const byUser = new Map<string, string[]>()
+  for (const l of links ?? []) byUser.set(l.user_id as string, [...(byUser.get(l.user_id as string) ?? []), l.product_slug as string])
+  const team = (profiles ?? [])
+    .map((p) => {
+      const seat = p.role === 'sales' || p.role === 'team'
+      return { id: p.id as string, name: ((p.display_name as string | null) ?? '').trim() || (seat ? 'Team member' : 'Owner'), products: seat ? byUser.get(p.id as string) ?? [] : null }
+    })
+    .filter((m) => m.products === null || m.products.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const owners: Record<string, string | null> = {}
+  for (const p of products ?? []) owners[p.slug as string] = ((p as { lead_owner_id?: string | null }).lead_owner_id as string | null) ?? null
+  return { team, owners }
 }
 
 async function caller() {
@@ -52,11 +80,12 @@ async function assertVisible(supabase: SupabaseClient, id: string) {
 const admin = () => createAdminClient() as unknown as SupabaseClient
 
 export async function loadLeadInbox(): Promise<LeadInboxData> {
-  const { supabase, isAdmin } = await caller()
-  const [pending, decided, products] = await Promise.all([
+  const { supabase, isAdmin, profile } = await caller()
+  const [pending, decided, products, people] = await Promise.all([
     supabase.from('lead_candidates').select(LEAD_SELECT).eq('status', 'pending').order('last_seen_at', { ascending: false }).limit(200),
     supabase.from('lead_candidates').select(LEAD_SELECT).neq('status', 'pending').order('decided_at', { ascending: false, nullsFirst: false }).limit(50),
     supabase.from('team_products').select('slug, label').order('sort_order'),
+    loadTeam().catch(() => ({ team: [], owners: {} })),
   ])
   if (pending.error) throw new Error(pending.error.message)
   const rows = [...(pending.data ?? []), ...(decided.data ?? [])] as unknown as LeadCandidate[]
@@ -85,6 +114,10 @@ export async function loadLeadInbox(): Promise<LeadInboxData> {
     products: (products.data ?? []) as Array<{ slug: string; label: string }>,
     accounts,
     config,
+    team: people.team,
+    owners: people.owners,
+    me: profile.id,
+    isAdmin,
   }
 }
 
@@ -149,6 +182,46 @@ export async function scanNowCore(): Promise<ActionResult<{ added: number; enric
     const scan = await scanForLeads(db)
     const enrich = await enrichPending(db, { deadline: Date.now() + 35_000 })
     return { ok: true, added: scan.added, enriched: enrich.done }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+export async function assignLeadCore(id: string, assignee: string | null): Promise<ActionResult> {
+  try {
+    const { supabase, profile } = await caller()
+    await assertVisible(supabase, id)
+    if (assignee) {
+      const { team } = await loadTeam()
+      const { data: lead } = await supabase.from('lead_candidates').select('product_slug').eq('id', id).maybeSingle()
+      const member = team.find((m) => m.id === assignee)
+      const product = (lead?.product_slug as string | null) ?? null
+      if (!member) return { ok: false, error: 'That person cannot take leads' }
+      if (member.products && (!product || !member.products.includes(product))) {
+        return { ok: false, error: `${member.name} does not work on that product` }
+      }
+    }
+    await assignLead(admin(), id, assignee, profile.id)
+    return { ok: true }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+/** Owner/admin: who new leads for a product go to by default. */
+export async function setProductLeadOwnerCore(product: string, owner: string | null): Promise<ActionResult> {
+  try {
+    const { isAdmin } = await caller()
+    if (!isAdmin) return { ok: false, error: 'Only the owner can change lead routing' }
+    if (owner) {
+      const { team } = await loadTeam()
+      const member = team.find((m) => m.id === owner)
+      if (!member) return { ok: false, error: 'That person cannot take leads' }
+      if (member.products && !member.products.includes(product)) return { ok: false, error: `${member.name} does not have that product. Add it in Settings > Team first.` }
+    }
+    const { error } = await admin().from('team_products').update({ lead_owner_id: owner }).eq('slug', product)
+    if (error) return { ok: false, error: error.message.includes('lead_owner_id') ? 'Run the product enquiry SQL first' : error.message }
+    return { ok: true }
   } catch (e) {
     return fail(e)
   }

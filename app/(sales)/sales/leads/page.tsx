@@ -4,12 +4,13 @@ import { getCurrentProfile } from '@/lib/auth/roles'
 import { canUse, getAccessFor } from '@/lib/auth/access'
 import { loadLeadInbox } from '@/lib/leads/actions-core'
 import LeadInboxClient from '@/components/os/crm/LeadInboxClient'
-import { approveLeadAction, dismissLeadAction, reEnrichLeadAction, restoreLeadAction, scanNowAction } from './actions'
+import { approveLeadAction, assignLeadAction, setProductLeadOwnerAction, dismissLeadAction, reEnrichLeadAction, restoreLeadAction, scanNowAction } from './actions'
 
 export const metadata = { title: 'Leads' }
 export const dynamic = 'force-dynamic'
 
-export default async function SalesLeadsPage() {
+export default async function SalesLeadsPage({ searchParams }: { searchParams: Promise<{ product?: string; lead?: string }> }) {
+  const sp = await searchParams
   const supabase = await createClient()
   const profile = await getCurrentProfile(supabase).catch(() => null)
   if (!profile) redirect('/login?next=/sales/leads')
@@ -21,7 +22,9 @@ export default async function SalesLeadsPage() {
     <LeadInboxClient
       data={data}
       contactHref="/sales/contacts"
-      actions={{ approve: approveLeadAction, dismiss: dismissLeadAction, restore: restoreLeadAction, reEnrich: reEnrichLeadAction, scanNow: scanNowAction }}
+      initialProduct={sp.product ?? null}
+      focusLeadId={sp.lead ?? null}
+      actions={{ approve: approveLeadAction, assign: assignLeadAction, setOwner: setProductLeadOwnerAction, dismiss: dismissLeadAction, restore: restoreLeadAction, reEnrich: reEnrichLeadAction, scanNow: scanNowAction }}
     />
   )
 }
