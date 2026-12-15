@@ -282,11 +282,11 @@ const concepts = [
 const faqs = [
   {
     q: 'What does a project cost?',
-    a: 'A marketing website and a multi-tenant SaaS platform are not the same conversation, so we do not publish a single number. What we do give you, free and in writing, is a scoped proposal with a fixed price against it after the discovery call. No hourly estimates that drift.',
+    a: 'Typical bands, excluding VAT: £500 to £1,500 for a feature added to an app you already have, around £5,000 for a module that replaces a paid tool, £8,000 to £12,000 for a focused first version, and £15,000 to £35,000 for a multi-module platform. Hosting runs £25 to £120 a month. Your number comes free and in writing: a scoped proposal with a fixed price per phase after the discovery call. No hourly estimates that drift.',
   },
   {
     q: 'How long does it take?',
-    a: 'A website is typically weeks. A web app or MVP is typically months, but you get a live URL in the first week and watch it fill in from there. We ship in working slices rather than disappearing for a quarter and returning with a reveal.',
+    a: 'A website is typically weeks. A focused first version of a web app is typically 7 to 9 weeks, and a larger platform a few months, but you get a live URL in the first week and watch it fill in from there. We ship in working slices rather than disappearing for a quarter and returning with a reveal.',
   },
   {
     q: 'Who actually does the work?',
