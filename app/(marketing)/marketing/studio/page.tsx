@@ -4,6 +4,9 @@ import type { Metadata } from 'next'
 import PlanIcon from '@/components/marketing/PlanIcon'
 import PlateSlot from '@/components/marketing/PlateSlot'
 import Reveal from '@/components/marketing/Reveal'
+import RelatedPosts, { postsForTrack } from '@/components/marketing/RelatedPosts'
+import { getPublishedBlogPosts } from '@/lib/db/blog-posts'
+import { createClient } from '@/lib/supabase/server'
 import {
   BreadcrumbJsonLd,
   FaqPageJsonLd,
@@ -382,6 +385,11 @@ export default async function StudioPage() {
   const host = (await headers()).get('host') || ''
   const isLocalhost = isLocalDevelopmentHost(host)
   const contactHref = buildMarketingHref('/contact?track=studio', isLocalhost)
+  const supabase = await createClient()
+  const guides = postsForTrack(
+    await getPublishedBlogPosts({}, supabase).catch(() => []),
+    'studio'
+  )
 
   return (
     <div>
@@ -712,6 +720,14 @@ export default async function StudioPage() {
       </Reveal>
 
       {/* ---- FAQ ---- */}
+      <RelatedPosts
+        posts={guides}
+        heading="Guides to bespoke software."
+        code="GUIDES"
+        note="Read first"
+        isLocalhost={isLocalhost}
+      />
+
       <Reveal className="rail bg-[var(--plan-recess)]">
         <div className="bay py-12 md:py-16">
           <div className="bay-code">
