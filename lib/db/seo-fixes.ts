@@ -18,6 +18,8 @@ export interface SeoFix {
   note: string | null
   pr_url: string | null
   pr_number: number | null
+  requested_at: string | null
+  run_url: string | null
   created_at: string
   updated_at: string
   site: { name: string; domain: string; repo: string | null } | null
@@ -42,4 +44,34 @@ export async function setSeoFixStatus(
 ): Promise<void> {
   const { error } = await supabase.from('seo_fixes').update({ status }).eq('id', id)
   if (error) throw new Error(error.message)
+}
+
+/** Record that Rob asked for these fixes to be built now, and the session that was started. */
+export async function markSeoFixesRequested(
+  supabase: SupabaseClient,
+  ids: string[],
+  runUrl: string | null
+): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await supabase
+    .from('seo_fixes')
+    .update({ requested_at: new Date().toISOString(), run_url: runUrl })
+    .in('id', ids)
+  if (error) throw new Error(error.message)
+}
+
+/**
+ * The fixes "Build all queued" sends: the top open fix for each site that has a
+ * repo and no fix already building or waiting as a PR (one open fix PR per site).
+ */
+export function nextFixPerSite(fixes: SeoFix[]): SeoFix[] {
+  const busy = new Set(
+    fixes.filter((f) => f.status === 'building' || f.status === 'pr_open').map((f) => f.site_id)
+  )
+  const picked = new Map<string, SeoFix>()
+  const open = fixes
+    .filter((f) => f.status === 'open' && f.site?.repo && !busy.has(f.site_id))
+    .sort((a, b) => a.report_date.localeCompare(b.report_date) || a.rank - b.rank)
+  for (const fix of open) if (!picked.has(fix.site_id)) picked.set(fix.site_id, fix)
+  return [...picked.values()]
 }
