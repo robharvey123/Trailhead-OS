@@ -53,6 +53,10 @@ type BuildMetaInput = {
   authors?: string[]
   keywords?: string[]
   noindex?: boolean
+  // Put the brand first ("Trailhead Holdings | <title>") instead of the
+  // template's "<title> | Trailhead Holdings". Used on the homepage, where the
+  // brand query is the one that matters most.
+  brandFirst?: boolean
 }
 
 export function buildMetadata(input: BuildMetaInput) {
@@ -67,6 +71,7 @@ export function buildMetadata(input: BuildMetaInput) {
     authors,
     keywords,
     noindex = false,
+    brandFirst = false,
   } = input
 
   const url = absoluteUrl(path)
@@ -87,10 +92,14 @@ export function buildMetadata(input: BuildMetaInput) {
   // the name). The document title is left bare for the template to complete.
   // openGraph and twitter titles do NOT pass through the template, so those
   // keep the full form.
-  const fullTitle = `${title} | ${SITE_DEFAULTS.name}`
+  const fullTitle = brandFirst
+    ? `${SITE_DEFAULTS.name} | ${title}`
+    : `${title} | ${SITE_DEFAULTS.name}`
 
   return {
-    title,
+    // `absolute` skips the layout template, so a brand-first title is not
+    // closed by the brand a second time.
+    title: brandFirst ? { absolute: fullTitle } : title,
     description,
     keywords,
     alternates: { canonical: url },
