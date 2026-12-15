@@ -21,6 +21,13 @@ export async function skipSeoFixAction(id: string) {
   revalidatePath('/growth/fixes')
 }
 
+/** A manual (needs you) fix that Rob has done himself. */
+export async function markSeoFixDoneAction(id: string) {
+  await requireAdmin()
+  await setSeoFixStatus(await createClient(), id, 'merged')
+  revalidatePath('/growth/fixes')
+}
+
 export async function reopenSeoFixAction(id: string) {
   await requireAdmin()
   await setSeoFixStatus(await createClient(), id, 'open')

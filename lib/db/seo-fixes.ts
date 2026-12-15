@@ -36,11 +36,11 @@ export async function getSeoFixes(supabase: SupabaseClient): Promise<SeoFix[]> {
   return (data ?? []) as SeoFix[]
 }
 
-/** Rob can only park or reopen a fix here. PRs, merges and closes are recorded by the fix builder. */
+/** Rob can park, reopen, or mark a manual fix done (merged) here. PRs, merges and closes are recorded by the fix builder. */
 export async function setSeoFixStatus(
   supabase: SupabaseClient,
   id: string,
-  status: Extract<SeoFixStatus, 'open' | 'skipped'>
+  status: Extract<SeoFixStatus, 'open' | 'skipped' | 'merged'>
 ): Promise<void> {
   const { error } = await supabase.from('seo_fixes').update({ status }).eq('id', id)
   if (error) throw new Error(error.message)
@@ -74,4 +74,44 @@ export function nextFixPerSite(fixes: SeoFix[]): SeoFix[] {
     .sort((a, b) => a.report_date.localeCompare(b.report_date) || a.rank - b.rank)
   for (const fix of open) if (!picked.has(fix.site_id)) picked.set(fix.site_id, fix)
   return [...picked.values()]
+}
+
+/** Fixes waiting on Rob (a PR to review, or a manual step), for the Growth tab badge. */
+export async function countWaitingFixes(supabase: SupabaseClient): Promise<number> {
+  const { count } = await supabase
+    .from('seo_fixes')
+    .select('id', { count: 'exact', head: true })
+    .in('status', ['pr_open', 'needs_rob'])
+  return count ?? 0
+}
+
+/** Live fixes for one site (not done), for the site page. */
+export async function getSiteFixes(supabase: SupabaseClient, siteId: string): Promise<SeoFix[]> {
+  const { data, error } = await supabase
+    .from('seo_fixes')
+    .select('*, site:site_id(name, domain, repo)')
+    .eq('site_id', siteId)
+    .in('status', ['pr_open', 'needs_rob', 'building', 'open'])
+    .order('report_date', { ascending: true })
+    .order('rank', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as SeoFix[]
+}
+
+/** Per-site counts of fixes waiting on Rob and fixes still to build, for the Sites cards. */
+export async function getFixCountsBySite(
+  supabase: SupabaseClient
+): Promise<Map<string, { waiting: number; queued: number }>> {
+  const { data } = await supabase
+    .from('seo_fixes')
+    .select('site_id, status')
+    .in('status', ['pr_open', 'needs_rob', 'open', 'building'])
+  const out = new Map<string, { waiting: number; queued: number }>()
+  for (const row of (data ?? []) as Array<{ site_id: string; status: SeoFixStatus }>) {
+    const c = out.get(row.site_id) ?? { waiting: 0, queued: 0 }
+    if (row.status === 'pr_open' || row.status === 'needs_rob') c.waiting++
+    else c.queued++
+    out.set(row.site_id, c)
+  }
+  return out
 }

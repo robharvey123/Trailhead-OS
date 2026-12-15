@@ -55,10 +55,10 @@ function MoverTable({ title, rows, kind, by }: { title: string; rows: Mover[]; k
         <table className="data-table mt-3 text-sm">
           <thead>
             <tr>
-              <th>{by === 'query' ? 'Query' : 'Page'}</th>
+              <th>{by === 'query' ? 'Search' : 'Page'}</th>
               <th className="text-right">Position</th>
-              <th className="text-right">Impr.</th>
-              <th className="text-right">{kind === 'move' ? 'Moved' : 'Clicks'}</th>
+              <th className="text-right">Shown</th>
+              <th className="text-right">{kind === 'move' ? 'Moved' : 'Visits'}</th>
             </tr>
           </thead>
           <tbody>
@@ -112,9 +112,9 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-[color:var(--text)]">Search performance</h2>
+        <h2 className="text-lg font-semibold text-[color:var(--text)]">In Google search</h2>
         <p className="text-xs text-[color:var(--text-3)]">
-          Google Search Console, {range(w.current.from, w.current.to)} against {range(w.prior.from, w.prior.to)}. Search Console runs about two days behind.
+          {range(w.current.from, w.current.to)}, compared with {range(w.prior.from, w.prior.to)}. Google runs about two days behind.
         </p>
       </div>
 
@@ -124,26 +124,10 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <TrafficOverlayChart rows={overlay} />
-        <PositionTrendChart rows={overlay} />
-        <PositionBandsChart rows={bands} />
-        <OpportunityScatter points={scatter} />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <MoverTable title="Queries moving up" rows={queryMoves.up} kind="move" by="query" />
-        <MoverTable title="Queries moving down" rows={queryMoves.down} kind="move" by="query" />
-        <MoverTable title="New queries" rows={queryMoves.new} kind="new" by="query" />
-        <MoverTable title="Queries that stopped showing" rows={queryMoves.lost} kind="lost" by="query" />
-        <MoverTable title="Pages moving up" rows={pageMoves.up} kind="move" by="page" />
-        <MoverTable title="Pages moving down" rows={pageMoves.down} kind="move" by="page" />
-      </div>
-
       <div className="os-card p-5">
-        <h3 className="text-sm font-semibold text-[color:var(--text)]">Striking distance: queries at positions 4 to 20</h3>
+        <h3 className="text-sm font-semibold text-[color:var(--text)]">Quick wins: searches close to page one</h3>
         <p className="mt-1 text-xs text-[color:var(--text-3)]">
-          Ranked by estimated extra clicks a month at position 3. {CTR_MODEL_LABEL}
+          You already show up at positions 4 to 20 for these. A better title, a direct answer or a few internal links can push them into the top 3. Sorted by the extra visits a month that would bring. {CTR_MODEL_LABEL}
         </p>
         {striking.length === 0 ? (
           <p className="mt-2 text-xs text-[color:var(--text-3)]">No queries in range with enough impressions yet.</p>
@@ -151,11 +135,11 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
           <table className="data-table mt-3 text-sm">
             <thead>
               <tr>
-                <th>Query</th>
+                <th>Search</th>
                 <th className="text-right">Position</th>
-                <th className="text-right">Impressions</th>
-                <th className="text-right">Clicks</th>
-                <th className="text-right">Est. extra clicks/month</th>
+                <th className="text-right">Shown</th>
+                <th className="text-right">Visits</th>
+                <th className="text-right">Extra visits a month</th>
               </tr>
             </thead>
             <tbody>
@@ -174,14 +158,41 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <TrafficOverlayChart rows={overlay} />
+        <PositionTrendChart rows={overlay} />
+      </div>
+
+      <details className="os-card p-5">
+        <summary className="cursor-pointer text-sm font-semibold text-[color:var(--text)]">
+          What moved: searches and pages going up, down, new and lost
+        </summary>
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <MoverTable title="Searches moving up" rows={queryMoves.up} kind="move" by="query" />
+          <MoverTable title="Searches moving down" rows={queryMoves.down} kind="move" by="query" />
+          <MoverTable title="New searches" rows={queryMoves.new} kind="new" by="query" />
+          <MoverTable title="Searches that stopped showing" rows={queryMoves.lost} kind="lost" by="query" />
+          <MoverTable title="Pages moving up" rows={pageMoves.up} kind="move" by="page" />
+          <MoverTable title="Pages moving down" rows={pageMoves.down} kind="move" by="page" />
+        </div>
+      </details>
+
+      <details className="os-card p-5">
+        <summary className="cursor-pointer text-sm font-semibold text-[color:var(--text)]">More charts: where you rank, and the opportunity map</summary>
+        <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <PositionBandsChart rows={bands} />
+          <OpportunityScatter points={scatter} />
+        </div>
+      </details>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className="os-card p-5">
-          <h3 className="text-sm font-semibold text-[color:var(--text)]">Top pages</h3>
+          <h3 className="text-sm font-semibold text-[color:var(--text)]">Pages that get the most visits</h3>
           <table className="data-table mt-3 text-sm">
             <thead>
               <tr>
                 <th>Page</th>
-                <th className="text-right">Clicks</th>
-                <th className="text-right">Impressions</th>
+                <th className="text-right">Visits</th>
+                <th className="text-right">Shown</th>
                 <th className="text-right">Position</th>
                 <th className="text-right">Moved</th>
               </tr>
@@ -207,13 +218,13 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-[color:var(--text-3)]">Prior 28 days in brackets.</p>
+          <p className="mt-2 text-xs text-[color:var(--text-3)]">The 28 days before in brackets.</p>
         </div>
 
         <div className="os-card p-5">
           <h3 className="text-sm font-semibold text-[color:var(--text)]">Pages competing for the same search</h3>
           <p className="mt-1 text-xs text-[color:var(--text-3)]">
-            Queries where two or more pages each take at least 15% of impressions. Pick one page to own the query and point the others at it.
+            Two or more of your pages show up for the same search and split the result, so neither ranks as well. Pick one page to own the search and link the others to it.
           </p>
           {cannibals.length === 0 ? (
             <p className="mt-2 text-xs text-[color:var(--text-3)]">None found this period.</p>
@@ -222,7 +233,7 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
               {cannibals.map((c) => (
                 <li key={c.query}>
                   <p className="font-medium text-[color:var(--text)]">
-                    {c.query} <span className="text-xs font-normal text-[color:var(--text-3)]">{int.format(c.impressions)} impressions</span>
+                    {c.query} <span className="text-xs font-normal text-[color:var(--text-3)]">shown {int.format(c.impressions)} times</span>
                   </p>
                   <ul className="mt-1 space-y-0.5 text-xs text-[color:var(--text-2)]">
                     {c.pages.map((p) => (

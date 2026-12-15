@@ -5,17 +5,35 @@ import { getWorkstreams } from '@/lib/db/workstreams'
 import { createClient } from '@/lib/supabase/server'
 import { createSeoSiteAction } from './actions'
 import PageHeader from '@/components/ui/PageHeader'
+import GrowthTabs from '@/components/os/growth/GrowthTabs'
+import { countWaitingFixes, getFixCountsBySite } from '@/lib/db/seo-fixes'
 
-export const metadata = { title: 'Growth engine' }
+export const metadata = { title: 'Growth sites' }
 
 const STALE_MS = 36 * 60 * 60 * 1000
 
-function syncLabel(site: { gsc_property: string | null; last_gsc_sync_at: string | null }, now: number): string {
-  if (!site.gsc_property) return 'No GSC property'
-  if (!site.last_gsc_sync_at) return 'GSC not synced yet'
+type Health = { label: string; detail: string; className: string; dot: string }
+
+/** One plain status per site: is its Google data flowing? */
+function siteHealth(
+  site: { gsc_property: string | null; last_gsc_sync_at: string | null; last_gsc_error?: string | null },
+  now: number
+): Health {
+  if (!site.gsc_property) {
+    return { label: 'Not connected', detail: 'Add its Search Console property in Settings.', className: 'text-[color:var(--text-2)]', dot: 'bg-[color:var(--text-3)]' }
+  }
+  if (site.last_gsc_error) {
+    return { label: 'Not updating', detail: site.last_gsc_error, className: 'text-[var(--red-strong)]', dot: 'bg-[var(--red)]' }
+  }
+  if (!site.last_gsc_sync_at) {
+    return { label: 'Waiting for first data', detail: 'Google data loads overnight, or open the site and press Refresh Google data.', className: 'text-[color:var(--text-2)]', dot: 'bg-[color:var(--text-3)]' }
+  }
   const when = new Date(site.last_gsc_sync_at)
-  const stale = now - when.getTime() > STALE_MS
-  return `GSC synced ${when.toLocaleDateString('en-GB')}${stale ? ' (stale)' : ''}`
+  const updated = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' })
+  if (now - when.getTime() > STALE_MS) {
+    return { label: 'Out of date', detail: `Last updated ${updated}.`, className: 'text-amber-700', dot: 'bg-amber-500' }
+  }
+  return { label: 'Up to date', detail: `Google data updated ${updated}.`, className: 'text-[var(--emerald-strong)]', dot: 'bg-[var(--emerald)]' }
 }
 
 const INPUT_CLASS =
@@ -30,23 +48,21 @@ export default async function GrowthPage({
   // eslint-disable-next-line react-hooks/purity -- server component, one read per request
   const now = Date.now()
   const supabase = await createClient()
-  const [sites, accounts, workstreams] = await Promise.all([
+  const [sites, accounts, workstreams, waiting] = await Promise.all([
     getSeoSites(supabase).catch(() => []),
     getAccounts({}, supabase).catch(() => []),
     getWorkstreams(supabase).catch(() => []),
+    countWaitingFixes(supabase).catch(() => 0),
   ])
+  const fixCounts = await getFixCountsBySite(supabase).catch(() => new Map<string, { waiting: number; queued: number }>())
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Growth"
-        title="Growth engine"
-        description="Keyword research, content pipeline and search visibility per site."
-        actions={
-          <Link href="/growth/search" className="btn btn-primary btn-sm">
-            Search performance
-          </Link>
-        }
+        title="Sites"
+        description="Every site Growth watches. Open one for its full Google detail, its keywords and its settings."
+        tabs={<GrowthTabs active="/growth" waiting={waiting} />}
       />
 
       {resolved?.error ? (
@@ -77,15 +93,35 @@ export default async function GrowthPage({
                 </span>
               )}
             </div>
-            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-[color:var(--text-2)]">
-              <span>{site.keyword_count} keywords</span>
-              <span>{syncLabel(site, now)}</span>
-            </div>
-            {site.last_gsc_error ? (
-              <p className="mt-3 rounded-card border border-[var(--red)]/40 bg-[var(--red-dim)] px-3 py-2 text-xs text-[var(--red-strong)]">
-                Sync failing: {site.last_gsc_error}
-              </p>
-            ) : null}
+            {(() => {
+              const health = siteHealth(site, now)
+              const counts = fixCounts.get(site.id) ?? { waiting: 0, queued: 0 }
+              return (
+                <>
+                  <div className="mt-4 flex items-start gap-2">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${health.dot}`} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className={`text-sm font-medium ${health.className}`}>{health.label}</p>
+                      <p className="line-clamp-2 text-xs text-[color:var(--text-3)]">{health.detail}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[color:var(--border)] pt-3 text-center">
+                    <div>
+                      <p className={`text-lg font-semibold tabular-nums ${counts.waiting > 0 ? 'text-[var(--red-strong)]' : 'text-[color:var(--text)]'}`}>{counts.waiting}</p>
+                      <p className="text-[11px] text-[color:var(--text-3)]">fixes need you</p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-semibold tabular-nums text-[color:var(--text)]">{counts.queued}</p>
+                      <p className="text-[11px] text-[color:var(--text-3)]">fixes up next</p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-semibold tabular-nums text-[color:var(--text)]">{site.keyword_count}</p>
+                      <p className="text-[11px] text-[color:var(--text-3)]">searches found</p>
+                    </div>
+                  </div>
+                </>
+              )
+            })()}
           </Link>
         ))}
         {sites.length === 0 ? (
