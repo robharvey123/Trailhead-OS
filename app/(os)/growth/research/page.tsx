@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { Expandable } from '@/components/os/growth/FullPage'
 import PageHeader from '@/components/ui/PageHeader'
 import GrowthTabs from '@/components/os/growth/GrowthTabs'
 import { PendingButton } from '@/components/growth/PendingButton'
@@ -480,7 +481,7 @@ export default async function ResearchPage({
         </div>
 
         {snapRows.length > 0 ? (
-          <div className="os-card overflow-x-auto p-4">
+          <Expandable title="How you compare in UK Google" className="os-card overflow-x-auto p-4">
             <p className="os-label mb-2">How you compare in UK Google</p>
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[color:var(--text-3)]">
@@ -523,7 +524,7 @@ export default async function ResearchPage({
                   ))}
               </div>
             </details>
-          </div>
+          </Expandable>
         ) : null}
       </section>
 

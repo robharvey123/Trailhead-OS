@@ -23,6 +23,8 @@ import {
   TrafficOverlayChart,
 } from '@/components/os/growth/SearchCharts'
 
+import { Expandable } from '@/components/os/growth/FullPage'
+
 const int = new Intl.NumberFormat('en-GB')
 
 function Gain({ value, suffix = '' }: { value: number | null; suffix?: string }) {
@@ -47,8 +49,8 @@ function pos(p: number | null): string {
 
 function MoverTable({ title, rows, kind, by }: { title: string; rows: Mover[]; kind: 'move' | 'new' | 'lost'; by: 'query' | 'page' }) {
   return (
-    <div className="os-card p-5">
-      <h3 className="text-sm font-semibold text-[color:var(--text)]">{title}</h3>
+    <Expandable title={title} className="os-card p-5">
+      <h3 className="pr-24 text-sm font-semibold text-[color:var(--text)]">{title}</h3>
       {rows.length === 0 ? (
         <p className="mt-2 text-xs text-[color:var(--text-3)]">Nothing here this period.</p>
       ) : (
@@ -81,7 +83,7 @@ function MoverTable({ title, rows, kind, by }: { title: string; rows: Mover[]; k
           </tbody>
         </table>
       )}
-    </div>
+    </Expandable>
   )
 }
 
@@ -124,8 +126,8 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
         </div>
       ) : null}
 
-      <div className="os-card p-5">
-        <h3 className="text-sm font-semibold text-[color:var(--text)]">Quick wins: searches close to page one</h3>
+      <Expandable title="Quick wins: searches close to page one" className="os-card p-5">
+        <h3 className="pr-24 text-sm font-semibold text-[color:var(--text)]">Quick wins: searches close to page one</h3>
         <p className="mt-1 text-xs text-[color:var(--text-3)]">
           You already show up at positions 4 to 20 for these. A better title, a direct answer or a few internal links can push them into the top 3. Sorted by the extra visits a month that would bring. {CTR_MODEL_LABEL}
         </p>
@@ -155,7 +157,7 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
             </tbody>
           </table>
         )}
-      </div>
+      </Expandable>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <TrafficOverlayChart rows={overlay} />
@@ -185,8 +187,8 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
       </details>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="os-card p-5">
-          <h3 className="text-sm font-semibold text-[color:var(--text)]">Pages that get the most visits</h3>
+        <Expandable title="Pages that get the most visits" className="os-card p-5">
+          <h3 className="pr-24 text-sm font-semibold text-[color:var(--text)]">Pages that get the most visits</h3>
           <table className="data-table mt-3 text-sm">
             <thead>
               <tr>
@@ -219,7 +221,7 @@ export default function SiteSearchInsights({ daily: rawDaily, rows }: { daily: D
             </tbody>
           </table>
           <p className="mt-2 text-xs text-[color:var(--text-3)]">The 28 days before in brackets.</p>
-        </div>
+        </Expandable>
 
         <div className="os-card p-5">
           <h3 className="text-sm font-semibold text-[color:var(--text)]">Pages competing for the same search</h3>

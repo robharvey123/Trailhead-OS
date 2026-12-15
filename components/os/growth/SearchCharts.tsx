@@ -1,6 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { FullPageTable, type Cell } from '@/components/os/growth/FullPage'
+import { lastDays, scatterFilter, type PositionBand } from '@/lib/growth/chart-filters'
 import {
   Area,
   AreaChart,
@@ -39,60 +41,98 @@ const tooltipBox = {
   labelStyle: { color: '#0f172a', fontWeight: 600 },
 } as const
 
-type Cell = string | number | null
-
-function fmt(c: Cell): string {
-  if (c === null) return '—'
-  return typeof c === 'number' ? int.format(c) : c
+/** A row of filter chips: one choice from a few, or (multi) toggle several. */
+export function Chips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: Array<{ value: T; label: string; colour?: string }>
+  value: T | T[]
+  onChange: (v: T) => void
+}) {
+  const on = (v: T) => (Array.isArray(value) ? value.includes(v) : value === v)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className="mr-0.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--text-3)]">{label}</span>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={on(o.value)}
+          onClick={() => onChange(o.value)}
+          className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-medium transition ${
+            on(o.value)
+              ? 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]'
+              : 'border-[color:var(--border)] text-[color:var(--text-3)] hover:text-[color:var(--text-2)]'
+          }`}
+        >
+          {o.colour ? <span className="h-2 w-2 rounded-full" style={{ background: on(o.value) ? o.colour : '#cbd5e1' }} aria-hidden="true" /> : null}
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 function Card({
   title,
   subtitle,
+  filters,
   children,
   table,
   height = 'h-64',
 }: {
   title: string
   subtitle?: string
+  filters?: ReactNode
   children: ReactNode
   table: { head: string[]; rows: Cell[][] }
   height?: string
 }) {
+  const [full, setFull] = useState(false)
   return (
     <div className="os-card p-5">
       <h2 className="text-base font-semibold text-[color:var(--text)]">{title}</h2>
-      {subtitle ? <p className="mb-3 text-xs text-[color:var(--text-3)]">{subtitle}</p> : <div className="mb-3" />}
-      <div className={`${height} w-full`}>{children}</div>
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-xs text-[color:var(--text-3)]">Show as a table</summary>
-        <div className="mt-2 max-h-64 overflow-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                {table.head.map((h, i) => (
-                  <th key={h} className={i > 0 ? 'text-right' : undefined}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {table.rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((c, j) => (
-                    <td key={j} className={j > 0 ? 'text-right tabular-nums' : undefined}>
-                      {fmt(c)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      {subtitle ? <p className="text-xs text-[color:var(--text-3)]">{subtitle}</p> : null}
+      {filters ? <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">{filters}</div> : null}
+      <div className={`mt-3 ${height} w-full`}>{children}</div>
+      <button
+        type="button"
+        onClick={() => setFull(true)}
+        className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[color:var(--text-3)] hover:text-[color:var(--accent-strong)]"
+      >
+        Show as a table, full page <span aria-hidden="true">↗</span>
+      </button>
+      {full ? (
+        <FullPageTable title={title} subtitle={subtitle} head={table.head} rows={table.rows} onClose={() => setFull(false)} />
+      ) : null}
     </div>
   )
+}
+
+type Range = '7' | '28' | '90'
+const RANGE_OPTIONS: Array<{ value: Range; label: string }> = [
+  { value: '7', label: '7 days' },
+  { value: '28', label: '28 days' },
+  { value: '90', label: '90 days' },
+]
+type ShortRange = '7' | '14' | '28'
+const SHORT_RANGE_OPTIONS: Array<{ value: ShortRange; label: string }> = [
+  { value: '7', label: '7 days' },
+  { value: '14', label: '14 days' },
+  { value: '28', label: '28 days' },
+]
+
+/** Site picker shared by the portfolio charts: every site on by default, never all off. */
+function useSiteToggle(sites: Array<{ id: string }>) {
+  const [hidden, setHidden] = useState<string[]>([])
+  const shown = sites.filter((s) => !hidden.includes(s.id))
+  const toggle = (id: string) =>
+    setHidden((h) => (h.includes(id) ? h.filter((x) => x !== id) : shown.length > 1 ? [...h, id] : h))
+  return { shown, visible: sites.map((s) => s.id).filter((id) => !hidden.includes(id)), toggle }
 }
 
 // ── Portfolio ────────────────────────────────────────────────────────────────
@@ -103,24 +143,58 @@ export interface PortfolioSeries {
   rows: Array<Record<string, number | string>>
 }
 
+function PortfolioFilters({
+  data,
+  range,
+  setRange,
+  sites,
+}: {
+  data: PortfolioSeries
+  range: Range
+  setRange: (r: Range) => void
+  sites: ReturnType<typeof useSiteToggle>
+}) {
+  return (
+    <>
+      <Chips label="Period" options={RANGE_OPTIONS} value={range} onChange={setRange} />
+      <Chips
+        label="Sites"
+        options={data.sites.map((s, i) => ({ value: s.id, label: s.name, colour: SITE_COLOURS[i % SITE_COLOURS.length] }))}
+        value={sites.visible}
+        onChange={sites.toggle}
+      />
+    </>
+  )
+}
+
+function usePortfolio(data: PortfolioSeries, initial: Range) {
+  const [range, setRange] = useState<Range>(initial)
+  const sites = useSiteToggle(data.sites)
+  const rows = useMemo(() => lastDays(data.rows, Number(range)), [data.rows, range])
+  const table = {
+    head: ['Date', ...sites.shown.map((s) => data.sites.find((x) => x.id === s.id)?.name ?? s.id)],
+    rows: rows.map((r) => [dayLabel(String(r.date)), ...sites.shown.map((s) => Number(r[s.id] ?? 0))] as Cell[]),
+  }
+  return { range, setRange, sites, rows, table }
+}
+
 export function PortfolioClicksChart({ data }: { data: PortfolioSeries }) {
+  const p = usePortfolio(data, '90')
   return (
     <Card
       title="Clicks from Google, every site"
-      subtitle="Daily clicks, stacked by site, last 90 days with data."
-      table={{
-        head: ['Date', ...data.sites.map((s) => s.name)],
-        rows: data.rows.map((r) => [dayLabel(String(r.date)), ...data.sites.map((s) => Number(r[s.id] ?? 0))]),
-      }}
+      subtitle={`Daily clicks, stacked by site, last ${p.range} days with data.`}
+      filters={<PortfolioFilters data={data} range={p.range} setRange={p.setRange} sites={p.sites} />}
+      table={p.table}
     >
       <ResponsiveContainer>
-        <AreaChart data={data.rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+        <AreaChart data={p.rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="date" tickFormatter={dayLabel} minTickGap={32} {...axisProps} />
           <YAxis allowDecimals={false} width={36} {...axisProps} />
           <Tooltip {...tooltipBox} labelFormatter={(l) => dayLabel(String(l))} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          {data.sites.map((s, i) => (
+          {data.sites.map((s, i) => p.sites.visible.includes(s.id) ? (
             <Area
               key={s.id}
               type="monotone"
@@ -131,7 +205,7 @@ export function PortfolioClicksChart({ data }: { data: PortfolioSeries }) {
               fill={SITE_COLOURS[i % SITE_COLOURS.length]}
               fillOpacity={0.35}
             />
-          ))}
+          ) : null)}
         </AreaChart>
       </ResponsiveContainer>
     </Card>
@@ -139,23 +213,22 @@ export function PortfolioClicksChart({ data }: { data: PortfolioSeries }) {
 }
 
 export function PortfolioImpressionsChart({ data }: { data: PortfolioSeries }) {
+  const p = usePortfolio(data, '90')
   return (
     <Card
       title="Impressions, every site"
-      subtitle="How often each site appeared in Google results. 7-day rolling average."
-      table={{
-        head: ['Date', ...data.sites.map((s) => s.name)],
-        rows: data.rows.map((r) => [dayLabel(String(r.date)), ...data.sites.map((s) => Number(r[s.id] ?? 0))]),
-      }}
+      subtitle={`How often each site appeared in Google results, last ${p.range} days. 7-day rolling average.`}
+      filters={<PortfolioFilters data={data} range={p.range} setRange={p.setRange} sites={p.sites} />}
+      table={p.table}
     >
       <ResponsiveContainer>
-        <LineChart data={data.rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+        <LineChart data={p.rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="date" tickFormatter={dayLabel} minTickGap={32} {...axisProps} />
           <YAxis tickFormatter={compact} width={40} {...axisProps} />
           <Tooltip {...tooltipBox} labelFormatter={(l) => dayLabel(String(l))} formatter={(v: unknown) => int.format(Math.round(Number(v)))} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          {data.sites.map((s, i) => (
+          {data.sites.map((s, i) => p.sites.visible.includes(s.id) ? (
             <Line
               key={s.id}
               type="monotone"
@@ -165,18 +238,33 @@ export function PortfolioImpressionsChart({ data }: { data: PortfolioSeries }) {
               strokeWidth={2}
               dot={false}
             />
-          ))}
+          ) : null)}
         </LineChart>
       </ResponsiveContainer>
     </Card>
   )
 }
 
+type ShareMetric = 'both' | 'impressions' | 'clicks'
+
 export function PortfolioShareChart({ rows }: { rows: Array<{ name: string; clicks: number; impressions: number }> }) {
+  const [metric, setMetric] = useState<ShareMetric>('both')
   return (
     <Card
       title="Where search visibility sits"
       subtitle="Last 28 days. Impressions show reach, clicks show what it turned into."
+      filters={
+        <Chips
+          label="Show"
+          options={[
+            { value: 'both', label: 'Both' },
+            { value: 'impressions', label: 'Impressions' },
+            { value: 'clicks', label: 'Clicks' },
+          ]}
+          value={metric}
+          onChange={setMetric}
+        />
+      }
       table={{ head: ['Site', 'Clicks', 'Impressions'], rows: rows.map((r) => [r.name, r.clicks, r.impressions]) }}
     >
       <ResponsiveContainer>
@@ -186,8 +274,8 @@ export function PortfolioShareChart({ rows }: { rows: Array<{ name: string; clic
           <YAxis type="category" dataKey="name" width={130} {...axisProps} tick={{ fill: AXIS, fontSize: 11 }} />
           <Tooltip {...tooltipBox} cursor={{ fill: 'rgba(148,163,184,0.12)' }} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="impressions" name="Impressions" fill={SITE_COLOURS[0]} radius={[0, 4, 4, 0]} maxBarSize={14} />
-          <Bar dataKey="clicks" name="Clicks" fill={SITE_COLOURS[1]} radius={[0, 4, 4, 0]} maxBarSize={14} />
+          {metric !== 'clicks' ? <Bar dataKey="impressions" name="Impressions" fill={SITE_COLOURS[0]} radius={[0, 4, 4, 0]} maxBarSize={14} /> : null}
+          {metric !== 'impressions' ? <Bar dataKey="clicks" name="Clicks" fill={SITE_COLOURS[1]} radius={[0, 4, 4, 0]} maxBarSize={14} /> : null}
         </BarChart>
       </ResponsiveContainer>
     </Card>
@@ -207,11 +295,34 @@ export interface OverlayRow {
   priorPosition: number | null
 }
 
-export function TrafficOverlayChart({ rows }: { rows: OverlayRow[] }) {
+type OverlayShow = 'both' | 'clicks' | 'impressions'
+
+export function TrafficOverlayChart({ rows: all }: { rows: OverlayRow[] }) {
+  const [range, setRange] = useState<ShortRange>('28')
+  const [show, setShow] = useState<OverlayShow>('both')
+  const [compare, setCompare] = useState<'on' | 'off'>('on')
+  const rows = useMemo(() => lastDays(all, Number(range)), [all, range])
+  const prior = compare === 'on'
   return (
     <Card
-      title="Clicks and impressions, this 28 days against the last"
-      subtitle="Bars are clicks, lines are impressions. Grey is the 28 days before."
+      title="Clicks and impressions, against the period before"
+      subtitle={`Last ${range} days. Bars are clicks, lines are impressions. Grey is the same days a period earlier.`}
+      filters={
+        <>
+          <Chips label="Period" options={SHORT_RANGE_OPTIONS} value={range} onChange={setRange} />
+          <Chips
+            label="Show"
+            options={[
+              { value: 'both', label: 'Both' },
+              { value: 'clicks', label: 'Clicks' },
+              { value: 'impressions', label: 'Impressions' },
+            ]}
+            value={show}
+            onChange={setShow}
+          />
+          <Chips label="Compare" options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={compare} onChange={setCompare} />
+        </>
+      }
       table={{
         head: ['Date', 'Clicks', 'Clicks before', 'Impressions', 'Impressions before'],
         rows: rows.map((r) => [dayLabel(r.date), r.clicks, r.priorClicks, r.impressions, r.priorImpressions]),
@@ -225,21 +336,30 @@ export function TrafficOverlayChart({ rows }: { rows: OverlayRow[] }) {
           <YAxis yAxisId="i" orientation="right" tickFormatter={compact} width={40} {...axisProps} />
           <Tooltip {...tooltipBox} labelFormatter={(l) => dayLabel(String(l))} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          <Bar yAxisId="c" dataKey="priorClicks" name="Clicks, 28 days before" fill={PRIOR} radius={[3, 3, 0, 0]} maxBarSize={8} />
-          <Bar yAxisId="c" dataKey="clicks" name="Clicks" fill={CURRENT} radius={[3, 3, 0, 0]} maxBarSize={8} />
-          <Line yAxisId="i" type="monotone" dataKey="priorImpressions" name="Impressions, 28 days before" stroke={PRIOR} strokeDasharray="4 3" strokeWidth={2} dot={false} />
-          <Line yAxisId="i" type="monotone" dataKey="impressions" name="Impressions" stroke={SITE_COLOURS[1]} strokeWidth={2} dot={false} />
+          {show !== 'impressions' && prior ? <Bar yAxisId="c" dataKey="priorClicks" name="Clicks, period before" fill={PRIOR} radius={[3, 3, 0, 0]} maxBarSize={8} /> : null}
+          {show !== 'impressions' ? <Bar yAxisId="c" dataKey="clicks" name="Clicks" fill={CURRENT} radius={[3, 3, 0, 0]} maxBarSize={8} /> : null}
+          {show !== 'clicks' && prior ? <Line yAxisId="i" type="monotone" dataKey="priorImpressions" name="Impressions, period before" stroke={PRIOR} strokeDasharray="4 3" strokeWidth={2} dot={false} /> : null}
+          {show !== 'clicks' ? <Line yAxisId="i" type="monotone" dataKey="impressions" name="Impressions" stroke={SITE_COLOURS[1]} strokeWidth={2} dot={false} /> : null}
         </ComposedChart>
       </ResponsiveContainer>
     </Card>
   )
 }
 
-export function PositionTrendChart({ rows }: { rows: OverlayRow[] }) {
+export function PositionTrendChart({ rows: all }: { rows: OverlayRow[] }) {
+  const [range, setRange] = useState<ShortRange>('28')
+  const [compare, setCompare] = useState<'on' | 'off'>('on')
+  const rows = useMemo(() => lastDays(all, Number(range)), [all, range])
   return (
     <Card
       title="Average position, day by day"
-      subtitle="Lower is better, so the axis runs with position 1 at the top. Grey is the 28 days before."
+      subtitle={`Last ${range} days. Lower is better, so position 1 is at the top. Grey is the same days a period earlier.`}
+      filters={
+        <>
+          <Chips label="Period" options={SHORT_RANGE_OPTIONS} value={range} onChange={setRange} />
+          <Chips label="Compare" options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={compare} onChange={setCompare} />
+        </>
+      }
       table={{
         head: ['Date', 'Position', 'Position before'],
         rows: rows.map((r) => [dayLabel(r.date), r.position, r.priorPosition]),
@@ -253,7 +373,7 @@ export function PositionTrendChart({ rows }: { rows: OverlayRow[] }) {
           <ReferenceArea y1={1} y2={10} fill="#00b894" fillOpacity={0.06} />
           <Tooltip {...tooltipBox} labelFormatter={(l) => dayLabel(String(l))} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          <Line type="monotone" dataKey="priorPosition" name="28 days before" stroke={PRIOR} strokeDasharray="4 3" strokeWidth={2} dot={false} connectNulls />
+          {compare === 'on' ? <Line type="monotone" dataKey="priorPosition" name="Period before" stroke={PRIOR} strokeDasharray="4 3" strokeWidth={2} dot={false} connectNulls /> : null}
           <Line type="monotone" dataKey="position" name="Position" stroke={CURRENT} strokeWidth={2} dot={false} connectNulls />
         </LineChart>
       </ResponsiveContainer>
@@ -283,16 +403,48 @@ export function PositionBandsChart({ rows }: { rows: Array<{ band: string; curre
   )
 }
 
+type Band = PositionBand
+type MinShown = '0' | '10' | '50' | '100'
+
 export function OpportunityScatter({
-  points,
+  points: all,
 }: {
   points: Array<{ query: string; position: number; ctrPct: number; impressions: number; clicks: number }>
 }) {
+  const [band, setBand] = useState<Band>('all')
+  const [min, setMin] = useState<MinShown>('0')
+  const points = useMemo(() => scatterFilter(all, band, Number(min)), [all, band, min])
   return (
     <Card
       title="Opportunity map"
-      subtitle="Each dot is a search query. Bigger dots get more impressions. Big dots in the shaded band (positions 4 to 20) are the cheapest wins."
+      subtitle={`Each dot is a search query (${points.length} shown). Bigger dots get more impressions. Big dots in the shaded band (positions 4 to 20) are the cheapest wins.`}
       height="h-72"
+      filters={
+        <>
+          <Chips
+            label="Position"
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'top', label: 'Top 3' },
+              { value: 'quick', label: '4 to 20' },
+              { value: 'far', label: '21+' },
+            ]}
+            value={band}
+            onChange={setBand}
+          />
+          <Chips
+            label="Shown at least"
+            options={[
+              { value: '0', label: 'Any' },
+              { value: '10', label: '10' },
+              { value: '50', label: '50' },
+              { value: '100', label: '100' },
+            ]}
+            value={min}
+            onChange={setMin}
+          />
+        </>
+      }
       table={{
         head: ['Query', 'Position', 'CTR %', 'Impressions', 'Clicks'],
         rows: points.map((p) => [p.query, p.position, p.ctrPct, p.impressions, p.clicks]),

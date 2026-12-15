@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getSeoSiteById, getSiteDashboardData } from '@/lib/db/growth'
 import { createClient } from '@/lib/supabase/server'
+import { Expandable } from '@/components/os/growth/FullPage'
 import KeywordTable from '@/components/os/growth/KeywordTable'
 import { PendingButton } from '@/components/growth/PendingButton'
 import Sparkline from '@/components/os/growth/Sparkline'
@@ -235,9 +236,9 @@ export default async function GrowthSitePage({
           Every search this site shows up for ({data.keywords.length})
         </summary>
         <p className="mt-1 text-xs text-[color:var(--text-3)]">The last 90 days from Google: visits, times shown and position for each search.</p>
-        <div className="mt-4">
+        <Expandable title={`Every search ${site.name} shows up for`} subtitle="The last 90 days from Google." className="mt-4 pt-10">
           <KeywordTable keywords={data.keywords} clusters={data.clusters} />
-        </div>
+        </Expandable>
       </details>
     </div>
   )
