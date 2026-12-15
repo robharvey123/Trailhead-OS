@@ -10,9 +10,11 @@ import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { buildMetadata } from '@/lib/seo'
 
 export const metadata: Metadata = buildMetadata({
-  // The template appends "| Trailhead Holdings", so the brand still closes the
-  // title; the front carries what the business does.
+  // Brand first: the homepage ranks for "Trailhead Holdings", and leading with
+  // the brand keeps that query matched in the first words of the title. The
+  // rest says what the business does.
   title: 'NGP & FMCG Consulting and Bespoke Software',
+  brandFirst: true,
   description:
     'Trailhead Holdings runs Trailhead Commercial (NGP and FMCG consulting), Trailhead Studio (bespoke software) and Trailhead Labs, its own software products.',
   path: '/',
