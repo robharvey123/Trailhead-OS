@@ -3,12 +3,13 @@ import Link from 'next/link'
 const TABS = [
   { href: '/growth/search', label: 'Overview' },
   { href: '/growth/fixes', label: 'Fixes' },
+  { href: '/growth/research', label: 'Research' },
   { href: '/growth', label: 'Sites' },
 ] as const
 
 export type GrowthTab = (typeof TABS)[number]['href']
 
-/** The tab strip across the Growth pages: how the sites are doing, what to fix, the sites themselves. */
+/** The tab strip across the Growth pages: how the sites are doing, what to fix, what to target next, the sites themselves. */
 export default function GrowthTabs({ active, waiting = 0 }: { active: GrowthTab; waiting?: number }) {
   return (
     <nav className="flex flex-wrap gap-2 pb-3" aria-label="Growth">

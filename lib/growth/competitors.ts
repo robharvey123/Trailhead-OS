@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/service'
-import { LABS_COST, competitorsForDomain, keywordSuggestions, rankedKeywords, relatedKeywords } from '@/lib/growth/labs'
+import { LABS_COST, labsTaskCost, competitorsForDomain, keywordSuggestions, rankedKeywords, relatedKeywords } from '@/lib/growth/labs'
 import { recordApiSpend } from '@/lib/growth/enrich'
 import type { SeoSite } from '@/lib/types'
 
@@ -77,7 +77,7 @@ export async function addCompetitor(siteId: string, domain: string, addedBy: 'ma
 export async function pullCompetitorKeywords(siteId: string, domain: string, limit = 1000): Promise<number> {
   const supabase = createClient()
   const ranked = await rankedKeywords(domain, limit)
-  await recordApiSpend(siteId, LABS_COST.ranked_keywords_per_call * Math.ceil(Math.max(1, ranked.length) / 1000))
+  await recordApiSpend(siteId, labsTaskCost(ranked.length))
   const now = new Date().toISOString()
   await supabase.from('seo_competitor_keywords').delete().eq('site_id', siteId).eq('competitor_domain', domain)
   const rows = ranked.map((r) => ({
