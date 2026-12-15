@@ -308,8 +308,21 @@ export async function historicalSearchVolume(keywords: string[]): Promise<Map<st
   return out
 }
 
-/** Approximate USD cost of a Labs call — for the spend guard. Prices from the
- *  DataForSEO pricing page at time of writing; keep in one place. */
+/** Approximate USD cost of a Labs call, for the spend guard. DataForSEO Labs
+ *  Live bills a flat amount per task plus a small amount per returned item;
+ *  prices raised ~20% on 1 Jul 2026. Keep every price in this one place. */
+export const LABS_PRICE = {
+  per_task: 0.012,
+  per_item: 0.00012,
+  /** Backlinks summary (pay as you go since 1 Jul 2026). */
+  backlinks_summary: 0.02,
+} as const
+
+/** Cost of one Labs task that returned `items` rows. */
+export function labsTaskCost(items: number): number {
+  return LABS_PRICE.per_task + Math.max(0, items) * LABS_PRICE.per_item
+}
+
 export const LABS_COST = {
   bulk_kd_per_keyword: 0.0001,
   intent_per_keyword: 0.0001,
@@ -318,3 +331,94 @@ export const LABS_COST = {
   competitors_per_call: 0.011,
   suggestions_per_call: 0.011,
 } as const
+
+// ── Research tab: keyword overview, domain overview, top pages ───────────────
+
+/** Volume, difficulty, CPC and intent for exact keywords (keyword_overview). */
+export async function keywordOverview(keywords: string[]): Promise<ExpandedKeyword[]> {
+  const out: ExpandedKeyword[] = []
+  for (const batch of chunk(keywords, 700)) {
+    if (batch.length === 0) continue
+    const json = await dfsFetch<{ items: SuggestionItem[] | null }>(
+      '/dataforseo_labs/google/keyword_overview/live',
+      [{ keywords: batch, location_code: UK_LOCATION_CODE, language_code: LANGUAGE_CODE }]
+    )
+    for (const task of json.tasks ?? []) {
+      for (const result of task.result ?? []) {
+        for (const item of result.items ?? []) {
+          const k = readSuggestion(item)
+          if (k) out.push(k)
+        }
+      }
+    }
+  }
+  return out
+}
+
+export interface DomainOverview {
+  organic_keywords: number | null
+  top3: number | null
+  top10: number | null
+  etv: number | null
+}
+
+interface OrganicMetrics {
+  pos_1?: number | null
+  pos_2_3?: number | null
+  pos_4_10?: number | null
+  count?: number | null
+  etv?: number | null
+}
+
+/** A domain's UK organic footprint: ranking keywords, top 3 / top 10 and estimated traffic. */
+export async function domainRankOverview(target: string): Promise<DomainOverview> {
+  const json = await dfsFetch<{ items: Array<{ metrics?: { organic?: OrganicMetrics | null } | null }> | null }>(
+    '/dataforseo_labs/google/domain_rank_overview/live',
+    [{ target, location_code: UK_LOCATION_CODE, language_code: LANGUAGE_CODE }]
+  )
+  const organic = json.tasks?.[0]?.result?.[0]?.items?.[0]?.metrics?.organic
+  if (!organic) return { organic_keywords: 0, top3: 0, top10: 0, etv: 0 }
+  const top1 = organic.pos_1 ?? 0
+  const top3 = top1 + (organic.pos_2_3 ?? 0)
+  return {
+    organic_keywords: organic.count ?? null,
+    top3,
+    top10: top3 + (organic.pos_4_10 ?? 0),
+    etv: organic.etv ?? null,
+  }
+}
+
+export interface TopPage {
+  url: string
+  keywords: number | null
+  etv: number | null
+}
+
+interface RelevantPageItem {
+  page_address?: string | null
+  metrics?: { organic?: OrganicMetrics | null } | null
+}
+
+/** The pages bringing a domain the most estimated search traffic (relevant_pages). */
+export async function topPages(target: string, limit = 10): Promise<TopPage[]> {
+  const json = await dfsFetch<{ items: RelevantPageItem[] | null }>(
+    '/dataforseo_labs/google/relevant_pages/live',
+    [
+      {
+        target,
+        location_code: UK_LOCATION_CODE,
+        language_code: LANGUAGE_CODE,
+        limit,
+        order_by: ['metrics.organic.etv,desc'],
+      },
+    ]
+  )
+  const items = json.tasks?.[0]?.result?.[0]?.items ?? []
+  return items
+    .filter((i) => i.page_address)
+    .map((i) => ({
+      url: i.page_address as string,
+      keywords: i.metrics?.organic?.count ?? null,
+      etv: i.metrics?.organic?.etv ?? null,
+    }))
+}

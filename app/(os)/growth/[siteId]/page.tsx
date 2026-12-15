@@ -125,6 +125,9 @@ export default async function GrowthSitePage({
                 <PendingButton pendingLabel="Fetching from Google…">Refresh Google data</PendingButton>
               </form>
             ) : null}
+            <Link href={`/growth/research?site=${site.id}`} className="btn btn-secondary btn-sm">
+              Keywords and competitors
+            </Link>
             <Link href={`/growth/${site.id}/settings`} className="btn btn-secondary btn-sm">
               Settings
             </Link>
