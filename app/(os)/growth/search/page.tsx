@@ -124,6 +124,11 @@ export default async function SearchPerformancePage() {
           </Link>
         }
         title="Search performance"
+        actions={
+          <Link href="/growth/fixes" className="btn btn-primary btn-sm">
+            SEO fixes
+          </Link>
+        }
         description={
           w
             ? `Every site in Google Search Console. Last 28 days with data (to ${new Date(`${w.current.to}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}) against the 28 days before.`
