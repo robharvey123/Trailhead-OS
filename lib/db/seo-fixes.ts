@@ -76,6 +76,40 @@ export function nextFixPerSite(fixes: SeoFix[]): SeoFix[] {
   return [...picked.values()]
 }
 
+/** Most fixes one Build selected press sends. Each becomes its own PR, built one after another in one Claude Code run. */
+export const MAX_FIXES_PER_RUN = 10
+
+export interface FixSelection {
+  build: SeoFix[]
+  skipped: Array<{ id: string; title: string; reason: string }>
+}
+
+/**
+ * Checks the fixes Rob ticked on /growth/fixes. Each open fix with a repo is
+ * built as its own PR, even when its site already has a fix PR open (Rob picked
+ * them, so the one-per-site rule of the morning run does not apply). Anything
+ * else is skipped with a plain reason. Order follows the queue: oldest report
+ * first, then rank.
+ */
+export function pickSelectedFixes(fixes: SeoFix[], ids: string[]): FixSelection {
+  const wanted = new Set(ids)
+  const build: SeoFix[] = []
+  const skipped: FixSelection['skipped'] = []
+  const missing = new Set(ids)
+  const ordered = fixes
+    .filter((f) => wanted.has(f.id))
+    .sort((a, b) => a.report_date.localeCompare(b.report_date) || a.rank - b.rank)
+  for (const fix of ordered) {
+    missing.delete(fix.id)
+    if (fix.status !== 'open') skipped.push({ id: fix.id, title: fix.title, reason: 'not queued any more' })
+    else if (!fix.site?.repo) skipped.push({ id: fix.id, title: fix.title, reason: `${fix.site?.name ?? 'site'} has no repo set` })
+    else if (build.length >= MAX_FIXES_PER_RUN) skipped.push({ id: fix.id, title: fix.title, reason: `over the ${MAX_FIXES_PER_RUN} per run limit` })
+    else build.push(fix)
+  }
+  for (const id of missing) skipped.push({ id, title: 'Unknown fix', reason: 'not found' })
+  return { build, skipped }
+}
+
 /** Fixes waiting on Rob (a PR to review, or a manual step), for the Growth tab badge. */
 export async function countWaitingFixes(supabase: SupabaseClient): Promise<number> {
   const { count } = await supabase

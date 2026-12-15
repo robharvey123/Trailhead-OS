@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/roles'
 import { createClient } from '@/lib/supabase/server'
-import { getSeoFixes, markSeoFixesRequested, nextFixPerSite, setSeoFixStatus } from '@/lib/db/seo-fixes'
+import { getSeoFixes, markSeoFixesRequested, nextFixPerSite, pickSelectedFixes, setSeoFixStatus } from '@/lib/db/seo-fixes'
 import { fireFixRoutine } from '@/lib/growth/fix-routine'
 
 function back(kind: 'notice' | 'error', message: string): never {
@@ -54,8 +54,6 @@ export async function buildSeoFixNowAction(id: string) {
   const fix = fixes.find((f) => f.id === id)
   if (!fix || fix.status !== 'open') back('error', 'That fix is not queued any more.')
   if (!fix.site?.repo) back('error', `${fix.site?.name ?? 'This site'} has no repo set, so it can't be built.`)
-  const busy = fixes.some((f) => f.site_id === fix.site_id && (f.status === 'building' || f.status === 'pr_open'))
-  if (busy) back('error', `${fix.site.name} already has a fix PR open. Merge or close it first.`)
   await startBuild([fix.id], `Building "${fix.title}".`)
 }
 
@@ -67,5 +65,21 @@ export async function buildAllQueuedAction() {
   await startBuild(
     picks.map((f) => f.id),
     `Building ${picks.length} fix${picks.length === 1 ? '' : 'es'} (one per site).`
+  )
+}
+
+/** Build every ticked fix in one run, one PR per fix, several per site if Rob ticked them. */
+export async function buildSelectedFixesAction(formData: FormData) {
+  await requireAdmin()
+  const ids = [...new Set(formData.getAll('ids').map(String).filter(Boolean))]
+  if (ids.length === 0) back('error', 'Tick at least one fix first.')
+  const { build, skipped } = pickSelectedFixes(await getSeoFixes(await createClient()), ids)
+  if (build.length === 0) back('error', `Nothing to build: ${skipped.map((s) => `"${s.title}" ${s.reason}`).join('; ')}.`)
+  const skippedNote = skipped.length
+    ? ` Left out ${skipped.length}: ${skipped.map((s) => `"${s.title}" ${s.reason}`).join('; ')}.`
+    : ''
+  await startBuild(
+    build.map((f) => f.id),
+    `Building ${build.length} fix${build.length === 1 ? '' : 'es'}, one PR each.${skippedNote}`
   )
 }
