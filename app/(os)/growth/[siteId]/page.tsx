@@ -8,6 +8,8 @@ import Sparkline from '@/components/os/growth/Sparkline'
 import type { SeoGscDaily } from '@/lib/types'
 import { syncGscNowAction } from '../actions'
 import PageHeader from '@/components/ui/PageHeader'
+import SiteSearchInsights from '@/components/os/growth/SiteSearchInsights'
+import { getQueryPageRows } from '@/lib/db/search-performance'
 
 export const metadata = { title: 'Growth site' }
 
@@ -57,7 +59,10 @@ export default async function GrowthSitePage({
   const supabase = await createClient()
   const site = await getSeoSiteById(siteId, supabase)
   if (!site) notFound()
-  const data = await getSiteDashboardData(siteId, supabase)
+  const [data, queryPageRows] = await Promise.all([
+    getSiteDashboardData(siteId, supabase),
+    getQueryPageRows(supabase, siteId, 70).catch(() => []),
+  ])
   const syncAction = syncGscNowAction.bind(null, site.id)
 
   const last28 = windowTotals(data.daily, 28, 0)
@@ -155,6 +160,8 @@ export default async function GrowthSitePage({
           </div>
         ))}
       </div>
+
+      <SiteSearchInsights daily={data.daily} rows={queryPageRows} />
 
       {latestScore ? (
         <div className="os-card p-6">
