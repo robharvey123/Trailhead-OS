@@ -1,9 +1,17 @@
 import { createClient } from '@/lib/supabase/server'
-import { getSeoFixes, nextFixPerSite, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
+import { getSeoFixes, MAX_FIXES_PER_RUN, nextFixPerSite, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
 import { PendingButton } from '@/components/growth/PendingButton'
 import PageHeader from '@/components/ui/PageHeader'
 import { fixRoutineConfigured } from '@/lib/growth/fix-routine'
-import { buildAllQueuedAction, buildSeoFixNowAction, markSeoFixDoneAction, reopenSeoFixAction, skipSeoFixAction } from './actions'
+import {
+  buildAllQueuedAction,
+  buildSelectedFixesAction,
+  buildSeoFixNowAction,
+  markSeoFixDoneAction,
+  reopenSeoFixAction,
+  skipSeoFixAction,
+} from './actions'
+import { BUILD_FORM_ID, BuildSelectedBar } from '@/components/os/growth/BuildSelectedBar'
 import GrowthTabs from '@/components/os/growth/GrowthTabs'
 import { HowGrowthWorks } from '@/components/os/growth/GrowthGuide'
 
@@ -21,7 +29,7 @@ const STATUS_LABEL: Record<SeoFixStatus, string> = {
 
 /** One plain sentence per status: what happens next and who does it. */
 const NEXT_STEP: Record<SeoFixStatus, string> = {
-  open: 'Claude Code builds this at 08:52, or press Build now.',
+  open: 'Claude Code builds this at 08:52, or press Build now. Tick several to build them together.',
   building: 'Claude Code is making the change now. The PR appears here when it is ready.',
   pr_open: 'Open the PR and check the change. Merge it to go live, or close it to reject.',
   needs_rob: 'This one is not a code change. The note says what to do, then press Done.',
@@ -42,26 +50,40 @@ const STATUS_CLASS: Record<SeoFixStatus, string> = {
 
 const GROUPS: Array<{ title: string; description: string; statuses: SeoFixStatus[]; collapsed?: boolean }> = [
   { title: 'Your turn', description: 'Changes ready for you to check, and jobs only you can do.', statuses: ['pr_open', 'needs_rob'] },
-  { title: 'Up next', description: 'Claude Code builds one per site each morning at 08:52, most valuable first. Build now starts one straight away.', statuses: ['building', 'open'] },
+  { title: 'Up next', description: 'Each morning at 08:52 Claude Code builds one per site, most valuable first. To catch a site up, tick as many as you like and press Build: each becomes its own PR.', statuses: ['building', 'open'] },
   { title: 'Done', description: 'Merged, done by hand, rejected or skipped.', statuses: ['merged', 'closed', 'skipped'], collapsed: true },
 ]
 
-function FixRow({ fix, canBuild, siteBusy }: { fix: SeoFix; canBuild: boolean; siteBusy: boolean }) {
+function FixRow({ fix, canBuild }: { fix: SeoFix; canBuild: boolean }) {
   const skip = skipSeoFixAction.bind(null, fix.id)
   const reopen = reopenSeoFixAction.bind(null, fix.id)
   const build = buildSeoFixNowAction.bind(null, fix.id)
   const done = markSeoFixDoneAction.bind(null, fix.id)
   const requested = fix.status === 'open' && fix.requested_at
+  const selectable = fix.status === 'open' && canBuild && Boolean(fix.site?.repo)
   return (
     <li className="os-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-start gap-3">
+          {selectable ? (
+            <input
+              type="checkbox"
+              name="ids"
+              value={fix.id}
+              form={BUILD_FORM_ID}
+              data-site={fix.site_id}
+              aria-label={`Tick to build: ${fix.title}`}
+              className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+            />
+          ) : null}
+          <div className="min-w-0">
           <p className="text-xs text-[color:var(--text-3)]">
             {fix.site?.name ?? 'Unknown site'} · #{fix.rank} from{' '}
             {new Date(`${fix.report_date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
             {fix.target ? ` · ${fix.target}` : ''}
           </p>
           <p className="mt-1 font-medium text-[color:var(--text)]">{fix.title}</p>
+          </div>
         </div>
         <span className={`shrink-0 rounded-pill border px-3 py-1 text-xs font-medium ${STATUS_CLASS[fix.status]}`}>
           {STATUS_LABEL[fix.status]}
@@ -98,13 +120,10 @@ function FixRow({ fix, canBuild, siteBusy }: { fix: SeoFix; canBuild: boolean; s
             Review PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
           </a>
         ) : null}
-        {fix.status === 'open' && canBuild && fix.site?.repo && !siteBusy ? (
+        {fix.status === 'open' && canBuild && fix.site?.repo ? (
           <form action={build}>
             <PendingButton pendingLabel="Starting…">{requested ? 'Build again' : 'Build now'}</PendingButton>
           </form>
-        ) : null}
-        {fix.status === 'open' && siteBusy ? (
-          <span className="text-xs text-[color:var(--text-3)]">Waiting for this site&apos;s open PR</span>
         ) : null}
         {fix.status === 'needs_rob' ? (
           <form action={done}>
@@ -135,8 +154,15 @@ export default async function SeoFixesPage({
   const supabase = await createClient()
   const fixes = await getSeoFixes(supabase).catch(() => [])
   const canBuild = fixRoutineConfigured()
-  const busySites = new Set(fixes.filter((f) => f.status === 'building' || f.status === 'pr_open').map((f) => f.site_id))
   const buildable = nextFixPerSite(fixes).length
+  const selectableBySite = new Map<string, { id: string; name: string; count: number }>()
+  for (const f of fixes) {
+    if (f.status !== 'open' || !f.site?.repo) continue
+    const s = selectableBySite.get(f.site_id) ?? { id: f.site_id, name: f.site.name, count: 0 }
+    s.count++
+    selectableBySite.set(f.site_id, s)
+  }
+  const selectSites = [...selectableBySite.values()].sort((a, b) => b.count - a.count)
   const count = (statuses: SeoFixStatus[]) => fixes.filter((f) => statuses.includes(f.status)).length
   const waitingCount = count(['pr_open', 'needs_rob'])
   const summary = [
@@ -156,7 +182,7 @@ export default async function SeoFixesPage({
           canBuild && buildable > 0 ? (
             <form action={buildAllQueuedAction}>
               <PendingButton pendingLabel="Starting…">
-                Build {buildable} now
+                Build {buildable} now (one per site)
               </PendingButton>
             </form>
           ) : null
@@ -198,7 +224,7 @@ export default async function SeoFixesPage({
           ) : (
             <ul className="space-y-3">
               {rows.map((fix) => (
-                <FixRow key={fix.id} fix={fix} canBuild={canBuild} siteBusy={busySites.has(fix.site_id)} />
+                <FixRow key={fix.id} fix={fix} canBuild={canBuild} />
               ))}
             </ul>
           )
@@ -218,6 +244,9 @@ export default async function SeoFixesPage({
         ) : (
           <section key={group.title} className="space-y-3">
             <div>{heading}</div>
+            {group.title === 'Up next' && canBuild && selectSites.length > 0 ? (
+              <BuildSelectedBar action={buildSelectedFixesAction} sites={selectSites} max={MAX_FIXES_PER_RUN} />
+            ) : null}
             {list}
           </section>
         )

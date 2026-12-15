@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildRequestText, fireFixRoutine, fixRoutineConfigured } from './fix-routine'
+import { BUILD_NOW_RULES, buildRequestText, fireFixRoutine, fixRoutineConfigured } from './fix-routine'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -7,8 +7,19 @@ afterEach(() => {
 })
 
 describe('fix routine trigger', () => {
-  it('lists the fix ids under a BUILD NOW line', () => {
-    expect(buildRequestText(['a', 'b'])).toBe('BUILD NOW\nfix a\nfix b')
+  it('starts with BUILD NOW, then the rules, then one fix line per id', () => {
+    const lines = buildRequestText(['a', 'b']).split('\n')
+    expect(lines[0]).toBe('BUILD NOW')
+    expect(lines.slice(1, -2)).toEqual(BUILD_NOW_RULES)
+    expect(lines.slice(-2)).toEqual(['fix a', 'fix b'])
+  })
+
+  it('lifts the one-PR-per-site limit and keeps never merge', () => {
+    const text = buildRequestText(['a'])
+    expect(text).toContain('one fix, one branch, one PR')
+    expect(text).toContain('does not apply to this run')
+    expect(text).toContain('Never merge.')
+    expect(text).not.toMatch(/\u2014/)
   })
 
   it('is not configured without both env vars', () => {
@@ -28,7 +39,7 @@ describe('fix routine trigger', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://api.anthropic.com/v1/claude_code/routines/trig_1/fire')
     expect(init.headers.Authorization).toBe('Bearer tok')
-    expect(JSON.parse(init.body).text).toBe('BUILD NOW\nfix x')
+    expect(JSON.parse(init.body).text).toBe(buildRequestText(['x']))
   })
 
   it('explains the hourly limit', async () => {

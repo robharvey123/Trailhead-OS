@@ -14,9 +14,23 @@ export function fixRoutineConfigured(): boolean {
   return Boolean(process.env.SEO_FIX_ROUTINE_ID && process.env.SEO_FIX_ROUTINE_TOKEN)
 }
 
-/** The text the routine receives: the fix ids to build, one per line. */
+/**
+ * What a Build press tells the routine, on top of its stored prompt: Rob picked
+ * these fixes by hand, so each one is built on its own branch as its own PR,
+ * even when one site has several, or already has a fix PR open. The morning
+ * run keeps its one-PR-per-site limit.
+ */
+export const BUILD_NOW_RULES = [
+  'Rob picked these fixes himself in Trailhead OS. Build every one of them: one fix, one branch, one PR.',
+  'The one-PR-per-site limit does not apply to this run. Build them even when several are for the same site, or that site already has a fix building or a PR open.',
+  'Name each branch claude/seo-fix-<first 8 characters of the fix id> (Rob gives permission to create and push these), and branch each one from the latest default branch, never from another fix branch, so every PR merges on its own.',
+  'Set every listed fix to building first, then work through them in the order listed. Update seo_fixes right after each PR opens. If two fixes touch the same file, say so in the later PR body.',
+  'Only skip a listed fix that is no longer status open. Never merge.',
+]
+
+/** The text the routine receives: the rules above, then the fix ids to build, one per line. */
 export function buildRequestText(fixIds: string[]): string {
-  return ['BUILD NOW', ...fixIds.map((id) => `fix ${id}`)].join('\n')
+  return ['BUILD NOW', ...BUILD_NOW_RULES, ...fixIds.map((id) => `fix ${id}`)].join('\n')
 }
 
 export async function fireFixRoutine(fixIds: string[]): Promise<{ sessionUrl: string | null }> {
