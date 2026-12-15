@@ -1,4 +1,8 @@
+import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { supabaseService } from '@/lib/supabase/service'
+import { syncFixPrStatuses } from '@/lib/growth/fix-pr-status'
+import { LiveFixes } from '@/components/os/growth/LiveFixes'
 import { getSeoFixes, MAX_FIXES_PER_RUN, nextFixPerSite, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
 import { PendingButton } from '@/components/growth/PendingButton'
 import PageHeader from '@/components/ui/PageHeader'
@@ -153,6 +157,11 @@ export default async function SeoFixesPage({
   const resolved = searchParams ? await searchParams : undefined
   const supabase = await createClient()
   const fixes = await getSeoFixes(supabase).catch(() => [])
+  // Ask GitHub about fixes still waiting as PRs once the page is sent. A merge
+  // it finds updates seo_fixes, and LiveFixes re-renders the page by itself.
+  if (fixes.some((f) => f.status === 'pr_open' && f.pr_url)) {
+    after(() => syncFixPrStatuses(supabaseService))
+  }
   const canBuild = fixRoutineConfigured()
   const buildable = nextFixPerSite(fixes).length
   const selectableBySite = new Map<string, { id: string; name: string; count: number }>()
@@ -198,6 +207,7 @@ export default async function SeoFixesPage({
           {resolved.error}
         </div>
       ) : null}
+      <LiveFixes />
       <div className="grid grid-cols-3 gap-4">
         {summary.map((s) => (
           <div key={s.label} className="os-card p-5">

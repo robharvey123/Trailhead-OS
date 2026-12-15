@@ -40,6 +40,7 @@ export const SALES_HOME = '/sales/dashboard'
 // /api/webhooks/waha is HMAC-verified in the route (X-Webhook-Hmac, WAHA_WEBHOOK_SECRET).
 // /api/webhooks/linkedin checks the bridge token (sha256 on messaging_accounts) in the route.
 // /api/webhooks/paypal is verified with PayPal's verify-webhook-signature API in the route.
+// /api/webhooks/github is HMAC-verified in the route (X-Hub-Signature-256, GITHUB_WEBHOOK_SECRET).
 // /api/direct-debit/* is the client Direct Debit setup page's API, gated by the retainer token.
 // /api/webhooks/resend is Svix-signature-verified in the route (RESEND_WEBHOOK_SECRET);
 // /api/outreach/unsubscribe is public by design (List-Unsubscribe one-click). Both
@@ -52,7 +53,7 @@ export const SALES_HOME = '/sales/dashboard'
 // looks the 256-bit token up before touching anything; /api/invoices is OS-only.
 // /api/rfi-link/* is the client information request page's API. Each handler
 // hashes the token and checks it before touching anything; /api/rfi is OS-only.
-export const publicApiPrefixes = ['/api/proposal', '/api/contract', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/paypal', '/api/webhooks/waha', '/api/webhooks/linkedin', '/api/direct-debit', '/api/outreach/unsubscribe']
+export const publicApiPrefixes = ['/api/proposal', '/api/contract', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/paypal', '/api/webhooks/waha', '/api/webhooks/linkedin', '/api/webhooks/github', '/api/direct-debit', '/api/outreach/unsubscribe']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
