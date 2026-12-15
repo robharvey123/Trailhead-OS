@@ -8,7 +8,7 @@ const STEPS = [
   { time: '05:00', title: 'Google data comes in', body: 'Search Console numbers for every site are copied into the OS overnight. Google runs about 2 days behind.' },
   { time: '07:41', title: 'The daily report picks fixes', body: 'Claude reads the numbers and adds up to 3 fixes per site to the Fixes tab, most valuable first.' },
   { time: '08:52', title: 'Claude Code builds them', body: "One fix per site is built as a pull request (PR) on that site's code. To catch a site up, tick several fixes and build them at once, one PR each." },
-  { time: 'You', title: 'You decide', body: 'Open the PR: merge it and the change goes live, close it and nothing changes. Fixes that are not code land under Needs you.' },
+  { time: 'You', title: 'You decide', body: 'Check the PR and its preview, then press Merge on the Fixes page (or merge on GitHub) and the change goes live. Close it and nothing changes. Fixes that are not code land under Needs you.' },
 ]
 
 export function HowGrowthWorks({ open = false }: { open?: boolean }) {
