@@ -13,6 +13,8 @@ import { getQueryPageRows } from '@/lib/db/search-performance'
 import { getSiteFixes } from '@/lib/db/seo-fixes'
 import { SearchTerms } from '@/components/os/growth/GrowthGuide'
 import SiteFixes from '@/components/os/growth/SiteFixes'
+import ClientReportCard from '@/components/os/growth/ClientReportCard'
+import { emailClientReportAction } from './actions'
 
 export const metadata = { title: 'Growth site' }
 
@@ -68,6 +70,19 @@ export default async function GrowthSitePage({
     getSiteFixes(supabase, siteId).catch(() => []),
   ])
   const syncAction = syncGscNowAction.bind(null, site.id)
+  const sendReportAction = emailClientReportAction.bind(null, site.id)
+  // Prefill the client report email with the linked CRM account's contacts.
+  const { data: clientContacts } = site.client_account_id
+    ? await supabase
+        .from('contacts')
+        .select('name, email')
+        .eq('account_id', site.client_account_id)
+        .not('email', 'is', null)
+        .order('created_at', { ascending: true })
+        .limit(3)
+    : { data: [] as Array<{ name: string | null; email: string | null }> }
+  const reportTo = (clientContacts ?? []).map((c) => c.email).filter(Boolean).join(', ')
+  const reportFirstName = (clientContacts ?? [])[0]?.name?.trim().split(/\s+/)[0] ?? null
 
   const last28 = windowTotals(data.daily, 28, 0)
   const prev28 = windowTotals(data.daily, 56, 28)
@@ -128,6 +143,12 @@ export default async function GrowthSitePage({
             <Link href={`/growth/research?site=${site.id}`} className="btn btn-secondary btn-sm">
               Keywords and competitors
             </Link>
+            <a href={`/api/growth/client-report/${site.id}?download=1`} className="btn btn-secondary btn-sm">
+              Download PDF
+            </a>
+            <a href="#client-report" className="btn btn-secondary btn-sm">
+              Email to client
+            </a>
             <Link href={`/growth/${site.id}/settings`} className="btn btn-secondary btn-sm">
               Settings
             </Link>
@@ -178,6 +199,14 @@ export default async function GrowthSitePage({
       <SiteFixes fixes={fixes} />
 
       <SiteSearchInsights daily={data.daily} rows={queryPageRows} />
+
+      <ClientReportCard
+        siteId={site.id}
+        siteName={site.name}
+        defaultTo={reportTo}
+        firstName={reportFirstName}
+        sendAction={sendReportAction}
+      />
 
       {latestScore ? (
         <details className="os-card p-6">
