@@ -237,6 +237,26 @@ const projects: Project[] = [
   },
   {
     code: 'JOB-04',
+    name: 'Add Shutters',
+    sector: 'Home improvement',
+    status: 'Live',
+    headline: 'A local fitter that ranks in the towns it actually covers.',
+    problem:
+      'A family-run firm that makes and fits plantation shutters, electric blinds and fly screens across Essex, Kent and London. Almost all of its work comes from people searching for shutters in their own town, and a homeowner wants to see the finished job and trust the fitter before they book anyone into their house. The site had to win those local searches and turn them into free home measure requests.',
+    built: [
+      'Area pages for more than thirty towns across Essex, Kent and London, so each place the business covers has a page that can rank for it',
+      'Service pages for plantation shutters, electric blinds and fly screens, including bay window and bifold door shutters',
+      'A captioned gallery of recent installs and real customer reviews, because the finished job is what sells the next one',
+      'Free home measure requests from every page, with click-to-call for people who would rather ring',
+    ],
+    stack: ['Next.js', 'TypeScript', 'Supabase', 'Resend', 'Vercel'],
+    outcome:
+      'Live at addshutters.co.uk. Built SEO-first, with every town page set up to compete in local search from launch.',
+    href: 'https://www.addshutters.co.uk',
+    hrefLabel: 'Visit addshutters.co.uk',
+  },
+  {
+    code: 'JOB-05',
     name: 'Yasin & Co Solicitors',
     sector: 'Legal services',
     status: 'In build',
