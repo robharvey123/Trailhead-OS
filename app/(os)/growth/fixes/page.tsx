@@ -12,12 +12,15 @@ import {
   buildSelectedFixesAction,
   buildSeoFixNowAction,
   markSeoFixDoneAction,
+  mergeSeoFixAction,
   reopenSeoFixAction,
   skipSeoFixAction,
 } from './actions'
 import { BUILD_FORM_ID, BuildSelectedBar } from '@/components/os/growth/BuildSelectedBar'
 import GrowthTabs from '@/components/os/growth/GrowthTabs'
 import { HowGrowthWorks } from '@/components/os/growth/GrowthGuide'
+import { MergeButton } from '@/components/os/growth/MergeButton'
+import { prReviewInfo, type PrReviewInfo } from '@/lib/growth/fix-merge'
 import { SiteTickAll } from '@/components/os/growth/SiteTickAll'
 import { describeFix, type FixFact } from '@/lib/growth/fix-display'
 
@@ -104,9 +107,11 @@ function FixSummary({ fix, showSite = false }: { fix: SeoFix; showSite?: boolean
 }
 
 /** A fix waiting on Rob: a PR to review, or a job only he can do. */
-function ReviewCard({ fix }: { fix: SeoFix }) {
+function ReviewCard({ fix, info }: { fix: SeoFix; info: PrReviewInfo | null }) {
   const skip = skipSeoFixAction.bind(null, fix.id)
   const done = markSeoFixDoneAction.bind(null, fix.id)
+  const merge = mergeSeoFixAction.bind(null, fix.id)
+  const canMerge = Boolean(info && !info.blocker)
   return (
     <li className="os-card border-l-4 border-l-[color:var(--accent)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -121,10 +126,30 @@ function ReviewCard({ fix }: { fix: SeoFix }) {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {fix.status === 'pr_open' && fix.pr_url ? (
           <>
-            <a href={fix.pr_url} target="_blank" rel="noreferrer" className="btn btn-primary">
+            <ol className="w-full space-y-1 text-xs text-[color:var(--text-2)]">
+              <li>
+                <span className="font-semibold text-[color:var(--text)]">1.</span> Check the change: open the PR
+                {info?.previewUrl ? ', and the preview to see it on the site' : ''}.
+              </li>
+              <li>
+                <span className="font-semibold text-[color:var(--text)]">2.</span>{' '}
+                {canMerge ? 'Happy? Press Merge and it goes live. Not happy? Close the PR on GitHub.' : 'Merge it on GitHub to go live, or close it to reject.'}
+              </li>
+            </ol>
+            <a href={fix.pr_url} target="_blank" rel="noreferrer" className={canMerge ? 'btn btn-ghost' : 'btn btn-primary'}>
               Review PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
             </a>
-            <span className="text-xs text-[color:var(--text-3)]">Merge it to go live, or close it to reject. This page updates by itself.</span>
+            {info?.previewUrl ? (
+              <a href={info.previewUrl} target="_blank" rel="noreferrer" className="btn btn-ghost">
+                Open preview
+              </a>
+            ) : null}
+            {canMerge && info ? (
+              <MergeButton action={merge} sha={info.headSha} prNumber={fix.pr_number} siteName={fix.site?.name ?? 'the site'} base={info.base} />
+            ) : null}
+            {info?.blocker ? (
+              <p className="w-full rounded-card bg-[var(--red-dim)] px-3 py-2 text-sm text-[var(--red-strong)]">{info.blocker}</p>
+            ) : null}
           </>
         ) : null}
         {fix.status === 'needs_rob' ? (
@@ -262,6 +287,16 @@ export default async function SeoFixesPage({
   const queued = by(['open'])
   const finished = by(['merged', 'closed', 'skipped'])
   const live = finished.filter((f) => f.status === 'merged').length
+  // Ask GitHub about each PR waiting for review (up to 10), for the preview
+  // link and whether Merge can be offered. Never blocks the page on failure.
+  const reviewInfo = new Map(
+    await Promise.all(
+      review
+        .filter((f) => f.status === 'pr_open' && f.pr_url)
+        .slice(0, 10)
+        .map(async (f) => [f.id, await prReviewInfo(f.pr_url)] as const)
+    )
+  )
 
   // Queued fixes grouped by site, biggest backlog first, fixes in priority order.
   const siteGroups = new Map<string, { id: string; name: string; domain: string; hasRepo: boolean; fixes: SeoFix[] }>()
@@ -343,7 +378,7 @@ export default async function SeoFixesPage({
           </SectionHead>
           <ul className="space-y-3">
             {review.map((fix) => (
-              <ReviewCard key={fix.id} fix={fix} />
+              <ReviewCard key={fix.id} fix={fix} info={reviewInfo.get(fix.id) ?? null} />
             ))}
           </ul>
         </section>
