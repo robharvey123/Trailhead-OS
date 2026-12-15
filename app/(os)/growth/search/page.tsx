@@ -11,8 +11,11 @@ import {
 } from '@/components/os/growth/SearchCharts'
 import Sparkline from '@/components/os/growth/Sparkline'
 import PageHeader from '@/components/ui/PageHeader'
+import GrowthTabs from '@/components/os/growth/GrowthTabs'
+import { HowGrowthWorks, SearchTerms } from '@/components/os/growth/GrowthGuide'
+import { countWaitingFixes } from '@/lib/db/seo-fixes'
 
-export const metadata = { title: 'Search performance' }
+export const metadata = { title: 'Growth' }
 
 const int = new Intl.NumberFormat('en-GB')
 // Tailwind classes matching SITE_COLOURS, in the same order.
@@ -71,7 +74,10 @@ const ctrText = (m: Metrics) => (m.ctr === null ? '—' : `${Math.round(m.ctr * 
 
 export default async function SearchPerformancePage() {
   const supabase = await createClient()
-  const { sites, daily } = await getSearchPortfolio(supabase, 120)
+  const [{ sites, daily }, waiting] = await Promise.all([
+    getSearchPortfolio(supabase, 120),
+    countWaitingFixes(supabase).catch(() => 0),
+  ])
 
   // One anchor for the whole portfolio so every site compares the same days.
   const anchor = latestDate([...daily.values()].flat())
@@ -118,41 +124,47 @@ export default async function SearchPerformancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={
-          <Link href="/growth" className="hover:text-[color:var(--accent-strong)]">
-            Sites
-          </Link>
-        }
-        title="Search performance"
-        actions={
-          <Link href="/growth/fixes" className="btn btn-primary btn-sm">
-            SEO fixes
-          </Link>
-        }
+        eyebrow="Growth"
+        title="How your sites are doing in Google"
         description={
           w
-            ? `Every site in Google Search Console. Last 28 days with data (to ${new Date(`${w.current.to}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}) against the 28 days before.`
-            : 'No Search Console data yet. The nightly sync fills this in.'
+            ? `Last 28 days of Google data (to ${new Date(`${w.current.to}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}), compared with the 28 days before. Click a site for the detail.`
+            : 'No Google data yet. It arrives overnight.'
         }
+        tabs={<GrowthTabs active="/growth/search" waiting={waiting} />}
       />
+
+      {waiting > 0 ? (
+        <Link
+          href="/growth/fixes"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[color:var(--accent)] bg-[var(--accent-dim)] px-5 py-4 text-sm text-[color:var(--accent-strong)]"
+        >
+          <span>
+            <strong>{waiting} fix{waiting === 1 ? '' : 'es'} waiting for you.</strong> Review the pull requests, or do the manual steps.
+          </span>
+          <span className="btn btn-primary btn-sm">Open fixes</span>
+        </Link>
+      ) : null}
+
+      <HowGrowthWorks />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="os-card p-5">
-          <p className="os-label">Clicks · all sites</p>
+          <p className="os-label">Visits from Google</p>
           <p className="mt-2 flex items-center gap-2">
             <span className="stat-value">{int.format(totalCur.clicks)}</span>
             <Delta current={totalCur.clicks} prior={totalPri.clicks} kind="pct" />
           </p>
         </div>
         <div className="os-card p-5">
-          <p className="os-label">Impressions · all sites</p>
+          <p className="os-label">Times shown in Google</p>
           <p className="mt-2 flex items-center gap-2">
             <span className="stat-value">{int.format(totalCur.impressions)}</span>
             <Delta current={totalCur.impressions} prior={totalPri.impressions} kind="pct" />
           </p>
         </div>
         <div className="os-card p-5">
-          <p className="os-label">CTR · all sites</p>
+          <p className="os-label">Click rate</p>
           <p className="mt-2 flex items-center gap-2">
             <span className="stat-value">
               {totalCur.impressions > 0 ? `${Math.round((totalCur.clicks / totalCur.impressions) * 1000) / 10}%` : '—'}
@@ -160,12 +172,14 @@ export default async function SearchPerformancePage() {
           </p>
         </div>
         <div className="os-card p-5">
-          <p className="os-label">Sites tracked</p>
+          <p className="os-label">Sites watched</p>
           <p className="mt-2">
             <span className="stat-value">{sites.length}</span>
           </p>
         </div>
       </div>
+
+      <SearchTerms />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {cards.map((c) => (
@@ -188,21 +202,21 @@ export default async function SearchPerformancePage() {
               <div className="h-[30px]">{c.spark.length >= 2 ? <Sparkline values={c.spark} stroke={c.colour} /> : null}</div>
             </div>
             <div className="mt-4 grid grid-cols-4 gap-2">
-              <Stat label="Clicks" value={int.format(c.current.clicks)}>
+              <Stat label="Visits" value={int.format(c.current.clicks)}>
                 <Delta current={c.current.clicks} prior={c.prior.clicks} kind="pct" />
               </Stat>
-              <Stat label="Impr." value={int.format(c.current.impressions)}>
+              <Stat label="Shown" value={int.format(c.current.impressions)}>
                 <Delta current={c.current.impressions} prior={c.prior.impressions} kind="pct" />
               </Stat>
-              <Stat label="CTR" value={ctrText(c.current)}>
+              <Stat label="Click rate" value={ctrText(c.current)}>
                 <Delta current={c.current.ctr} prior={c.prior.ctr} kind="ctr" />
               </Stat>
-              <Stat label="Pos." value={c.current.position === null ? '—' : String(c.current.position)}>
+              <Stat label="Position" value={c.current.position === null ? '—' : String(c.current.position)}>
                 <Delta current={c.current.position} prior={c.prior.position} kind="position" />
               </Stat>
             </div>
             {!c.site.last_gsc_sync_at ? (
-              <p className="mt-3 text-xs text-[color:var(--text-3)]">Not synced yet. The first nightly sync backfills 90 days.</p>
+              <p className="mt-3 text-xs text-[color:var(--text-3)]">No Google data yet. The first sync loads the last 90 days.</p>
             ) : null}
           </Link>
         ))}

@@ -10,6 +10,9 @@ import { syncGscNowAction } from '../actions'
 import PageHeader from '@/components/ui/PageHeader'
 import SiteSearchInsights from '@/components/os/growth/SiteSearchInsights'
 import { getQueryPageRows } from '@/lib/db/search-performance'
+import { getSiteFixes } from '@/lib/db/seo-fixes'
+import { SearchTerms } from '@/components/os/growth/GrowthGuide'
+import SiteFixes from '@/components/os/growth/SiteFixes'
 
 export const metadata = { title: 'Growth site' }
 
@@ -59,9 +62,10 @@ export default async function GrowthSitePage({
   const supabase = await createClient()
   const site = await getSeoSiteById(siteId, supabase)
   if (!site) notFound()
-  const [data, queryPageRows] = await Promise.all([
+  const [data, queryPageRows, fixes] = await Promise.all([
     getSiteDashboardData(siteId, supabase),
     getQueryPageRows(supabase, siteId, 70).catch(() => []),
+    getSiteFixes(supabase, siteId).catch(() => []),
   ])
   const syncAction = syncGscNowAction.bind(null, site.id)
 
@@ -73,19 +77,19 @@ export default async function GrowthSitePage({
 
   const stats = [
     {
-      label: 'Clicks · 28 days',
+      label: 'Visits from Google · 28 days',
       value: last28.clicks.toLocaleString('en-GB'),
       delta: prev28.clicks > 0 || last28.clicks > 0 ? last28.clicks - prev28.clicks : null,
       series: recent.map((d) => d.clicks),
     },
     {
-      label: 'Impressions · 28 days',
+      label: 'Times shown · 28 days',
       value: last28.impressions.toLocaleString('en-GB'),
       delta: prev28.impressions > 0 || last28.impressions > 0 ? last28.impressions - prev28.impressions : null,
       series: recent.map((d) => d.impressions),
     },
     {
-      label: 'Avg position · 28 days',
+      label: 'Average position · 28 days',
       value: last28.position === null ? '—' : String(last28.position),
       delta: last28.position !== null && prev28.position !== null ? last28.position - prev28.position : null,
       goodWhenDown: true,
@@ -103,25 +107,22 @@ export default async function GrowthSitePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={
-          <Link href="/growth" className="hover:text-[color:var(--accent-strong)]">
-            Sites
-          </Link>
-        }
+        back={{ href: '/growth/search', label: 'Growth' }}
+        eyebrow="Growth"
         title={site.name}
         description={
           <>
             {site.domain}
             {site.last_gsc_sync_at
-              ? ` · synced ${new Date(site.last_gsc_sync_at).toLocaleString('en-GB')}`
-              : ' · never synced'}
+              ? ` · Google data updated ${new Date(site.last_gsc_sync_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' })}`
+              : ' · no Google data yet'}
           </>
         }
         actions={
           <>
             {site.gsc_property ? (
               <form action={syncAction}>
-                <PendingButton pendingLabel="Syncing Search Console…">Sync GSC now</PendingButton>
+                <PendingButton pendingLabel="Fetching from Google…">Refresh Google data</PendingButton>
               </form>
             ) : null}
             <Link href={`/growth/${site.id}/settings`} className="btn btn-secondary btn-sm">
@@ -133,7 +134,7 @@ export default async function GrowthSitePage({
 
       {site.last_gsc_error && !resolved?.error ? (
         <div className="rounded-card border border-[var(--red)]/40 bg-[var(--red-dim)] px-4 py-3 text-sm text-[var(--red-strong)]">
-          Search Console sync failing
+          Google data is not updating
           {site.last_gsc_error_at ? ` since ${new Date(site.last_gsc_error_at).toLocaleString('en-GB')}` : ''}:{' '}
           {site.last_gsc_error}
         </div>
@@ -169,11 +170,17 @@ export default async function GrowthSitePage({
         ))}
       </div>
 
+      <SearchTerms />
+
+      <SiteFixes fixes={fixes} />
+
       <SiteSearchInsights daily={data.daily} rows={queryPageRows} />
 
       {latestScore ? (
-        <div className="os-card p-6">
-          <h2 className="text-sm font-semibold text-[color:var(--text)]">Growth Score breakdown</h2>
+        <details className="os-card p-6">
+          <summary className="cursor-pointer text-sm font-semibold text-[color:var(--text)]">
+            How the Growth Score is worked out
+          </summary>
           <p className="mt-1 text-xs text-[color:var(--text-2)]">{latestScore.breakdown.summary}</p>
           <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {latestScore.breakdown.components.map((c) => (
@@ -188,16 +195,18 @@ export default async function GrowthSitePage({
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
 
-      <div className="os-card p-6">
-        <h2 className="text-sm font-semibold text-[color:var(--text)]">Keywords</h2>
-        <p className="mt-1 text-xs text-[color:var(--text-3)]">Tracked keywords with Search Console clicks, impressions and position.</p>
+      <details className="os-card p-6">
+        <summary className="cursor-pointer text-sm font-semibold text-[color:var(--text)]">
+          Every search this site shows up for ({data.keywords.length})
+        </summary>
+        <p className="mt-1 text-xs text-[color:var(--text-3)]">The last 90 days from Google: visits, times shown and position for each search.</p>
         <div className="mt-4">
           <KeywordTable keywords={data.keywords} clusters={data.clusters} />
         </div>
-      </div>
+      </details>
     </div>
   )
 }

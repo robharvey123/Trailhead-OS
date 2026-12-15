@@ -1,21 +1,33 @@
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getSeoFixes, nextFixPerSite, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
 import { PendingButton } from '@/components/growth/PendingButton'
 import PageHeader from '@/components/ui/PageHeader'
 import { fixRoutineConfigured } from '@/lib/growth/fix-routine'
-import { buildAllQueuedAction, buildSeoFixNowAction, reopenSeoFixAction, skipSeoFixAction } from './actions'
+import { buildAllQueuedAction, buildSeoFixNowAction, markSeoFixDoneAction, reopenSeoFixAction, skipSeoFixAction } from './actions'
+import GrowthTabs from '@/components/os/growth/GrowthTabs'
+import { HowGrowthWorks } from '@/components/os/growth/GrowthGuide'
 
-export const metadata = { title: 'SEO fixes' }
+export const metadata = { title: 'Growth fixes' }
 
 const STATUS_LABEL: Record<SeoFixStatus, string> = {
-  open: 'Queued',
-  building: 'Building',
-  pr_open: 'PR ready for you',
+  open: 'Up next',
+  building: 'Being built',
+  pr_open: 'Ready to review',
   needs_rob: 'Needs you',
-  merged: 'Merged',
-  closed: 'Closed',
+  merged: 'Done',
+  closed: 'Rejected',
   skipped: 'Skipped',
+}
+
+/** One plain sentence per status: what happens next and who does it. */
+const NEXT_STEP: Record<SeoFixStatus, string> = {
+  open: 'Claude Code builds this at 08:52, or press Build now.',
+  building: 'Claude Code is making the change now. The PR appears here when it is ready.',
+  pr_open: 'Open the PR and check the change. Merge it to go live, or close it to reject.',
+  needs_rob: 'This one is not a code change. The note says what to do, then press Done.',
+  merged: 'Done. The daily report checks whether the numbers move.',
+  closed: 'The PR was closed, so nothing changed on the site.',
+  skipped: 'You skipped this. Queue it again if you change your mind.',
 }
 
 const STATUS_CLASS: Record<SeoFixStatus, string> = {
@@ -28,16 +40,17 @@ const STATUS_CLASS: Record<SeoFixStatus, string> = {
   skipped: 'border-[color:var(--border)] text-[color:var(--text-3)]',
 }
 
-const GROUPS: Array<{ title: string; description: string; statuses: SeoFixStatus[] }> = [
-  { title: 'Waiting on you', description: 'Pull requests to review and merge, and fixes that need a decision or a manual step.', statuses: ['pr_open', 'needs_rob'] },
-  { title: 'Queued', description: 'Built automatically at 08:52 each morning, one PR per site, highest-ranked first. Build now starts one straight away.', statuses: ['open', 'building'] },
-  { title: 'Done', description: 'Merged, closed or skipped.', statuses: ['merged', 'closed', 'skipped'] },
+const GROUPS: Array<{ title: string; description: string; statuses: SeoFixStatus[]; collapsed?: boolean }> = [
+  { title: 'Your turn', description: 'Changes ready for you to check, and jobs only you can do.', statuses: ['pr_open', 'needs_rob'] },
+  { title: 'Up next', description: 'Claude Code builds one per site each morning at 08:52, most valuable first. Build now starts one straight away.', statuses: ['building', 'open'] },
+  { title: 'Done', description: 'Merged, done by hand, rejected or skipped.', statuses: ['merged', 'closed', 'skipped'], collapsed: true },
 ]
 
 function FixRow({ fix, canBuild, siteBusy }: { fix: SeoFix; canBuild: boolean; siteBusy: boolean }) {
   const skip = skipSeoFixAction.bind(null, fix.id)
   const reopen = reopenSeoFixAction.bind(null, fix.id)
   const build = buildSeoFixNowAction.bind(null, fix.id)
+  const done = markSeoFixDoneAction.bind(null, fix.id)
   const requested = fix.status === 'open' && fix.requested_at
   return (
     <li className="os-card p-5">
@@ -55,8 +68,17 @@ function FixRow({ fix, canBuild, siteBusy }: { fix: SeoFix; canBuild: boolean; s
         </span>
       </div>
       <p className="mt-2 text-sm text-[color:var(--text-2)]">{fix.detail}</p>
-      {fix.evidence ? <p className="mt-1 text-xs text-[color:var(--text-3)]">{fix.evidence}</p> : null}
-      {fix.note ? <p className="mt-2 text-xs text-[color:var(--text-2)]">{fix.note}</p> : null}
+      {fix.evidence ? (
+        <p className="mt-1 text-xs text-[color:var(--text-3)]">
+          <span className="font-semibold">Why:</span> {fix.evidence}
+        </p>
+      ) : null}
+      {fix.note ? (
+        <p className="mt-2 text-sm text-[color:var(--text)]">
+          <span className="font-semibold">Note:</span> {fix.note}
+        </p>
+      ) : null}
+      <p className="mt-3 text-xs font-medium text-[color:var(--text-2)]">Next: {NEXT_STEP[fix.status]}</p>
       {requested ? (
         <p className="mt-2 text-xs text-[color:var(--accent-strong)]">
           Build requested {new Date(fix.requested_at as string).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' })}
@@ -84,6 +106,11 @@ function FixRow({ fix, canBuild, siteBusy }: { fix: SeoFix; canBuild: boolean; s
         {fix.status === 'open' && siteBusy ? (
           <span className="text-xs text-[color:var(--text-3)]">Waiting for this site&apos;s open PR</span>
         ) : null}
+        {fix.status === 'needs_rob' ? (
+          <form action={done}>
+            <PendingButton pendingLabel="Saving…">Done</PendingButton>
+          </form>
+        ) : null}
         {fix.status === 'open' || fix.status === 'needs_rob' ? (
           <form action={skip}>
             <PendingButton pendingLabel="Skipping…">Skip</PendingButton>
@@ -110,22 +137,26 @@ export default async function SeoFixesPage({
   const canBuild = fixRoutineConfigured()
   const busySites = new Set(fixes.filter((f) => f.status === 'building' || f.status === 'pr_open').map((f) => f.site_id))
   const buildable = nextFixPerSite(fixes).length
+  const count = (statuses: SeoFixStatus[]) => fixes.filter((f) => statuses.includes(f.status)).length
+  const waitingCount = count(['pr_open', 'needs_rob'])
+  const summary = [
+    { label: 'Your turn', value: waitingCount, tone: waitingCount > 0 ? 'text-[var(--red-strong)]' : 'text-[color:var(--text)]' },
+    { label: 'Up next', value: count(['open', 'building']), tone: 'text-[color:var(--text)]' },
+    { label: 'Done', value: count(['merged']), tone: 'text-[var(--emerald-strong)]' },
+  ]
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={
-          <Link href="/growth/search" className="hover:text-[color:var(--accent-strong)]">
-            Search performance
-          </Link>
-        }
-        title="SEO fixes"
-        description="Fixes from the daily search report. Claude Code builds each one as a pull request on the site's own repo. Nothing goes live until you merge it."
+        eyebrow="Growth"
+        title="Fixes"
+        description="Changes that should lift each site in Google. Claude Code makes them, you approve them. Nothing goes live until you merge."
+        tabs={<GrowthTabs active="/growth/fixes" waiting={waitingCount} />}
         actions={
           canBuild && buildable > 0 ? (
             <form action={buildAllQueuedAction}>
               <PendingButton pendingLabel="Starting…">
-                Build {buildable} now (one per site)
+                Build {buildable} now
               </PendingButton>
             </form>
           ) : null
@@ -141,6 +172,17 @@ export default async function SeoFixesPage({
           {resolved.error}
         </div>
       ) : null}
+      <div className="grid grid-cols-3 gap-4">
+        {summary.map((s) => (
+          <div key={s.label} className="os-card p-5">
+            <p className="os-label">{s.label}</p>
+            <p className={`stat-value mt-2 ${s.tone}`}>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <HowGrowthWorks />
+
       {!canBuild ? (
         <div className="rounded-card border border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text-2)]">
           Build now is off until the fix builder is connected: add SEO_FIX_ROUTINE_ID and SEO_FIX_ROUTINE_TOKEN in Vercel. Fixes still build at 08:52 each morning.
@@ -148,23 +190,35 @@ export default async function SeoFixesPage({
       ) : null}
       {GROUPS.map((group) => {
         const rows = fixes.filter((f) => group.statuses.includes(f.status))
-        return (
+        const list =
+          rows.length === 0 ? (
+            <p className="text-sm text-[color:var(--text-3)]">
+              {group.title === 'Your turn' ? 'Nothing needs you right now.' : 'Nothing here.'}
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {rows.map((fix) => (
+                <FixRow key={fix.id} fix={fix} canBuild={canBuild} siteBusy={busySites.has(fix.site_id)} />
+              ))}
+            </ul>
+          )
+        const heading = (
+          <>
+            <h2 className="inline text-lg font-semibold text-[color:var(--text)]">
+              {group.title} <span className="text-sm font-normal text-[color:var(--text-3)]">{rows.length}</span>
+            </h2>
+            <p className="text-xs text-[color:var(--text-3)]">{group.description}</p>
+          </>
+        )
+        return group.collapsed ? (
+          <details key={group.title} className="space-y-3">
+            <summary className="cursor-pointer">{heading}</summary>
+            <div className="mt-3">{list}</div>
+          </details>
+        ) : (
           <section key={group.title} className="space-y-3">
-            <div>
-              <h2 className="text-lg font-semibold text-[color:var(--text)]">
-                {group.title} <span className="text-sm font-normal text-[color:var(--text-3)]">{rows.length}</span>
-              </h2>
-              <p className="text-xs text-[color:var(--text-3)]">{group.description}</p>
-            </div>
-            {rows.length === 0 ? (
-              <p className="text-sm text-[color:var(--text-3)]">Nothing here.</p>
-            ) : (
-              <ul className="space-y-3">
-                {rows.map((fix) => (
-                  <FixRow key={fix.id} fix={fix} canBuild={canBuild} siteBusy={busySites.has(fix.site_id)} />
-                ))}
-              </ul>
-            )}
+            <div>{heading}</div>
+            {list}
           </section>
         )
       })}
