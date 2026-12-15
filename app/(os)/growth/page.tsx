@@ -30,6 +30,11 @@ export default async function GrowthPage({
         eyebrow="Growth"
         title="Growth engine"
         description="Keyword research, content pipeline and search visibility per site."
+        actions={
+          <Link href="/growth/search" className="btn btn-primary btn-sm">
+            Search performance
+          </Link>
+        }
       />
 
       {resolved?.error ? (
