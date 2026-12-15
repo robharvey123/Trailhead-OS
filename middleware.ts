@@ -41,6 +41,10 @@ const marketingPermanentRedirects: Record<string, string> = {
   // MVP Predictor was dropped before launch. Its page had been indexed, so
   // it 301s to the portfolio rather than falling through to a 404.
   '/labs/mvp-predictor': '/labs',
+  // A second "about the company" page competed with /about for brand searches
+  // (192 impressions at position 5.8, no clicks, Search Console Sep to Dec
+  // 2026). Consolidated into /about; the post is unpublished in the database.
+  '/blog/trailhead-holdings-about': '/about',
 }
 
 function getMarketingRewritePath(pathname: string) {

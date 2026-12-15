@@ -4,6 +4,9 @@ import type { Metadata } from 'next'
 import PlanIcon from '@/components/marketing/PlanIcon'
 import PlateSlot from '@/components/marketing/PlateSlot'
 import Reveal from '@/components/marketing/Reveal'
+import RelatedPosts, { postsForTrack } from '@/components/marketing/RelatedPosts'
+import { getPublishedBlogPosts } from '@/lib/db/blog-posts'
+import { createClient } from '@/lib/supabase/server'
 import { BreadcrumbJsonLd, ProfessionalServiceJsonLd } from '@/components/JsonLd'
 import { appOrigin, buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { absoluteUrl, buildMetadata } from '@/lib/seo'
@@ -213,6 +216,11 @@ const faqs = [
 export default async function ConsultingPage() {
   const host = (await headers()).get('host') || ''
   const isLocalhost = isLocalDevelopmentHost(host)
+  const supabase = await createClient()
+  const notes = postsForTrack(
+    await getPublishedBlogPosts({}, supabase).catch(() => []),
+    'consulting'
+  )
 
   return (
     <div>
@@ -571,6 +579,14 @@ export default async function ConsultingPage() {
           </div>
         </div>
       </Reveal>
+
+      <RelatedPosts
+        posts={notes}
+        heading="Notes on the category"
+        code="NOTES"
+        note="Market reading"
+        isLocalhost={isLocalhost}
+      />
 
       {/* ---- FAQ ---- */}
       <Reveal className="rail bg-[var(--plan-recess)]">
