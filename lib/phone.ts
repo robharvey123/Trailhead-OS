@@ -24,3 +24,31 @@ export function telHref(raw: string | null | undefined): string | null {
   const n = dialNumber(raw)
   return n ? `tel:${n}` : null
 }
+
+/**
+ * WhatsApp wants the full international number as bare digits. Only numbers
+ * we could put in international form qualify, and UK landlines are left out
+ * because they are almost never on WhatsApp.
+ */
+export function whatsAppNumber(raw: string | null | undefined): string | null {
+  const n = dialNumber(raw)
+  if (!n || !n.startsWith('+')) return null
+  const digits = n.slice(1)
+  if (digits.startsWith('44') && !digits.startsWith('447')) return null
+  return digits.length >= 8 ? digits : null
+}
+
+/**
+ * Opens the WhatsApp app (desktop or phone) on this person's chat. WhatsApp
+ * has no link that starts a call by itself, so the user taps call in the chat.
+ */
+export function whatsAppHref(raw: string | null | undefined): string | null {
+  const n = whatsAppNumber(raw)
+  return n ? `whatsapp://send?phone=${n}` : null
+}
+
+/** Web fallback for when the WhatsApp app is not installed. */
+export function whatsAppWebHref(raw: string | null | undefined): string | null {
+  const n = whatsAppNumber(raw)
+  return n ? `https://wa.me/${n}` : null
+}

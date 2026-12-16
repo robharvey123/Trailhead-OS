@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { useRouter } from 'next/navigation'
 import OutcomeLogger from '@/components/sales/OutcomeLogger'
 import { logPhoneCall } from '@/lib/calls/phone-actions'
+import { whatsAppWebHref } from '@/lib/phone'
 import { callMinutes, type CallTimes } from '@/lib/calls/phone-timing'
 import { useRecorder } from '@/components/recorder/RecorderProvider'
 import { canCaptureCallAudio } from '@/lib/recorder/capture'
@@ -22,6 +23,8 @@ export interface PhoneCallTarget {
   accountId?: string | null
   /** Contact is on a sales list: log with the outcome codes and move the stage. */
   salesScope?: boolean
+  /** How the call goes out: the phone's own dialler (default) or WhatsApp. */
+  via?: 'phone' | 'whatsapp'
 }
 
 interface PendingCall extends PhoneCallTarget, CallTimes {}
@@ -146,6 +149,8 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const canLog = Boolean(call.contactId || call.accountId)
+  const whatsApp = call.via === 'whatsapp'
+  const webHref = whatsApp ? whatsAppWebHref(call.phone) : null
   const recorder = useRecorder()
   const recordTitle = `Call with ${call.label}`
   const recording = recorder?.session?.title === recordTitle
@@ -170,6 +175,7 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
       contactId: call.contactId,
       accountId: call.accountId,
       label: call.label,
+      via: call.via ?? 'phone',
       connected,
       durationSeconds: connected && minutes ? Number(minutes) * 60 : null,
       note,
@@ -189,12 +195,12 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
   return (
     <section
       role="dialog"
-      aria-label={`Phone call with ${call.label}`}
+      aria-label={`${whatsApp ? 'WhatsApp' : 'Phone'} call with ${call.label}`}
       className="panel fixed bottom-20 right-3 z-[60] w-[min(24rem,calc(100vw-1.5rem))] p-4 shadow-xl lg:bottom-4 lg:right-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="os-eyebrow">{call.endedAt ? 'Log the call' : 'Calling on your phone'}</p>
+          <p className="os-eyebrow">{call.endedAt ? 'Log the call' : whatsApp ? 'Calling on WhatsApp' : 'Calling on your phone'}</p>
           <p className="truncate text-sm font-semibold">{call.label}</p>
           <p className="text-xs text-[color:var(--text-2)]">
             {call.phone}
@@ -208,9 +214,21 @@ function PhoneCallPanel({ call, onChange }: { call: PendingCall; onChange: (c: P
 
       {!call.endedAt ? (
         <div className="mt-3 space-y-2">
-          <p className="text-xs text-[color:var(--text-3)]">
-            Nothing ringing? On a Mac, turn on Calls from iPhone in FaceTime settings, or dial the number by hand.
-          </p>
+          {whatsApp ? (
+            <p className="text-xs text-[color:var(--text-3)]">
+              WhatsApp opens on {call.label}&rsquo;s chat. Press the phone icon at the top to ring them. Nothing opened? Install WhatsApp from the App Store, or{' '}
+              {webHref ? (
+                <a href={webHref} target="_blank" rel="noopener noreferrer" className="underline">open the chat on the web</a>
+              ) : (
+                'open the chat by hand'
+              )}
+              .
+            </p>
+          ) : (
+            <p className="text-xs text-[color:var(--text-3)]">
+              Nothing ringing? On a Mac, turn on Calls from iPhone in FaceTime settings, or dial the number by hand.
+            </p>
+          )}
           {recorder && canCaptureCallAudio() && !recording ? (
             <div className="rounded-control border border-[var(--border)] p-2.5">
               <button

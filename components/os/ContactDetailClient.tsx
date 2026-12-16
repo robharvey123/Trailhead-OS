@@ -24,6 +24,8 @@ import {
 } from './crm/RecordParts'
 import StartCallButton from '@/components/os/calls/StartCallButton'
 import PhoneCallButton from '@/components/calls/PhoneCallButton'
+import { usePhoneCalls } from '@/components/calls/PhoneCallProvider'
+import { whatsAppHref } from '@/lib/phone'
 import { blockedCallCopy, type PhoneCallPolicy } from '@/lib/calls/phone-policy'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
 import type { FeedMeeting } from '@/lib/crm/activity'
@@ -141,6 +143,7 @@ export default function ContactDetailClient({
   const router = useRouter()
   const [contact, setContact] = useState(initialContact)
   const canPhone = phonePolicy.callable
+  const phoneCalls = usePhoneCalls()
   const [tab, setTab] = useState<Tab>('activity')
   const [editing, setEditing] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
@@ -237,6 +240,7 @@ export default function ContactDetailClient({
   ].filter(Boolean).join(' · ')
   const address = [contact.address_line1, contact.address_line2, contact.city, contact.postcode, contact.country].filter(Boolean).join(', ')
   const phoneHere = canPhone && contact.phone
+  const whatsAppCall = canPhone ? whatsAppHref(contact.phone) : null
   const firstName = contact.name.split(/\s+/)[0] || contact.name
 
   return (
@@ -296,6 +300,16 @@ export default function ContactDetailClient({
             </button>
             <MoreMenu
               items={[
+                whatsAppCall
+                  ? {
+                      label: 'WhatsApp call',
+                      title: 'Open WhatsApp on this contact\'s chat, then press call',
+                      onClick: () => {
+                        phoneCalls?.begin({ phone: contact.phone!, label: contact.name, contactId: contact.id, salesScope: phonePolicy.salesScope, via: 'whatsapp' })
+                        window.location.href = whatsAppCall
+                      },
+                    }
+                  : null,
                 canWhatsApp ? { label: 'WhatsApp message', onClick: () => setWhatsAppOpen(true), disabled: !contact.phone, title: contact.phone ? 'Send one WhatsApp message to this contact from your number' : 'Add a mobile number first' } : null,
                 { label: 'Send a call invite', onClick: () => setInviteOpen(true), disabled: !contact.email, title: contact.email ? 'Email a video call link, now or for a set time' : 'Add an email address first' },
                 { label: 'Edit details', onClick: () => setEditing(true) },
@@ -318,6 +332,12 @@ export default function ContactDetailClient({
               ) : (
                 <FactChip icon={Icons.phone} title={blockedCallCopy(phonePolicy.reason)}>{contact.phone}</FactChip>
               )
+            ) : null}
+            {whatsAppCall ? (
+              <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} via="whatsapp" className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]">
+                <span className="text-[color:var(--text-3)]">{Icons.whatsapp}</span>
+                WhatsApp call
+              </PhoneCallButton>
             ) : null}
             {contact.linkedin_url ? <FactChip href={contact.linkedin_url} external icon={Icons.linkedin}>LinkedIn</FactChip> : null}
             {contact.website ? <FactChip href={webHref(contact.website)} external icon={Icons.web}>{contact.website.replace(/^https?:\/\/(www\.)?/, '')}</FactChip> : null}

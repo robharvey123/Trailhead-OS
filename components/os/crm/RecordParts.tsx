@@ -58,6 +58,9 @@ export const Icons = {
   linkedin: (
     <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M7 9v5M7 6.5v.01M10 14v-3a2 2 0 0 1 4 0v3M10 9v5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
   ),
+  whatsapp: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><path d="M10 3a7 7 0 0 0-6 10.6L3 17l3.5-1A7 7 0 1 0 10 3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><path d="M7.6 7.4l.9-.3.8 1.6-.6.6a4 4 0 0 0 2 2l.6-.6 1.6.8-.3.9c-2.6.4-5.4-2.4-5-5z" fill="currentColor" /></svg>
+  ),
   pin: (
     <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><path d="M10 17s5-4.6 5-9a5 5 0 0 0-10 0c0 4.4 5 9 5 9z" fill="none" stroke="currentColor" strokeWidth="1.7" /><circle cx="10" cy="8" r="1.8" fill="currentColor" /></svg>
   ),
