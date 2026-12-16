@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeSignature, verifyLeadSignature } from './engineer-os-webhook'
-import { enquirySummary, fieldLabel, isIntakeProduct, normalisePhone, secretEnvFor, validateProductEnquiry } from './product-intake'
+import { enquirySummary, fieldLabel, isIntakeProduct, leadProducts, normalisePhone, secretEnvFor, validateProductEnquiry } from './product-intake'
 
 const base = {
   event: 'enquiry.created',
@@ -85,5 +85,17 @@ describe('helpers', () => {
     const sig = computeSignature(body, 'secret', 1_800_000_000)
     expect(verifyLeadSignature({ body, secret: 'secret', timestamp: '1800000000', signature: sig, nowSeconds: 1_800_000_010 })).toEqual({ ok: true })
     expect(verifyLeadSignature({ body: body + ' ', secret: 'secret', timestamp: '1800000000', signature: sig, nowSeconds: 1_800_000_010 })).toEqual({ ok: false, reason: 'bad_signature' })
+  })
+})
+
+describe('leadProducts', () => {
+  it('keeps every product one person asked about, in order, once each', () => {
+    const history = [{ product_slug: 'mvp-cricket' }, { product_slug: 'mvp-golf' }, { product_slug: 'mvp-cricket' }, { product_slug: 'engineer-os' }]
+    expect(leadProducts({ product_slug: 'engineer-os' }, history)).toEqual(['mvp-cricket', 'mvp-golf', 'engineer-os'])
+  })
+
+  it('falls back to the lead product, or nothing for a Trailhead lead', () => {
+    expect(leadProducts({ product_slug: 'mvp-golf' }, undefined)).toEqual(['mvp-golf'])
+    expect(leadProducts({ product_slug: null }, [])).toEqual([])
   })
 })

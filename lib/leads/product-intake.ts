@@ -184,3 +184,15 @@ export function enquirySummary(p: Pick<ProductEnquiryPayload, 'message' | 'field
     .map(([k, v]) => `${fieldLabel(k)}: ${fieldText(v)}`)
   return lines.length ? lines.join('\n') : null
 }
+
+/**
+ * Every product a lead has asked about, in the order they asked, then the
+ * lead's own product. One person can enquire about several products; the
+ * lead row keeps one product_slug (the latest), so filters use this list.
+ */
+export function leadProducts(lead: { product_slug: string | null }, history: ReadonlyArray<{ product_slug: string }> | undefined): string[] {
+  const out: string[] = []
+  for (const h of history ?? []) if (!out.includes(h.product_slug)) out.push(h.product_slug)
+  if (lead.product_slug && !out.includes(lead.product_slug)) out.push(lead.product_slug)
+  return out
+}
