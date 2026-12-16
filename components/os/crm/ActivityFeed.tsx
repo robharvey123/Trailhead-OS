@@ -9,6 +9,7 @@ import MeetingNoteRematch from '../MeetingNoteRematch'
 import WhatsAppImportModal from '../WhatsAppImportModal'
 import { ConversationPanel } from '../WhatsAppTimeline'
 import ThreadPanel from '../inbox/ThreadPanel'
+import { useLiveWhatsApp } from '@/lib/messaging/use-live-whatsapp'
 import { MEETING_SOURCE_LABELS, fmtDuration } from '@/lib/meetings/view'
 import {
   FEED_GROUP_LABELS,
@@ -114,6 +115,22 @@ export default function ActivityFeed({
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [menuOpen])
+
+  // A WhatsApp message in one of this record's chats (or a new chat filed to it)
+  // refreshes the feed, so the chat moves to the top and its count updates. Open
+  // chats pull their own new messages (ConversationPanel).
+  const chatIds = useMemo(() => new Set(items.filter((i) => i.kind === 'whatsapp').map((i) => i.data.id)), [items])
+  useLiveWhatsApp(
+    (change) => {
+      if (!change) return
+      const mine =
+        (change.conversation_id && chatIds.has(change.conversation_id)) ||
+        (!!contactId && change.contact_id === contactId) ||
+        (!!accountId && change.account_id === accountId)
+      if (mine) router.refresh()
+    },
+    { enabled: whatsAppSync || chatIds.size > 0, pollMs: 0, livePollMs: 0 },
+  )
 
   // Rows logged here show at once; when the refreshed server list holds the
   // same id, the server copy wins.

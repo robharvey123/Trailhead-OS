@@ -1,12 +1,13 @@
 'use client'
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import EntityCombobox from './EntityCombobox'
 import WhatsAppImportModal from './WhatsAppImportModal'
 import { apiFetch } from '@/lib/api-fetch'
 import { WORKSTREAM_COLOURS } from '@/lib/workstreams'
+import { useLiveWhatsApp } from '@/lib/messaging/use-live-whatsapp'
 import type { WhatsAppConversationWithMessages, WhatsAppMessage, WhatsAppParticipantWithContact } from '@/lib/types'
 
 // Conversation-scoped WhatsApp timeline for contact, account and engagement
@@ -153,6 +154,42 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
     }
   }, [visible, expanded])
 
+  // Live: replies land without a page refresh. Messages are held in local state
+  // (seeded from props), so a router.refresh() alone never reached an open chat.
+  const inFlight = useRef(false)
+  const lastPull = useRef(0)
+  const pullLatest = useCallback(async () => {
+    if (inFlight.current || Date.now() - lastPull.current < 1000) return
+    inFlight.current = true
+    lastPull.current = Date.now()
+    try {
+      const loaded = messages.filter((m) => !m.id.startsWith('pending-')).length
+      const limit = Math.min(500, Math.max(COLLAPSED_LIMIT, loaded))
+      const { messages: fresh } = await apiFetch<{ messages: WhatsAppMessage[] }>(`/api/whatsapp/conversations/${conversation.id}?limit=${limit}`)
+      const el = scrollRef.current
+      const nearBottom = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 120
+      setMessages((cur) => {
+        // Keep an optimistic "pending" bubble until its synced copy arrives.
+        const outbound = new Set(fresh.filter((m) => m.direction === 'outbound').map((m) => (m.body ?? '').trim()))
+        const pending = cur.filter((m) => m.id.startsWith('pending-') && !outbound.has((m.body ?? '').trim()))
+        // Older pages already loaded with "Load earlier" stay below the fresh slice.
+        const oldest = fresh.length ? fresh[fresh.length - 1].occurred_at : null
+        const freshIds = new Set(fresh.map((m) => m.id))
+        const older = oldest ? cur.filter((m) => !m.id.startsWith('pending-') && !freshIds.has(m.id) && m.occurred_at < oldest) : []
+        const next = [...pending, ...fresh, ...older]
+        const same = next.length === cur.length && next.every((m, i) => m.id === cur[i].id && m.updated_at === cur[i].updated_at)
+        if (same) return cur
+        if (nearBottom) stickToBottom.current = true
+        return next
+      })
+    } catch {
+      // Quiet: the next event, poll or focus tries again.
+    } finally {
+      inFlight.current = false
+    }
+  }, [conversation.id, messages])
+  const live = useLiveWhatsApp(() => { void pullLatest() }, { conversationId: conversation.id, enabled: expanded })
+
   function loadEarlier() {
     const el = scrollRef.current
     restoreFromBottom.current = el ? el.scrollHeight - el.scrollTop : null
@@ -264,6 +301,12 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
             </span>
             {conversation.is_personal ? <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">Personal number</span> : null}
             <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">{conversation.message_count} messages</span>
+            {expanded && live === 'live' ? (
+              <span className="inline-flex items-center gap-1 text-[11px] text-[color:var(--text-3)]" title="New messages appear here as they arrive">
+                <span className="inline-block h-1.5 w-1.5 rounded-pill bg-[var(--green)]" />
+                Live
+              </span>
+            ) : null}
             {!expanded && conversation.last_message_at ? <span className="text-[11px] text-[color:var(--text-3)]">last {fmtDate(conversation.last_message_at)}</span> : null}
           </div>
           <p className="mt-1 text-xs text-[color:var(--text-2)]">
