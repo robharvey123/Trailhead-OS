@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import {
   approveLeadCore,
+  assignLeadCore,
+  setProductLeadOwnerCore,
   dismissLeadCore,
   reEnrichLeadCore,
   restoreLeadCore,
@@ -36,6 +38,18 @@ export async function reEnrichLeadAction(id: string) {
 
 export async function scanNowAction() {
   const r = await scanNowCore()
+  revalidatePath('/crm/leads')
+  return r
+}
+
+export async function assignLeadAction(id: string, assignee: string | null) {
+  const r = await assignLeadCore(id, assignee)
+  revalidatePath('/crm/leads')
+  return r
+}
+
+export async function setProductLeadOwnerAction(product: string, owner: string | null) {
+  const r = await setProductLeadOwnerCore(product, owner)
   revalidatePath('/crm/leads')
   return r
 }

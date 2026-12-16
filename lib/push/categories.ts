@@ -9,6 +9,13 @@
 
 export const PUSH_CATEGORIES = [
   {
+    key: 'push_leads',
+    label: 'New enquiries',
+    hint: 'Someone fills in a form on Engineer OS, MVP Cricket or MVP Golf, or a lead is handed to you.',
+    defaultOn: true,
+    adminOnly: false,
+  },
+  {
     key: 'push_reminders',
     label: 'Follow-up reminders',
     hint: 'When a reminder you set comes due.',
