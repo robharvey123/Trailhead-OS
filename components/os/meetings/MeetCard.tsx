@@ -18,6 +18,8 @@ export default function MeetCard({
   checkedAt,
   final,
   canCheck = true,
+  onChanged,
+  bare = false,
 }: {
   meetingId: string
   meetLink: string | null
@@ -28,6 +30,10 @@ export default function MeetCard({
   checkedAt: string | null
   final: boolean
   canCheck?: boolean
+  /** Called when Google returned something new, for hosts that hold their own copy. */
+  onChanged?: () => void
+  /** Drop the card frame when sitting inside another panel. */
+  bare?: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -65,13 +71,14 @@ export default function MeetCard({
       if (res.error) setMessage(res.error)
       else {
         setMessage(res.found ? 'Gemini notes updated.' : 'Nothing new from Google yet.')
+        if (res.found) onChanged?.()
         router.refresh()
       }
     })
   }
 
   return (
-    <div className="os-card p-6">
+    <div className={bare ? '' : 'os-card p-6'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="os-label">Google Meet</h2>

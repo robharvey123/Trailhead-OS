@@ -29,10 +29,13 @@ export const FEED_GROUP_LABELS: Record<FeedGroup, string> = {
 export type FeedItem =
   | { kind: 'touchpoint'; id: string; at: string; group: FeedGroup; data: Touchpoint & { link?: 'direct' | 'account' } }
   | { kind: 'activity'; id: string; at: string; group: FeedGroup; data: Activity }
-  | { kind: 'meeting'; id: string; at: string; group: 'meetings'; data: MeetingWithRelations }
+  | { kind: 'meeting'; id: string; at: string; group: 'meetings'; data: FeedMeeting }
   | { kind: 'meet_note'; id: string; at: string; group: 'meetings'; data: MeetingNoteWithRelations }
   | { kind: 'email'; id: string; at: string; group: 'emails'; data: EmailThread }
   | { kind: 'whatsapp'; id: string; at: string; group: 'messages'; data: WhatsAppConversationWithMessages }
+
+/** A meeting in the feed. `link: 'account'` means it reached a contact page through the contact's account. */
+export type FeedMeeting = MeetingWithRelations & { link?: 'direct' | 'account' }
 
 const TOUCHPOINT_GROUP: Record<Touchpoint['type'], FeedGroup> = {
   call: 'calls',
@@ -51,7 +54,9 @@ const ACTIVITY_GROUP: Record<Activity['type'], FeedGroup> = {
 }
 
 // A Gemini note and the Meet it came from describe the same call. When a
-// Google Meet meeting sits within this window, the older note is hidden.
+// Google Meet meeting that already has its notes sits within this window, the
+// older note is hidden. A Meet still waiting on Google keeps the note visible,
+// otherwise the notes would show nowhere.
 const MEET_DEDUPE_MS = 45 * 60 * 1000
 
 export function buildFeed({
@@ -64,7 +69,7 @@ export function buildFeed({
 }: {
   touchpoints?: Array<Touchpoint & { link?: 'direct' | 'account' }>
   activities?: Activity[]
-  meetings?: MeetingWithRelations[]
+  meetings?: FeedMeeting[]
   meetingNotes?: MeetingNoteWithRelations[]
   emailThreads?: EmailThread[]
   whatsapp?: WhatsAppConversationWithMessages[]
@@ -80,7 +85,7 @@ export function buildFeed({
   const meetTimes: number[] = []
   for (const m of meetings) {
     const at = m.meeting_date ?? m.created_at
-    if (m.source === 'google_meet') meetTimes.push(new Date(at).getTime())
+    if (m.source === 'google_meet' && m.summary_md?.trim()) meetTimes.push(new Date(at).getTime())
     items.push({ kind: 'meeting', id: `mtg-${m.id}`, at, group: 'meetings', data: m })
   }
   for (const n of meetingNotes) {

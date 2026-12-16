@@ -3,7 +3,7 @@ import ContactDetailClient from '@/components/os/ContactDetailClient'
 import { getAccounts } from '@/lib/db/accounts'
 import { getContactById } from '@/lib/db/contacts'
 import { listMeetingNotesForContact } from '@/lib/db/meeting-notes'
-import { listMeetingsForContact } from '@/lib/db/meetings'
+import { listMeetingsForAccount, listMeetingsForContact } from '@/lib/db/meetings'
 import { listConversationsForContact, withMessages } from '@/lib/db/whatsapp'
 import { listThreads } from '@/lib/db/inbox'
 import { getCompanySettings } from '@/lib/company-settings'
@@ -69,10 +69,22 @@ export default async function ContactDetailPage({
   // surface here automatically — alongside any project linked directly to the
   // contact. Fetched after the contact so we know its account.
   const accountId = contact.account_id
-  const [accountEngagements, accountProjects] = await Promise.all([
+  const [accountEngagements, accountProjects, accountMeetings] = await Promise.all([
     accountId ? listEngagements({ accountId }, supabase).catch(() => []) : [],
     accountId ? listProjectsByAccount(accountId, supabase).catch(() => []) : [],
+    accountId ? listMeetingsForAccount(accountId, supabase).catch(() => []) : [],
   ])
+  // A meeting filed to the account with no people picked (a Trailhead Notes
+  // recording often has no attendee list) would otherwise show on no contact
+  // page. Those join this contact's feed, marked "via account". Meetings that
+  // name other people at the account stay on their pages.
+  const directMeetingIds = new Set(meetings.map((m) => m.id))
+  const feedMeetings = [
+    ...meetings,
+    ...accountMeetings
+      .filter((m) => !directMeetingIds.has(m.id) && m.contactIds.length === 0)
+      .map((m) => ({ ...m, link: 'account' as const })),
+  ]
   // Merge explicit (contact-linked) + account projects, dedup by id, explicit first.
   const projectsById = new Map<string, (typeof projects)[number]>()
   for (const p of [...projects, ...accountProjects]) if (!projectsById.has(p.id)) projectsById.set(p.id, p)
@@ -96,7 +108,7 @@ export default async function ContactDetailPage({
       canWhatsApp={whatsAppSend}
       chatSync={whatsAppSend || linkedInLive}
       meetingNotes={meetingNotes}
-      meetings={meetings}
+      meetings={feedMeetings}
       whatsappConversations={whatsappConversations}
       emailThreads={emailThreads}
       selfEmail={userResult.data.user?.email ?? ''}

@@ -26,7 +26,7 @@ import StartCallButton from '@/components/os/calls/StartCallButton'
 import PhoneCallButton from '@/components/calls/PhoneCallButton'
 import { blockedCallCopy, type PhoneCallPolicy } from '@/lib/calls/phone-policy'
 import type { MeetingNoteWithRelations } from '@/lib/db/meeting-notes'
-import type { MeetingWithRelations } from '@/lib/db/meetings'
+import type { FeedMeeting } from '@/lib/crm/activity'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
 import { RemindMeButton } from './crm/Reminders'
 import CallInviteDialog from './calls/CallInviteDialog'
@@ -122,7 +122,7 @@ export default function ContactDetailClient({
   sourceEnquiryId: string | null
   initialTouchpoints: Touchpoint[]
   meetingNotes: MeetingNoteWithRelations[]
-  meetings?: MeetingWithRelations[]
+  meetings?: FeedMeeting[]
   whatsappConversations?: WhatsAppConversationWithMessages[]
   emailThreads?: EmailThread[]
   selfEmail?: string
