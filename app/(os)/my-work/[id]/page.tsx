@@ -12,6 +12,7 @@ import CommentThread from '@/components/tasks/CommentThread'
 import TaskDetailControls from '@/components/tasks/TaskDetailControls'
 import TaskTitleEditor from '@/components/tasks/TaskTitleEditor'
 import TaskDescriptionEditor from '@/components/tasks/TaskDescriptionEditor'
+import CopyPromptButton from '@/components/tasks/CopyPromptButton'
 import TaskTimer from '@/components/tasks/TaskTimer'
 import TaskTimeLog from '@/components/tasks/TaskTimeLog'
 import TaskStatusBadge from '@/components/tasks/TaskStatusBadge'
@@ -139,7 +140,10 @@ export default async function TaskDetailPage({
             ) : null}
 
             <div className="card">
-              <div className="panel-section-title">Description</div>
+              <div className="panel-section-title">
+                <span>Description</span>
+                <CopyPromptButton description={task.description} />
+              </div>
               {canEdit ? (
                 <TaskDescriptionEditor taskId={task.id} description={task.description} />
               ) : (
