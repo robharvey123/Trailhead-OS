@@ -1803,6 +1803,11 @@ export interface SeoSite {
   /** Last Search Console sync failure, cleared on the next good sync. */
   last_gsc_error?: string | null
   last_gsc_error_at?: string | null
+  /** GA4 property ID (number only). Found from the web stream URL when empty. */
+  ga4_property_id?: string | null
+  last_ga4_sync_at?: string | null
+  last_ga4_error?: string | null
+  last_ga4_error_at?: string | null
   referring_domains: number | null
   referring_domains_checked_at: string | null
   outreach_campaign_id: string | null

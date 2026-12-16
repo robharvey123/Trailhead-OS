@@ -7,7 +7,10 @@ import KeywordTable from '@/components/os/growth/KeywordTable'
 import { PendingButton } from '@/components/growth/PendingButton'
 import Sparkline from '@/components/os/growth/Sparkline'
 import type { SeoGscDaily } from '@/lib/types'
-import { syncGscNowAction } from '../actions'
+import { syncGa4NowAction, syncGscNowAction } from '../actions'
+import SiteVisitors from '@/components/os/growth/SiteVisitors'
+import { getLeadsForSite, getSiteGa4 } from '@/lib/db/ga4'
+import { ga4ServiceAccountEmail, ga4Windows } from '@/lib/growth/ga4'
 import PageHeader from '@/components/ui/PageHeader'
 import SiteSearchInsights from '@/components/os/growth/SiteSearchInsights'
 import { getQueryPageRows } from '@/lib/db/search-performance'
@@ -65,12 +68,16 @@ export default async function GrowthSitePage({
   const supabase = await createClient()
   const site = await getSeoSiteById(siteId, supabase)
   if (!site) notFound()
-  const [data, queryPageRows, fixes] = await Promise.all([
+  const ga4Win = ga4Windows(new Date().toISOString().slice(0, 10))
+  const [data, queryPageRows, fixes, ga4, leads] = await Promise.all([
     getSiteDashboardData(siteId, supabase),
     getQueryPageRows(supabase, siteId, 70).catch(() => []),
     getSiteFixes(supabase, siteId).catch(() => []),
+    getSiteGa4(supabase, siteId).catch(() => ({ summary: [], breakdown: [], daily: [] })),
+    getLeadsForSite(supabase, site.domain, ga4Win.current, ga4Win.prior).catch(() => null),
   ])
   const syncAction = syncGscNowAction.bind(null, site.id)
+  const ga4Action = syncGa4NowAction.bind(null, site.id)
   const sendReportAction = emailClientReportAction.bind(null, site.id)
   // Prefill the client report email with the linked CRM account's contacts.
   const { data: clientContacts } = site.client_account_id
@@ -141,6 +148,9 @@ export default async function GrowthSitePage({
                 <PendingButton pendingLabel="Fetching from Google…">Refresh Google data</PendingButton>
               </form>
             ) : null}
+            <a href="#visitors" className="btn btn-secondary btn-sm">
+              Visitors
+            </a>
             <Link href={`/growth/research?site=${site.id}`} className="btn btn-secondary btn-sm">
               Keywords and competitors
             </Link>
@@ -200,6 +210,8 @@ export default async function GrowthSitePage({
       <SiteFixes fixes={fixes} />
 
       <SiteSearchInsights daily={data.daily} rows={queryPageRows} />
+
+      <SiteVisitors site={site} data={ga4} leads={leads} serviceEmail={ga4ServiceAccountEmail()} refreshAction={ga4Action} />
 
       <ClientReportCard
         siteId={site.id}

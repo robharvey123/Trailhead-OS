@@ -49,6 +49,10 @@
       "schedule": "0 5 * * *"
     },
     {
+      "path": "/api/cron/ga4-sync",
+      "schedule": "10 5 * * *"
+    },
+    {
       "path": "/api/cron/growth-score",
       "schedule": "45 5 * * *"
     },

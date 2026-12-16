@@ -101,6 +101,8 @@ export interface UpdateSeoSiteInput {
   brand_voice_updated_at?: string
   icp: string | null
   is_client: boolean
+  /** GA4 property number. Empty lets the nightly sync find it from the domain. */
+  ga4_property_id?: string | null
   cms_type?: 'none' | 'github' | 'wordpress' | 'internal'
   cms_config?: Record<string, unknown>
 }

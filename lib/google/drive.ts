@@ -50,7 +50,8 @@ export class DriveNotConfiguredError extends Error {
 
 type ServiceAccountKey = { client_email: string; private_key: string }
 
-function readServiceAccount(): ServiceAccountKey | null {
+/** The OS service account key, shared with Google Analytics (lib/growth/ga4.ts). */
+export function readServiceAccount(): ServiceAccountKey | null {
   const raw = process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT?.trim()
   if (!raw) return null
   const text = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf-8')
