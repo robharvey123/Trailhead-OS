@@ -8,6 +8,9 @@ import { labelColor } from '@/lib/tags'
  * Pick from the existing set with a text filter; typing a label not in the set
  * lets you create it (label creation has only ever been free-text here, so we
  * keep that capability rather than locking out new labels).
+ *
+ * The existing labels stay hidden until you type (matches show as you go) or
+ * open the full list with "Browse all", so a long label set doesn't swamp the panel.
  */
 export default function LabelPicker({
   available,
@@ -19,6 +22,7 @@ export default function LabelPicker({
   onChange: (labels: string[]) => void
 }) {
   const [query, setQuery] = useState('')
+  const [browsing, setBrowsing] = useState(false)
 
   const input =
     'w-full rounded-control border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]'
@@ -31,6 +35,7 @@ export default function LabelPicker({
     }
     onChange([...selected, l])
     setQuery('')
+    setBrowsing(false)
   }
 
   function remove(label: string) {
@@ -92,24 +97,43 @@ export default function LabelPicker({
         placeholder={available.length > 0 ? 'Filter or add a label…' : 'Add a label…'}
       />
 
-      {suggestions.length > 0 || canCreate ? (
-        <div className="flex flex-wrap gap-1.5">
-          {suggestions.map((l) => chip(l, { active: false, onClick: () => add(l), title: `Add ${l}` }))}
-          {canCreate ? (
-            <button
-              type="button"
-              onClick={() => add(query)}
-              className="cursor-pointer rounded-pill border border-dashed border-[var(--border)] bg-transparent px-[9px] py-[3px] text-[11px] font-semibold text-[var(--text-3)]"
-            >
-              + Create “{query.trim()}”
-            </button>
-          ) : null}
-        </div>
-      ) : (
-        <p className="m-0 text-[11px] text-[var(--text-3)]">
-          {available.length === 0 ? 'No labels in this project yet — type to add one.' : 'No matching labels.'}
-        </p>
-      )}
+      {q || browsing ? (
+        suggestions.length > 0 || canCreate ? (
+          <div className="flex flex-wrap gap-1.5">
+            {suggestions.map((l) => chip(l, { active: false, onClick: () => add(l), title: `Add ${l}` }))}
+            {canCreate ? (
+              <button
+                type="button"
+                onClick={() => add(query)}
+                className="cursor-pointer rounded-pill border border-dashed border-[var(--border)] bg-transparent px-[9px] py-[3px] text-[11px] font-semibold text-[var(--text-3)]"
+              >
+                + Create “{query.trim()}”
+              </button>
+            ) : null}
+            {browsing && !q ? (
+              <button
+                type="button"
+                onClick={() => setBrowsing(false)}
+                className="cursor-pointer bg-transparent px-1 py-[3px] text-[11px] font-semibold text-[var(--text-3)] underline"
+              >
+                Hide
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <p className="m-0 text-[11px] text-[var(--text-3)]">
+            {available.length === 0 ? 'No labels in this project yet. Type to add one.' : 'No matching labels.'}
+          </p>
+        )
+      ) : suggestions.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => setBrowsing(true)}
+          className="justify-self-start cursor-pointer bg-transparent p-0 text-[11px] font-semibold text-[var(--text-3)] underline"
+        >
+          Browse all {suggestions.length} labels
+        </button>
+      ) : null}
     </div>
   )
 }
