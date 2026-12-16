@@ -33,6 +33,18 @@ const nextConfig: NextConfig = {
       { source: '/messages', destination: '/dashboard', permanent: false },
       { source: '/messages/:path*', destination: '/dashboard', permanent: false },
       { source: '/deals', destination: '/crm/accounts', permanent: false },
+      // Bare section paths with no index page of their own. Without these,
+      // typing the parent of a nested route (e.g. /crm) hits the 404 page.
+      { source: '/crm', destination: '/crm/contacts', permanent: false },
+      { source: '/reports', destination: '/reports/weekly', permanent: false },
+      { source: '/admin', destination: '/admin/invites', permanent: false },
+      { source: '/os', destination: '/os/blog', permanent: false },
+      { source: '/calls', destination: '/outreach/calls', permanent: false },
+      { source: '/auth', destination: '/login', permanent: false },
+      { source: '/sales/products', destination: '/sales', permanent: false },
+      { source: '/projects/records', destination: '/projects', permanent: false },
+      { source: '/projects/records/:id/tasks', destination: '/projects/records/:id', permanent: false },
+      { source: '/engagements/:id/weekly-update', destination: '/engagements/:id', permanent: false },
       { source: '/growth/:siteId/:section(articles|briefs|clusters|gap|keywords|links|pages|paid|prompts)/:path*', destination: '/growth/:siteId', permanent: false },
     ];
   },
