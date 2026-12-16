@@ -32,6 +32,7 @@ import { billCoworkExpenses, unbilledExpensesFor } from '@/lib/cowork-expenses'
 import { softDeleteInvoice } from '@/lib/db/invoices'
 import { fetchWiseRate } from '@/lib/fx/wise'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 import { isSupportedCurrency } from '@/lib/money'
 import { roundMoney, type Account, type Contact, type InvoicePayment } from '@/lib/types'
 
@@ -196,10 +197,9 @@ async function deriveBillToFor(accountId: string | null, contactId: string | nul
     accountId ? supabaseService.from('accounts').select('*').eq('id', accountId).maybeSingle() : null,
     contactId ? supabaseService.from('contacts').select('*').eq('id', contactId).maybeSingle() : null,
   ])
-  return deriveInvoiceBillTo(
-    (accountResult?.data as Account | null | undefined) ?? null,
-    (contactResult?.data as Contact | null | undefined) ?? null
-  )
+  const account = (accountResult?.data as Account | null | undefined) ?? null
+  const accountsContact = await loadAccountsContact(account, supabaseService).catch(() => null)
+  return deriveInvoiceBillTo(account, (contactResult?.data as Contact | null | undefined) ?? null, accountsContact)
 }
 
 /** The accepted-field list quoted back on a no-recognised-fields 400. */

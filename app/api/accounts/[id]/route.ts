@@ -125,6 +125,24 @@ export async function PATCH(
   if (body.email_contact !== undefined) patch.email_contact = sanitizeText(body.email_contact)
   if (body.hq_address !== undefined) patch.hq_address = sanitizeText(body.hq_address)
 
+  // Accounts contact: must be one of this account's own contacts.
+  let accountsContactEmail: string | null | undefined
+  if (body.accounts_contact_id !== undefined) {
+    const contactId = sanitizeText(body.accounts_contact_id)
+    if (contactId) {
+      const { data: contact } = await auth.supabase
+        .from('contacts')
+        .select('id, account_id, email')
+        .eq('id', contactId)
+        .maybeSingle()
+      if (!contact || contact.account_id !== id) {
+        return NextResponse.json({ error: 'The accounts contact must be someone at this account' }, { status: 400 })
+      }
+      accountsContactEmail = (contact.email as string | null) ?? null
+    }
+    patch.accounts_contact_id = contactId
+  }
+
   if (body.tags !== undefined) {
     const tags = sanitizeTags(body.tags)
     if (!tags) {
@@ -139,7 +157,20 @@ export async function PATCH(
 
   try {
     const account = await updateAccount(id, patch, auth.supabase)
-    return NextResponse.json({ account })
+    // Draft invoices for this account pick up the new accounts contact's email
+    // straight away. Sent invoices keep who they were sent to.
+    let draftsUpdated = 0
+    if (accountsContactEmail) {
+      const { data: drafts } = await auth.supabase
+        .from('invoices')
+        .update({ bill_to_email: accountsContactEmail })
+        .eq('account_id', id)
+        .eq('status', 'draft')
+        .is('deleted_at', null)
+        .select('id')
+      draftsUpdated = drafts?.length ?? 0
+    }
+    return NextResponse.json({ account, draftsUpdated })
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to update account' },

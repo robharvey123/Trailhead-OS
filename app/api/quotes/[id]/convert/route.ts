@@ -5,6 +5,7 @@ import { getContactById } from '@/lib/db/contacts'
 import { createInvoice } from '@/lib/db/invoices'
 import { getQuoteById, updateQuote } from '@/lib/db/quotes'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 import { getAcceptedSelection } from '@/lib/quotes/publish'
 
 export async function POST(
@@ -47,7 +48,8 @@ export async function POST(
       quote.account_id ? getAccountById(quote.account_id, auth.supabase).catch(() => null) : null,
       quote.contact_id ? getContactById(quote.contact_id, auth.supabase).catch(() => null) : null,
     ])
-    const billTo = deriveInvoiceBillTo(account, contact)
+    const accountsContact = await loadAccountsContact(account, auth.supabase).catch(() => null)
+    const billTo = deriveInvoiceBillTo(account, contact, accountsContact)
 
     const invoice = await createInvoice(
       {

@@ -1,5 +1,5 @@
 import { supabaseService } from '@/lib/supabase/service'
-import { loadInvoiceBundle } from '@/lib/invoices/bundle'
+import { invoiceRecipients, loadInvoiceBundle } from '@/lib/invoices/bundle'
 import { sendInvoiceEmail } from '@/lib/invoices/emails'
 import { londonDate, reminderCopy, reminderStageFor, type AutoStage } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
@@ -43,9 +43,7 @@ export async function runInvoiceReminders(today: string = londonDate()): Promise
 
       const bundle = await loadInvoiceBundle(invoice, supabaseService)
       if (bundle.balance <= 0.005) continue
-      const recipients = (invoice.sent_to ?? []).length > 0
-        ? invoice.sent_to!
-        : [invoice.bill_to_email ?? bundle.contact?.email].filter((e): e is string => Boolean(e))
+      const recipients = invoiceRecipients(bundle)
       if (recipients.length === 0) {
         result.errors.push(`${invoice.invoice_number}: no email address to remind`)
         continue

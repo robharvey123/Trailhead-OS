@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
-import { loadInvoiceBundle } from '@/lib/invoices/bundle'
+import { invoiceRecipients, loadInvoiceBundle } from '@/lib/invoices/bundle'
 import { sendInvoiceEmail } from '@/lib/invoices/emails'
 import { reminderCopy } from '@/lib/invoices/schedule'
 import { formatMoney } from '@/lib/money'
@@ -39,9 +39,7 @@ export async function POST(request: Request) {
         skipped.push({ number: invoice.invoice_number, reason: 'it is paid' })
         continue
       }
-      const recipients = (invoice.sent_to ?? []).length > 0
-        ? invoice.sent_to!
-        : [invoice.bill_to_email ?? bundle.contact?.email].filter((e): e is string => Boolean(e))
+      const recipients = invoiceRecipients(bundle)
       if (recipients.length === 0) {
         skipped.push({ number: invoice.invoice_number, reason: 'no email address' })
         continue

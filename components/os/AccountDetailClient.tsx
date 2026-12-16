@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import AccountForm from './AccountForm'
 import ActivityFeed from './crm/ActivityFeed'
 import {
@@ -148,6 +149,34 @@ export default function AccountDetailClient({
     setAccount((c) => ({ ...c, notes }))
   }
 
+  const accountsContact = contacts.find((c) => c.id === account.accounts_contact_id) ?? null
+  const [savingAccountsContact, setSavingAccountsContact] = useState(false)
+
+  async function saveAccountsContact(contactId: string) {
+    setSavingAccountsContact(true)
+    try {
+      const res = await fetch(`/api/accounts/${account.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accounts_contact_id: contactId || null }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not save the accounts contact')
+      setAccount((c) => ({ ...c, accounts_contact_id: contactId || null }))
+      const picked = contacts.find((c) => c.id === contactId)
+      const drafts = Number(data.draftsUpdated) || 0
+      toast.success(
+        picked
+          ? `Invoices now go to ${picked.name}${drafts ? `, ${drafts} draft${drafts === 1 ? '' : 's'} updated` : ''}`
+          : 'Accounts contact cleared'
+      )
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the accounts contact')
+    } finally {
+      setSavingAccountsContact(false)
+    }
+  }
+
   const sub = [account.industry, account.city].filter(Boolean).join(' · ')
   const address =
     account.hq_address ||
@@ -258,7 +287,10 @@ export default function AccountDetailClient({
                           <Link href={`/crm/contacts/${c.id}`} className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2 no-underline transition hover:bg-[var(--surface)]">
                             <Avatar name={c.name} size="sm" />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-[color:var(--text)]">{c.name}</span>
+                              <span className="flex items-center gap-1.5">
+                                <span className="truncate text-sm font-medium text-[color:var(--text)]">{c.name}</span>
+                                {c.id === account.accounts_contact_id ? <span className="channel-tag shrink-0">Accounts</span> : null}
+                              </span>
                               <span className="block truncate text-xs text-[color:var(--text-3)]">{[c.role, c.email].filter(Boolean).join(' · ') || 'No role'}</span>
                             </span>
                           </Link>
@@ -268,6 +300,27 @@ export default function AccountDetailClient({
                   ) : (
                     <p className="text-sm text-[color:var(--text-3)]">No one linked yet.</p>
                   )}
+                  {contacts.length ? (
+                    <label className="mt-3 block border-t border-[color:var(--border)] pt-3">
+                      <span className="block text-xs font-semibold text-[color:var(--text-3)]">Invoices go to</span>
+                      <select
+                        className="os-input mt-1 w-full px-3 py-2 text-sm"
+                        value={account.accounts_contact_id ?? ''}
+                        disabled={savingAccountsContact}
+                        onChange={(e) => void saveAccountsContact(e.target.value)}
+                      >
+                        <option value="">{account.billing_email ? `Billing email (${account.billing_email})` : 'Not set, uses the invoice contact'}</option>
+                        {contacts.map((c) => (
+                          <option key={c.id} value={c.id} disabled={!c.email}>
+                            {c.name}{c.email ? ` · ${c.email}` : ' (no email)'}
+                          </option>
+                        ))}
+                      </select>
+                      {accountsContact && !accountsContact.email ? (
+                        <span className="mt-1 block text-xs text-[color:var(--amber-strong)]">{accountsContact.name} has no email, so invoices fall back to the invoice contact.</span>
+                      ) : null}
+                    </label>
+                  ) : null}
                 </RailCard>
               </div>
 
@@ -391,6 +444,11 @@ export default function AccountDetailClient({
                   <FactRow label="Size">{account.size || '—'}</FactRow>
                   <FactRow label="Source">{account.source || '—'}</FactRow>
                   <FactRow label="Email">{account.email_contact || '—'}</FactRow>
+                  <FactRow label="Invoices to">
+                    {accountsContact?.email
+                      ? `${accountsContact.name} · ${accountsContact.email}`
+                      : account.billing_email || 'Invoice contact'}
+                  </FactRow>
                   {address ? <FactRow label="Address">{address}</FactRow> : null}
                   {account.workstream ? <FactRow label="Workstream">{account.workstream.label}</FactRow> : null}
 

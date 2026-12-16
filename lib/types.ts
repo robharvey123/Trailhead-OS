@@ -96,6 +96,8 @@ export interface Account {
   vat_number?: string | null
   company_number?: string | null
   billing_email?: string | null
+  /** Contact who receives invoices for this account. */
+  accounts_contact_id?: string | null
   payment_terms_days?: number | null
   po_required?: boolean
   linkedin_url?: string | null

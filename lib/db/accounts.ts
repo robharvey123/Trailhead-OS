@@ -271,6 +271,7 @@ function sanitizeAccountPayload(data: AccountMutationInput) {
   if ('vat_number' in data) payload.vat_number = data.vat_number?.trim() || null
   if ('company_number' in data) payload.company_number = data.company_number?.trim() || null
   if ('billing_email' in data) payload.billing_email = data.billing_email?.trim() || null
+  if ('accounts_contact_id' in data) payload.accounts_contact_id = data.accounts_contact_id || null
   if ('payment_terms_days' in data) {
     const days = data.payment_terms_days
     payload.payment_terms_days =
