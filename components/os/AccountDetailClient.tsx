@@ -10,6 +10,7 @@ import ActivityFeed from './crm/ActivityFeed'
 import {
   Avatar,
   BackgroundNotes,
+  CompactRow,
   FactChip,
   FactRow,
   Icons,
@@ -17,13 +18,17 @@ import {
   MoreMenu,
   RailCard,
   RailLabel,
-  RailRow,
+  RailSection,
+  StatusText,
   panelClass,
+  type StatusTone,
 } from './crm/RecordParts'
+import AccountMoneyPanel from './crm/AccountMoneyPanel'
+import type { AccountMoney } from '@/lib/crm/account-money'
+import type { ListStage } from '@/lib/invoices/list'
 import LinkedTasks from '@/components/tasks/LinkedTasks'
 import { RemindMeButton } from './crm/Reminders'
 import ComposeModal from './inbox/ComposeModal'
-import StatusBadge from './StatusBadge'
 import StartCallButton from '@/components/os/calls/StartCallButton'
 import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
 import { buildFeed, relativeAgo } from '@/lib/crm/activity'
@@ -47,9 +52,25 @@ const STATUS_LABEL: Record<string, string> = {
   declined: 'Declined', on_hold: 'On hold', inactive: 'Inactive', archived: 'Archived',
 }
 
-const ENG_STATUS_CLASS: Record<string, string> = {
-  Active: 'status-active', Draft: 'status-on_hold', Paused: 'status-contacted',
-  Completed: 'status-listed', Terminated: 'status-declined',
+const ENG_TONE: Record<string, StatusTone> = {
+  Active: 'green', Draft: 'grey', Paused: 'amber', Completed: 'blue', Terminated: 'red',
+}
+const PROJECT_TONE: Record<string, StatusTone> = {
+  planning: 'blue', active: 'green', on_hold: 'amber', completed: 'grey', cancelled: 'grey',
+}
+const QUOTE_TONE: Record<string, StatusTone> = {
+  draft: 'grey', review: 'amber', sent: 'blue', accepted: 'green', converted: 'green',
+  rejected: 'red', declined: 'red', expired: 'amber',
+}
+const INVOICE_TONE: Record<ListStage, StatusTone> = {
+  draft: 'grey', awaiting: 'blue', overdue: 'red', paid: 'green', cancelled: 'grey',
+}
+const cap = (s: string) => {
+  const t = s.replace(/_/g, ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+function fmtShortDate(value: string) {
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
 }
 
 type Tab = 'activity' | 'people' | 'tasks' | 'work' | 'files' | 'details'
@@ -88,6 +109,7 @@ export default function AccountDetailClient({
   selfEmail = '',
   signature = '',
   whatsAppLive = false,
+  money = null,
 }: {
   initialAccount: AccountDetail
   workstreams: Workstream[]
@@ -106,6 +128,8 @@ export default function AccountDetailClient({
   signature?: string
   /** Owner with the live WhatsApp bridge connected: Sync now also catches up WhatsApp. */
   whatsAppLive?: boolean
+  /** Invoices, income, costs and profit for the account. Null when it could not load. */
+  money?: AccountMoney | null
 }) {
   const router = useRouter()
   const [account, setAccount] = useState(initialAccount)
@@ -130,7 +154,8 @@ export default function AccountDetailClient({
   const lastTouch = relativeAgo(feed[0]?.at)
   const openTasks = account.recent_tasks.filter(isOpen).length
   const quotes = account.recent_quotes ?? []
-  const workCount = engagements.length + projects.length + quotes.length
+  const invoices = money?.invoices ?? []
+  const workCount = engagements.length + projects.length + quotes.length + invoices.length
 
   const timeTotals = useMemo(() => {
     let minutes = 0
@@ -141,6 +166,9 @@ export default function AccountDetailClient({
     }
     return { minutes, amount }
   }, [timeEntries])
+  // Most client work is fixed price, so hourly rates are often nil. What the
+  // hours actually earned is the better number: net income over hours logged.
+  const earnedPerHour = money && money.income > 0 && timeTotals.minutes >= 60 ? money.income / (timeTotals.minutes / 60) : null
 
   async function saveNotes(notes: string) {
     const res = await fetch(`/api/accounts/${account.id}`, {
@@ -341,68 +369,88 @@ export default function AccountDetailClient({
                   count={workCount}
                   action={<Link href={`/projects/new?account_id=${account.id}`} className="btn btn-ghost btn-sm">New project</Link>}
                 >
-                  {workCount === 0 ? <p className="text-sm text-[color:var(--text-3)]">No engagements, projects or quotes yet.</p> : null}
+                  {workCount === 0 ? <p className="text-sm text-[color:var(--text-3)]">No engagements, projects, quotes or invoices yet.</p> : null}
 
-                  {engagements.length ? (
-                    <>
-                      <RailLabel>Engagements</RailLabel>
-                      {engagements.map((e) => (
-                        <RailRow
-                          key={e.id}
-                          href={`/engagements/${e.id}`}
-                          title={e.name}
-                          sub={e.code ?? undefined}
-                          right={<span className={`status-badge ${ENG_STATUS_CLASS[e.status] ?? 'status-on_hold'}`}>{e.status}</span>}
-                        />
-                      ))}
-                    </>
-                  ) : null}
+                  {money ? <AccountMoneyPanel money={money} /> : null}
 
-                  {projects.length ? (
-                    <>
-                      <RailLabel>Projects</RailLabel>
-                      {projects.map((p) => (
-                        <RailRow
-                          key={p.id}
-                          href={`/projects/records/${p.id}`}
-                          title={p.name}
-                          right={<span className="text-xs capitalize text-[color:var(--text-3)]">{p.status.replace(/_/g, ' ')}</span>}
-                        />
-                      ))}
-                    </>
-                  ) : null}
+                  <RailSection
+                    label="Invoices"
+                    action={<Link href={`/invoicing/new?account_id=${account.id}`} className="text-xs font-semibold text-[color:var(--accent-strong)] no-underline">+ New</Link>}
+                    allHref={`/invoicing?account=${account.id}`}
+                    allLabel="Open in Invoicing"
+                    rows={invoices.map((inv) => (
+                      <CompactRow
+                        key={inv.id}
+                        href={`/invoicing/${inv.id}`}
+                        title={inv.number}
+                        sub={fmtShortDate(inv.issueDate)}
+                        amount={formatCurrency(inv.total, inv.currency)}
+                        status={<StatusText tone={INVOICE_TONE[inv.stage]}>{inv.statusLabel}</StatusText>}
+                      />
+                    ))}
+                  />
 
-                  {quotes.length ? (
-                    <>
-                      <RailLabel action={<Link href={`/quotes/new?account_id=${account.id}`} className="text-xs font-semibold text-[color:var(--accent-strong)] no-underline">+ New</Link>}>
-                        Quotes
-                      </RailLabel>
-                      {quotes.map((q) => (
-                        <RailRow
-                          key={q.id}
-                          href={`/quotes/${q.id}`}
-                          title={q.title || q.quote_number}
-                          sub={q.quote_number}
-                          right={
-                            <>
-                              <span className="text-sm font-medium tabular-nums text-[color:var(--text)]">{formatCurrency(q.totals.total, 'GBP')}</span>
-                              <StatusBadge status={q.status} kind="quote" />
-                            </>
-                          }
-                        />
-                      ))}
-                    </>
-                  ) : null}
+                  <RailSection
+                    label="Engagements"
+                    rows={engagements.map((e) => (
+                      <CompactRow
+                        key={e.id}
+                        href={`/engagements/${e.id}`}
+                        title={e.name}
+                        sub={e.code ?? undefined}
+                        status={<StatusText tone={ENG_TONE[e.status] ?? 'grey'}>{e.status}</StatusText>}
+                      />
+                    ))}
+                  />
+
+                  <RailSection
+                    label="Projects"
+                    rows={projects.map((p) => (
+                      <CompactRow
+                        key={p.id}
+                        href={`/projects/records/${p.id}`}
+                        title={p.name}
+                        status={<StatusText tone={PROJECT_TONE[p.status] ?? 'grey'}>{cap(p.status)}</StatusText>}
+                      />
+                    ))}
+                  />
+
+                  <RailSection
+                    label="Quotes"
+                    action={<Link href={`/quotes/new?account_id=${account.id}`} className="text-xs font-semibold text-[color:var(--accent-strong)] no-underline">+ New</Link>}
+                    rows={quotes.map((q) => (
+                      <CompactRow
+                        key={q.id}
+                        href={`/quotes/${q.id}`}
+                        title={q.title || q.quote_number}
+                        sub={q.title ? q.quote_number : undefined}
+                        amount={formatCurrency(q.totals.total, 'GBP')}
+                        status={<StatusText tone={QUOTE_TONE[q.status] ?? 'grey'}>{cap(q.status)}</StatusText>}
+                      />
+                    ))}
+                  />
 
                   <RailLabel>Time</RailLabel>
                   {timeEntries.length ? (
                     <>
-                      <button type="button" className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-control px-2 py-2 text-left transition hover:bg-[var(--surface)]" aria-expanded={showTime} onClick={() => setShowTime((v) => !v)}>
-                        <span className="text-sm text-[color:var(--text)]">
+                      <button type="button" className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-control px-2 py-1 text-left transition hover:bg-[var(--surface)]" aria-expanded={showTime} onClick={() => setShowTime((v) => !v)}>
+                        <span className="text-[13px] text-[color:var(--text)]">
                           <span className="font-semibold tabular-nums">{fmtMinutes(timeTotals.minutes)}</span>
-                          <span className="text-[color:var(--text-3)]"> logged · </span>
-                          <span className="font-semibold tabular-nums">{formatCurrency(timeTotals.amount, 'GBP')}</span>
-                          <span className="text-[color:var(--text-3)]"> billable</span>
+                          <span className="text-[color:var(--text-3)]"> logged</span>
+                          {timeTotals.amount > 0 ? (
+                            <>
+                              <span className="text-[color:var(--text-3)]"> · </span>
+                              <span className="font-semibold tabular-nums">{formatCurrency(Math.round(timeTotals.amount), 'GBP')}</span>
+                              <span className="text-[color:var(--text-3)]"> at hourly rates</span>
+                            </>
+                          ) : null}
+                          {earnedPerHour != null ? (
+                            <>
+                              <span className="text-[color:var(--text-3)]"> · </span>
+                              <span className="font-semibold tabular-nums">{formatCurrency(Math.round(earnedPerHour), 'GBP')}/h</span>
+                              <span className="text-[color:var(--text-3)]"> earned</span>
+                            </>
+                          ) : null}
                         </span>
                         <span className="text-xs text-[color:var(--text-3)]">{showTime ? 'Hide' : 'Entries'}</span>
                       </button>

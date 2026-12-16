@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import AccountDetailClient from '@/components/os/AccountDetailClient'
 import { getAccountById } from '@/lib/db/accounts'
+import { getAccountMoney } from '@/lib/db/account-money'
 import { getActivities } from '@/lib/db/activities'
 import { listProjectsByAccount } from '@/lib/db/projects'
 import { listEngagements } from '@/lib/db/engagements'
@@ -47,7 +48,10 @@ export default async function AccountDetailPage({
         linkedInBridgeLive(supabase as unknown as SupabaseClient).catch(() => false),
       ]).then(([wa, li]) => wa || li),
     ])
-  const settings = await getCompanySettings(supabase).catch(() => null)
+  const [settings, money] = await Promise.all([
+    getCompanySettings(supabase).catch(() => null),
+    getAccountMoney(id, { engagementIds: engagements.map((e) => e.id), projectIds: projects.map((p) => p.id) }, supabase).catch(() => null),
+  ])
 
   if (!account) {
     notFound()
@@ -67,6 +71,7 @@ export default async function AccountDetailPage({
         meetings={meetings}
         whatsappConversations={whatsappConversations}
         whatsAppLive={whatsAppLive}
+        money={money}
         engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status, code: e.code ?? null }))}
         driveEnabled={driveConfigured()}
         selfEmail={user?.email ?? ''}

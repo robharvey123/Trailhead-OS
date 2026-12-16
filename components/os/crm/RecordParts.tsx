@@ -103,7 +103,7 @@ export function FactRow({ label, children }: { label: string; children: ReactNod
 /** Tiny sub-heading inside a rail card. */
 export function RailLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-1 mt-4 flex items-center justify-between gap-2 first:mt-0">
+    <div className="mb-0.5 mt-3 flex items-center justify-between gap-2 first:mt-0">
       <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[color:var(--text-3)]">{children}</p>
       {action}
     </div>
@@ -123,6 +123,79 @@ export function RailRow({ href, title, sub, right }: { href?: string; title: Rea
   )
   const cls = 'flex items-center gap-3 rounded-control px-2 py-2 -mx-2 no-underline transition hover:bg-[var(--surface)]'
   return href ? <Link href={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>
+}
+
+export type StatusTone = 'green' | 'red' | 'amber' | 'blue' | 'grey'
+
+const TONE_CLASS: Record<StatusTone, string> = {
+  green: 'text-[color:var(--green-strong)]',
+  red: 'text-[color:var(--red-strong)]',
+  amber: 'text-[color:var(--amber-strong)]',
+  blue: 'text-[color:var(--accent-strong)]',
+  grey: 'text-[color:var(--text-3)]',
+}
+
+/** Small coloured dot and label: a status that takes a fraction of a pill's room. */
+export function StatusText({ tone, children }: { tone: StatusTone; children: ReactNode }) {
+  return (
+    <span className={`inline-flex w-[4.75rem] shrink-0 items-center gap-1.5 text-[11px] font-semibold ${TONE_CLASS[tone]}`}>
+      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+      <span className="truncate">{children}</span>
+    </span>
+  )
+}
+
+/** One tight single-line row: title, a muted reference beside it, then amount and status. */
+export function CompactRow({ href, title, sub, amount, status }: { href?: string; title: ReactNode; sub?: ReactNode; amount?: ReactNode; status?: ReactNode }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-[color:var(--text)]">
+        {title}
+        {sub ? <span className="ml-1.5 text-xs text-[color:var(--text-3)]">{sub}</span> : null}
+      </span>
+      {amount != null ? <span className="shrink-0 text-[13px] font-medium tabular-nums text-[color:var(--text)]">{amount}</span> : null}
+      {status}
+    </>
+  )
+  const cls = '-mx-2 flex items-center gap-2.5 rounded-control px-2 py-1 no-underline transition hover:bg-[var(--surface)]'
+  return href ? <Link href={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>
+}
+
+/**
+ * A labelled rail section that shows the latest few rows and a Show all
+ * toggle for the rest, so a long client history doesn't push everything else
+ * off the screen.
+ */
+export function RailSection({ label, action, rows, limit = 3, allHref, allLabel }: {
+  label: ReactNode
+  action?: ReactNode
+  rows: ReactNode[]
+  limit?: number
+  /** Optional page with the full list, linked once the section is expanded. */
+  allHref?: string
+  allLabel?: string
+}) {
+  const [open, setOpen] = useState(false)
+  if (!rows.length) return null
+  const hidden = rows.length - limit
+  return (
+    <>
+      <RailLabel action={action}>{label}</RailLabel>
+      <div>{open || hidden <= 0 ? rows : rows.slice(0, limit)}</div>
+      {hidden > 0 ? (
+        <div className="mt-0.5 flex items-center gap-3 text-xs">
+          <button type="button" className="font-semibold text-[color:var(--accent-strong)]" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {open ? 'Show less' : `Show all ${rows.length}`}
+          </button>
+          {open && allHref ? (
+            <Link href={allHref} className="text-[color:var(--text-3)] no-underline hover:text-[color:var(--accent-strong)]">
+              {allLabel ?? 'Open list'}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  )
 }
 
 /** Notes box that saves when it loses focus. */
