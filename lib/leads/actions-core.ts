@@ -43,7 +43,11 @@ export type LeadInboxData = {
   isAdmin: boolean
   /** Product enquiries from people already in the CRM (logged on their record, not queued). */
   known: KnownEnquiry[]
+  /** Every product enquiry behind each lead, oldest first (one person can ask about several products). */
+  history: Record<string, LeadEnquiry[]>
 }
+
+export type LeadEnquiry = { product_slug: string; kind: string; received_at: string; message: string | null }
 
 export type KnownEnquiry = {
   id: string
@@ -119,6 +123,22 @@ export async function loadLeadInbox(): Promise<LeadInboxData> {
     for (const c of data ?? []) contactNames[c.id as string] = c.name as string
   }
   const known: KnownEnquiry[] = knownRows.map((k) => ({ ...k, contact_name: k.contact_id ? contactNames[k.contact_id] ?? null : null }))
+
+  const history: Record<string, LeadEnquiry[]> = {}
+  const leadIds = ((pending.data ?? []) as unknown as LeadCandidate[]).map((l) => l.id)
+  if (leadIds.length) {
+    // Service role: a seat may see a lead whose earlier enquiries were for another product.
+    const { data } = await admin()
+      .from('product_enquiries')
+      .select('lead_candidate_id, product_slug, kind, received_at, message')
+      .in('lead_candidate_id', leadIds)
+      .order('received_at', { ascending: true })
+      .limit(1000)
+    for (const r of data ?? []) {
+      const id = r.lead_candidate_id as string
+      ;(history[id] ??= []).push({ product_slug: r.product_slug as string, kind: r.kind as string, received_at: r.received_at as string, message: (r.message as string | null) ?? null })
+    }
+  }
   if (pending.error) throw new Error(pending.error.message)
   const rows = [...(pending.data ?? []), ...(decided.data ?? [])] as unknown as LeadCandidate[]
   const accountIds = [...new Set(rows.flatMap((r) => [r.existing_account_id, r.account_id]).filter((x): x is string => !!x))]
@@ -151,6 +171,7 @@ export async function loadLeadInbox(): Promise<LeadInboxData> {
     me: profile.id,
     isAdmin,
     known,
+    history,
   }
 }
 

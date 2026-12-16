@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import PageHeader from '@/components/ui/PageHeader'
 import { linkedInSearchUrl } from '@/lib/leads/detect'
-import { ENQUIRY_KIND_LABEL, fieldLabel, fieldText, type EnquiryKind } from '@/lib/leads/product-intake'
-import type { ActionResult, KnownEnquiry, LeadInboxData } from '@/lib/leads/actions-core'
+import { ENQUIRY_KIND_LABEL, fieldLabel, fieldText, leadProducts, type EnquiryKind } from '@/lib/leads/product-intake'
+import type { ActionResult, KnownEnquiry, LeadEnquiry, LeadInboxData } from '@/lib/leads/actions-core'
 import type { ApproveEdits, DismissScope, LeadCandidate, LeadSource } from '@/lib/leads/service'
 
 type Actions = {
@@ -76,11 +76,13 @@ function LeadCard({
   team,
   me,
   focused,
+  history,
   accountName,
   actions,
   onDone,
 }: {
   lead: LeadCandidate
+  history: LeadEnquiry[]
   products: LeadInboxData['products']
   team: Team
   me: string
@@ -105,7 +107,9 @@ function LeadCard({
   })
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
-  const product = products.find((p) => p.slug === lead.product_slug)
+  const leadProductList = leadProducts(lead, history)
+    .map((slug) => products.find((p) => p.slug === slug))
+    .filter((p): p is LeadInboxData['products'][number] => !!p)
   const name = lead.name ?? lead.source_name
   const search = linkedInSearchUrl(name, lead.is_free_mail ? lead.source_company : lead.company_name)
   const companyKnown = !!(lead.company_name || form.company_name)
@@ -173,7 +177,11 @@ function LeadCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[15px] font-semibold text-[color:var(--text)]">{name ?? lead.email}</h3>
-            {product ? <span className={`tag-chip ${PRODUCT_TONE[product.slug] ?? 'green'}`}>{product.label}</span> : null}
+            {leadProductList.map((p) => (
+              <span key={p.slug} className={`tag-chip ${PRODUCT_TONE[p.slug] ?? 'green'}`}>
+                {p.label}
+              </span>
+            ))}
             <span className="tag-chip grey">{kind ?? SOURCE_LABEL[lead.source]}</span>
             {lead.message_count > 1 ? <span className="tag-chip grey">{lead.message_count} messages</span> : null}
           </div>
@@ -197,6 +205,23 @@ function LeadCard({
           {lead.subject ? <div className="font-semibold text-[color:var(--text)]">{lead.subject}</div> : null}
           {lead.snippet ? <div className="line-clamp-3 whitespace-pre-line">{lead.snippet}</div> : null}
         </blockquote>
+      ) : null}
+
+      {history.length > 1 ? (
+        <ol className="mt-3 space-y-1 text-sm" aria-label="Every enquiry from this person">
+          {history.map((h, i) => {
+            const p = products.find((x) => x.slug === h.product_slug)
+            const k = h.kind in ENQUIRY_KIND_LABEL ? ENQUIRY_KIND_LABEL[h.kind as EnquiryKind] : 'Enquiry'
+            return (
+              <li key={`${h.received_at}-${i}`} className="flex flex-wrap items-baseline gap-2">
+                <span className="td-num w-16 flex-shrink-0">{when(h.received_at)}</span>
+                <span className="font-medium text-[color:var(--text)]">{p?.label ?? h.product_slug}</span>
+                <span className="text-[color:var(--text-2)]">{k.toLowerCase()}</span>
+                {h.message ? <span className="min-w-0 flex-1 truncate text-[color:var(--text-3)]">{h.message}</span> : null}
+              </li>
+            )
+          })}
+        </ol>
       ) : null}
 
       {fields.length ? (
@@ -489,11 +514,12 @@ export default function LeadInboxClient({
   const [mine, setMine] = useState(false)
 
   const open = useMemo(() => data.pending.filter((l) => !gone.has(l.id)), [data.pending, gone])
-  const matches = (l: LeadCandidate) =>
-    (product === 'all' || (product === 'none' ? !l.product_slug : l.product_slug === product)) && (!mine || l.assigned_to === data.me)
+  const inProduct = (l: LeadCandidate, slug: string) =>
+    slug === 'none' ? leadProducts(l, data.history[l.id]).length === 0 : leadProducts(l, data.history[l.id]).includes(slug)
+  const matches = (l: LeadCandidate) => (product === 'all' || inProduct(l, product)) && (!mine || l.assigned_to === data.me)
   const pending = open.filter(matches)
   const decided = data.decided.filter(matches)
-  const countFor = (slug: string) => open.filter((l) => (slug === 'none' ? !l.product_slug : l.product_slug === slug)).length
+  const countFor = (slug: string) => open.filter((l) => inProduct(l, slug)).length
   // Known contacts are not "mine" or anyone's lead, so the Mine filter hides them.
   const known = mine ? [] : data.known.filter((k) => product === 'all' || k.product_slug === product)
   const mineCount = open.filter((l) => l.assigned_to === data.me).length
@@ -609,6 +635,7 @@ export default function LeadInboxClient({
                 team={data.team}
                 me={data.me}
                 focused={lead.id === focusLeadId}
+                history={data.history[lead.id] ?? []}
                 accountName={lead.existing_account_id ? data.accounts[lead.existing_account_id] ?? null : null}
                 actions={actions}
                 onDone={onDone}
