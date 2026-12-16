@@ -144,7 +144,9 @@ export default function MeetingPanel({
             ) : (
               <p className="text-sm text-[var(--text-2)]">
                 {isMeet
-                  ? 'No Gemini notes yet. They appear here once Google makes them.'
+                  ? m.artifacts_final
+                    ? 'Google made no Gemini notes for this call.'
+                    : 'No Gemini notes yet. They appear here once Google makes them.'
                   : m.source === 'trailhead_call'
                     ? 'No notes were made for this call.'
                     : 'No summary was generated for this meeting.'}

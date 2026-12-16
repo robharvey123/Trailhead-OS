@@ -545,7 +545,7 @@ function describe(item: FeedItem): { title: string; meta: ReactNode[]; snippet?:
       if (d) meta.push(d)
       if (m.attendees.length) meta.push(`${m.attendees.length} attendee${m.attendees.length === 1 ? '' : 's'}`)
       if (m.openActions > 0) meta.push(<Badge key="a" tone="amber">{m.openActions} action{m.openActions === 1 ? '' : 's'} to triage</Badge>)
-      const snippet = mdSnippet(m.summary_md) || (m.source === 'google_meet' && !m.artifacts_final ? 'Waiting on Gemini notes from Google.' : undefined)
+      const snippet = mdSnippet(m.summary_md) || (m.source === 'google_meet' ? (m.artifacts_final ? 'No Gemini notes from Google for this call.' : 'Waiting on Gemini notes from Google.') : undefined)
       return { title: m.title || 'Untitled meeting', meta, snippet }
     }
     case 'meet_note': {
