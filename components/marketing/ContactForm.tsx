@@ -74,6 +74,10 @@ export default function ContactForm({ track }: { track?: ContactTrack }) {
       }
 
       setSuccess(true)
+      // GA4 key event for Growth > Visitors. Only on a successful submit, and
+      // only where the marketing layout loaded the GA4 tag.
+      const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag
+      gtag?.('event', 'generate_lead', { form: 'contact', interest, track })
     } catch (submitError) {
       setError(
         submitError instanceof Error

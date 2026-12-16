@@ -85,7 +85,7 @@ export interface LeadsCount {
  * Enquiries that reached the OS from a site's forms over the same windows as
  * GA4, so GA4's key events can be checked against what actually arrived.
  * Product sites post to product_enquiries (PR 157); trailheadholdings.uk's
- * discovery form writes to enquiries.
+ * contact and discovery forms write to enquiries.
  */
 export async function getLeadsForSite(
   supabase: SupabaseClient,
@@ -115,7 +115,7 @@ export async function getLeadsForSite(
   return {
     current: cur,
     prior: pri,
-    label: slug ? 'Enquiries in Leads' : 'Discovery form enquiries',
+    label: slug ? 'Enquiries in Leads' : 'Website enquiries',
     href: slug ? '/crm/leads' : '/enquiries',
     since,
   }
