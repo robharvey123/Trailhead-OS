@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import PageHeader from '@/components/ui/PageHeader'
 import { linkedInSearchUrl } from '@/lib/leads/detect'
 import { ENQUIRY_KIND_LABEL, fieldLabel, fieldText, type EnquiryKind } from '@/lib/leads/product-intake'
-import type { ActionResult, LeadInboxData } from '@/lib/leads/actions-core'
+import type { ActionResult, KnownEnquiry, LeadInboxData } from '@/lib/leads/actions-core'
 import type { ApproveEdits, DismissScope, LeadCandidate, LeadSource } from '@/lib/leads/service'
 
 type Actions = {
@@ -357,6 +357,60 @@ function LeadCard({
   )
 }
 
+function KnownEnquiries({ items, products, contactHref }: { items: KnownEnquiry[]; products: LeadInboxData['products']; contactHref: string }) {
+  const [all, setAll] = useState(false)
+  if (items.length === 0) return null
+  const shown = all ? items : items.slice(0, 4)
+  return (
+    <section className="os-card p-0" aria-label="Enquiries from people already in the CRM">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-2.5">
+        <h2 className="text-sm font-semibold text-[color:var(--text)]">From people already in the CRM ({items.length})</h2>
+        <span className="td-num">Logged on their record, last 30 days</span>
+      </div>
+      <ul className="divide-y divide-[var(--border)]">
+        {shown.map((k) => {
+          const product = products.find((p) => p.slug === k.product_slug)
+          const kind = k.kind in ENQUIRY_KIND_LABEL ? ENQUIRY_KIND_LABEL[k.kind as EnquiryKind] : 'Enquiry'
+          const said = k.message ?? Object.entries(k.fields ?? {}).filter(([, v]) => fieldText(v)).map(([f, v]) => `${fieldLabel(f)}: ${fieldText(v)}`).join(' · ')
+          return (
+            <li key={k.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {product ? <span className={`tag-chip ${PRODUCT_TONE[product.slug] ?? 'green'}`}>{product.label}</span> : null}
+                  <span className="tag-chip grey">{kind}</span>
+                  <span className="font-semibold text-[color:var(--text)]">{k.contact_name ?? k.name ?? k.email}</span>
+                  {k.organisation ? <span className="text-[color:var(--text-2)]">{k.organisation}</span> : null}
+                  <span className="td-num">{when(k.received_at)}</span>
+                </div>
+                {said ? <p className="mt-0.5 line-clamp-2 text-[color:var(--text-2)]">{said}</p> : null}
+              </div>
+              <div className="flex items-center gap-2">
+                {k.phone ? (
+                  <a href={`tel:${k.phone}`} className="btn btn-ghost btn-sm">
+                    Call
+                  </a>
+                ) : null}
+                {k.contact_id ? (
+                  <Link href={`${contactHref}/${k.contact_id}`} className="btn btn-ghost btn-sm">
+                    Open contact
+                  </Link>
+                ) : null}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {items.length > 4 ? (
+        <div className="border-t border-[var(--border)] px-4 py-2">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAll((v) => !v)}>
+            {all ? 'Show fewer' : `Show all ${items.length}`}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 function RoutingPanel({ data, actions, onSaved }: { data: LeadInboxData; actions: Actions; onSaved: (m: string) => void }) {
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
@@ -440,6 +494,8 @@ export default function LeadInboxClient({
   const pending = open.filter(matches)
   const decided = data.decided.filter(matches)
   const countFor = (slug: string) => open.filter((l) => (slug === 'none' ? !l.product_slug : l.product_slug === slug)).length
+  // Known contacts are not "mine" or anyone's lead, so the Mine filter hides them.
+  const known = mine ? [] : data.known.filter((k) => product === 'all' || k.product_slug === product)
   const mineCount = open.filter((l) => l.assigned_to === data.me).length
 
   useEffect(() => {
@@ -530,6 +586,8 @@ export default function LeadInboxClient({
           </button>
         </div>
       ) : null}
+
+      {tab === 'pending' ? <KnownEnquiries items={known} products={data.products} contactHref={contactHref} /> : null}
 
       {tab === 'pending' ? (
         pending.length === 0 ? (

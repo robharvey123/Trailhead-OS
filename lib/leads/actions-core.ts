@@ -41,6 +41,23 @@ export type LeadInboxData = {
   owners: Record<string, string | null>
   me: string
   isAdmin: boolean
+  /** Product enquiries from people already in the CRM (logged on their record, not queued). */
+  known: KnownEnquiry[]
+}
+
+export type KnownEnquiry = {
+  id: string
+  product_slug: string
+  kind: string
+  name: string | null
+  email: string | null
+  phone: string | null
+  organisation: string | null
+  message: string | null
+  fields: Record<string, string | number | boolean | null | string[]> | null
+  received_at: string
+  contact_id: string | null
+  contact_name: string | null
 }
 
 async function loadTeam(): Promise<{ team: LeadInboxData['team']; owners: LeadInboxData['owners'] }> {
@@ -81,12 +98,27 @@ const admin = () => createAdminClient() as unknown as SupabaseClient
 
 export async function loadLeadInbox(): Promise<LeadInboxData> {
   const { supabase, isAdmin, profile } = await caller()
-  const [pending, decided, products, people] = await Promise.all([
+  const [pending, decided, products, people, knownRes] = await Promise.all([
     supabase.from('lead_candidates').select(LEAD_SELECT).eq('status', 'pending').order('last_seen_at', { ascending: false }).limit(200),
     supabase.from('lead_candidates').select(LEAD_SELECT).neq('status', 'pending').order('decided_at', { ascending: false, nullsFirst: false }).limit(50),
     supabase.from('team_products').select('slug, label').order('sort_order'),
     loadTeam().catch(() => ({ team: [], owners: {} })),
+    supabase
+      .from('product_enquiries')
+      .select('id, product_slug, kind, name, email, phone, organisation, message, fields, received_at, contact_id')
+      .eq('outcome', 'existing_contact')
+      .gte('received_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
+      .order('received_at', { ascending: false })
+      .limit(50),
   ])
+  const knownRows = (knownRes.error ? [] : knownRes.data ?? []) as Array<Omit<KnownEnquiry, 'contact_name'>>
+  const contactIds = [...new Set(knownRows.map((k) => k.contact_id).filter((x): x is string => !!x))]
+  const contactNames: Record<string, string> = {}
+  if (contactIds.length) {
+    const { data } = await admin().from('contacts').select('id, name').in('id', contactIds)
+    for (const c of data ?? []) contactNames[c.id as string] = c.name as string
+  }
+  const known: KnownEnquiry[] = knownRows.map((k) => ({ ...k, contact_name: k.contact_id ? contactNames[k.contact_id] ?? null : null }))
   if (pending.error) throw new Error(pending.error.message)
   const rows = [...(pending.data ?? []), ...(decided.data ?? [])] as unknown as LeadCandidate[]
   const accountIds = [...new Set(rows.flatMap((r) => [r.existing_account_id, r.account_id]).filter((x): x is string => !!x))]
@@ -118,6 +150,7 @@ export async function loadLeadInbox(): Promise<LeadInboxData> {
     owners: people.owners,
     me: profile.id,
     isAdmin,
+    known,
   }
 }
 
