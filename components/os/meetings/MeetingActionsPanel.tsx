@@ -28,6 +28,8 @@ export default function MeetingActionsPanel({
   people,
   readOnly = false,
   filedOn,
+  onChanged,
+  bare = false,
 }: {
   meetingId: string
   actions: ActionRow[]
@@ -35,6 +37,10 @@ export default function MeetingActionsPanel({
   readOnly?: boolean
   /** Where the tasks will land, shown above the button. */
   filedOn: string | null
+  /** Called after an action is saved, for hosts that hold their own copy (the meeting slide-over). */
+  onChanged?: () => void
+  /** Drop the card frame when sitting inside another panel. */
+  bare?: boolean
 }) {
   const router = useRouter()
   const open = actions.filter((a) => a.status === 'open')
@@ -50,7 +56,10 @@ export default function MeetingActionsPanel({
     startTransition(async () => {
       const res = await updateMeetingAction(id, p)
       if (res.error) setError(res.error)
-      else router.refresh()
+      else {
+        onChanged?.()
+        router.refresh()
+      }
     })
   }
 
@@ -62,6 +71,7 @@ export default function MeetingActionsPanel({
       const res = await createTasksFromMeetingActions(meetingId, ids)
       if (res.error) setError(res.error)
       else setNotice(`${res.created} task${res.created === 1 ? '' : 's'} created.`)
+      onChanged?.()
       router.refresh()
     })
   }
@@ -71,7 +81,7 @@ export default function MeetingActionsPanel({
   const pickedCount = open.filter((a) => picked.has(a.id)).length
 
   return (
-    <div className="os-card p-6">
+    <div className={bare ? '' : 'os-card p-6'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="os-label">Action items</h2>

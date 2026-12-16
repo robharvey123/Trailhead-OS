@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getMeeting, listMeetingActions, type MeetingAction, type MeetingWithRelations } from '@/lib/db/meetings'
 
 // Manual meeting ↔ account / contact linking. Runs as the signed-in user, so the
 // join tables' "authenticated full access" RLS is the authorisation boundary. Each
@@ -230,4 +231,53 @@ export async function createTasksFromMeetingActions(
   revalidatePath('/crm/meetings')
   revalidatePath('/tasks')
   return { created }
+}
+
+export interface MeetingPanelData {
+  meeting: MeetingWithRelations
+  actions: Array<MeetingAction & { taskHref: string | null }>
+  people: Array<{ id: string; name: string }>
+  /** Attendee email (lower case) to contact, for linking chips. */
+  contactsByEmail: Record<string, { id: string; name: string }>
+  calendarLink: string | null
+}
+
+/**
+ * Everything the meeting slide-over on contact and account pages shows: the
+ * full notes, transcript, actions and links. Runs as the signed-in user, so
+ * RLS decides what a team seat may open.
+ */
+export async function getMeetingPanel(meetingId: string): Promise<{ data?: MeetingPanelData; error?: string }> {
+  const supabase = await createClient()
+  const meeting = await getMeeting(meetingId, supabase).catch(() => null)
+  if (!meeting) return { error: 'This meeting could not be found.' }
+
+  const [actions, { data: peopleRows }, { data: contactRows }, { data: event }] = await Promise.all([
+    listMeetingActions(meetingId, supabase).catch(() => [] as MeetingAction[]),
+    supabase.from('people').select('id, full_name').eq('is_active', true).order('full_name'),
+    meeting.contactIds.length
+      ? supabase.from('contacts').select('id, name, email').in('id', meeting.contactIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; name: string; email: string | null }> }),
+    meeting.calendar_event_id
+      ? supabase.from('calendar_events').select('html_link').eq('id', meeting.calendar_event_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
+
+  const contactsByEmail: Record<string, { id: string; name: string }> = {}
+  for (const c of (contactRows ?? []) as Array<{ id: string; name: string; email: string | null }>) {
+    if (c.email) contactsByEmail[c.email.trim().toLowerCase()] = { id: c.id, name: c.name }
+  }
+
+  return {
+    data: {
+      meeting,
+      actions: actions.map((a) => ({
+        ...a,
+        taskHref: a.task_id && meeting.project_id ? `/projects/records/${meeting.project_id}/tasks/${a.task_id}` : null,
+      })),
+      people: ((peopleRows ?? []) as Array<{ id: string; full_name: string }>).map((p) => ({ id: p.id, name: p.full_name })),
+      contactsByEmail,
+      calendarLink: ((event as { html_link?: string | null } | null)?.html_link as string | null | undefined) ?? null,
+    },
+  }
 }

@@ -9,6 +9,7 @@ import MeetingNoteRematch from '../MeetingNoteRematch'
 import WhatsAppImportModal from '../WhatsAppImportModal'
 import { ConversationPanel } from '../WhatsAppTimeline'
 import ThreadPanel from '../inbox/ThreadPanel'
+import MeetingPanel from '../meetings/MeetingPanel'
 import { useLiveWhatsApp } from '@/lib/messaging/use-live-whatsapp'
 import { MEETING_SOURCE_LABELS, fmtDuration } from '@/lib/meetings/view'
 import {
@@ -107,6 +108,7 @@ export default function ActivityFeed({
   const [importOpen, setImportOpen] = useState(false)
   const [askFollowUp, setAskFollowUp] = useState(false)
   const [openEmail, setOpenEmail] = useState<{ id: string; subject: string; unread: boolean } | null>(null)
+  const [openMeeting, setOpenMeeting] = useState<Extract<FeedItem, { kind: 'meeting' }>['data'] | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -242,6 +244,7 @@ export default function ActivityFeed({
                     last={idx === b.items.length - 1}
                     onDelete={() => void deleteTouchpoint(item)}
                     onOpenEmail={item.kind === 'email' ? () => setOpenEmail({ id: item.data.gmail_thread_id, subject: item.data.subject, unread: item.data.is_unread }) : undefined}
+                    onOpenMeeting={item.kind === 'meeting' ? () => setOpenMeeting(item.data) : undefined}
                   />
                 ))}
               </ol>
@@ -263,6 +266,9 @@ export default function ActivityFeed({
           onClose={() => setImportOpen(false)}
           onImported={() => router.refresh()}
         />
+      ) : null}
+      {openMeeting ? (
+        <MeetingPanel meeting={openMeeting} onClose={() => setOpenMeeting(null)} onChanged={() => router.refresh()} />
       ) : null}
       {openEmail ? (
         <ThreadPanel
@@ -426,7 +432,19 @@ function QuickLog({
   )
 }
 
-function FeedRow({ item, last, onDelete, onOpenEmail }: { item: FeedItem; last: boolean; onDelete: () => void; onOpenEmail?: () => void }) {
+function FeedRow({
+  item,
+  last,
+  onDelete,
+  onOpenEmail,
+  onOpenMeeting,
+}: {
+  item: FeedItem
+  last: boolean
+  onDelete: () => void
+  onOpenEmail?: () => void
+  onOpenMeeting?: () => void
+}) {
   const [open, setOpen] = useState(false)
   const v = describe(item)
   const expandable = Boolean(v.detail) || item.kind === 'touchpoint'
@@ -460,8 +478,8 @@ function FeedRow({ item, last, onDelete, onOpenEmail }: { item: FeedItem; last: 
         <GroupIcon group={item.group} />
       </span>
       <div className="min-w-0 flex-1 rounded-control px-2 py-1.5 transition hover:bg-[var(--surface)] -mx-2 -my-1">
-        {onOpenEmail ? (
-          <button type="button" className="block w-full text-left" aria-haspopup="dialog" onClick={onOpenEmail}>{head}</button>
+        {onOpenEmail || onOpenMeeting ? (
+          <button type="button" className="block w-full text-left" aria-haspopup="dialog" onClick={onOpenEmail ?? onOpenMeeting}>{head}</button>
         ) : v.href ? (
           <Link href={v.href} className="block text-inherit no-underline">{head}</Link>
         ) : expandable ? (
@@ -522,11 +540,13 @@ function describe(item: FeedItem): { title: string; meta: ReactNode[]; snippet?:
     case 'meeting': {
       const m = item.data
       const meta: ReactNode[] = [MEETING_SOURCE_LABELS[m.source] ?? m.source]
+      if (m.link === 'account') meta.push('via account')
       const d = fmtDuration(m.duration_seconds)
       if (d) meta.push(d)
       if (m.attendees.length) meta.push(`${m.attendees.length} attendee${m.attendees.length === 1 ? '' : 's'}`)
       if (m.openActions > 0) meta.push(<Badge key="a" tone="amber">{m.openActions} action{m.openActions === 1 ? '' : 's'} to triage</Badge>)
-      return { title: m.title || 'Untitled meeting', meta, snippet: mdSnippet(m.summary_md) || undefined, href: `/crm/meetings/${m.id}` }
+      const snippet = mdSnippet(m.summary_md) || (m.source === 'google_meet' && !m.artifacts_final ? 'Waiting on Gemini notes from Google.' : undefined)
+      return { title: m.title || 'Untitled meeting', meta, snippet }
     }
     case 'meet_note': {
       const n = item.data

@@ -18,13 +18,21 @@ describe('buildFeed', () => {
 
   it('hides a Gemini note when the same Google Meet is already a meeting', () => {
     const feed = buildFeed({
-      meetings: [{ id: 'm1', source: 'google_meet', meeting_date: '2026-12-10T10:00:00Z', created_at: '2026-12-10T10:00:00Z' } as MeetingWithRelations],
+      meetings: [{ id: 'm1', source: 'google_meet', summary_md: '## Summary\nAgreed', meeting_date: '2026-12-10T10:00:00Z', created_at: '2026-12-10T10:00:00Z' } as MeetingWithRelations],
       meetingNotes: [
         { id: 'n1', occurred_at: '2026-12-10T10:20:00Z' } as MeetingNoteWithRelations,
         { id: 'n2', occurred_at: '2026-12-01T10:00:00Z' } as MeetingNoteWithRelations,
       ],
     })
     expect(feed.map((i) => i.id)).toEqual(['mtg-m1', 'mn-n2'])
+  })
+
+  it('keeps the Gemini note while the Meet is still waiting on its notes', () => {
+    const feed = buildFeed({
+      meetings: [{ id: 'm1', source: 'google_meet', summary_md: null, meeting_date: '2026-12-10T10:00:00Z', created_at: '2026-12-10T10:00:00Z' } as MeetingWithRelations],
+      meetingNotes: [{ id: 'n1', occurred_at: '2026-12-10T10:20:00Z' } as MeetingNoteWithRelations],
+    })
+    expect(feed.map((i) => i.id)).toEqual(['mn-n1', 'mtg-m1'])
   })
 })
 
