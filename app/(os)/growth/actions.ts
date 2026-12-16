@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/roles'
 import { createSeoSite, getSeoSiteById } from '@/lib/db/growth'
 import { recordGscError, syncSiteGsc } from '@/lib/growth/gsc'
+import { parsePropertyId, recordGa4Error, syncSiteGa4 } from '@/lib/growth/ga4'
 import { requestKeywordIdeas } from '@/lib/growth/keywords'
 
 function errMessage(err: unknown): string {
@@ -106,9 +107,16 @@ export async function updateSeoSiteAction(siteId: string, formData: FormData) {
     const before = await getSeoSiteById(siteId)
     const brandVoiceChanged = (before?.brand_voice ?? null) !== nextBrandVoice
 
+    const ga4Raw = String(formData.get('ga4_property_id') ?? '').trim()
+    const ga4PropertyId = parsePropertyId(ga4Raw)
+    if (ga4Raw && !ga4PropertyId) {
+      throw new Error('The GA4 property ID is the number in GA4 Admin, Property details (for example 412345678)')
+    }
+
     await updateSeoSite(siteId, {
       name: String(formData.get('name') ?? '').trim(),
       gsc_property: String(formData.get('gsc_property') ?? '').trim() || null,
+      ga4_property_id: ga4PropertyId,
       workstream_id: String(formData.get('workstream_id') ?? '') || null,
       client_account_id: clientAccountId,
       brand_voice: nextBrandVoice,
@@ -147,6 +155,31 @@ export async function syncGscNowAction(siteId: string) {
     if (err && typeof err === 'object' && 'digest' in err) throw err
     await recordGscError(siteId, errMessage(err))
     revalidatePath('/growth')
+    redirect(`/growth/${siteId}?error=${encodeURIComponent(errMessage(err))}`)
+  }
+}
+
+export async function syncGa4NowAction(siteId: string) {
+  await requireAdmin()
+
+  const site = await getSeoSiteById(siteId)
+  if (!site) redirect('/growth')
+
+  try {
+    const result = await syncSiteGa4(site)
+    revalidatePath('/growth/visitors')
+    revalidatePath(`/growth/${siteId}`)
+    redirect(
+      `/growth/${siteId}?notice=${encodeURIComponent(
+        result
+          ? `Google Analytics updated from property ${result.property}`
+          : 'No Google Analytics property is linked to this site yet. See the steps under Visitors.'
+      )}`
+    )
+  } catch (err) {
+    if (err && typeof err === 'object' && 'digest' in err) throw err
+    await recordGa4Error(siteId, errMessage(err))
+    revalidatePath(`/growth/${siteId}`)
     redirect(`/growth/${siteId}?error=${encodeURIComponent(errMessage(err))}`)
   }
 }

@@ -74,6 +74,19 @@ export default async function GrowthSiteSettingsPage({
           />
         </label>
         <label className="block text-sm">
+          <span className="field-label">Google Analytics (GA4) property ID</span>
+          <input
+            name="ga4_property_id"
+            defaultValue={site.ga4_property_id ?? ''}
+            placeholder="Leave blank to find it from the domain"
+            inputMode="numeric"
+            className={`mt-1.5 ${INPUT_CLASS}`}
+          />
+          <span className="mt-1 block text-xs text-[color:var(--text-3)]">
+            The number in GA4 Admin, Property details. Blank is fine: the nightly sync finds the property whose web stream matches this domain.
+          </span>
+        </label>
+        <label className="block text-sm">
           <span className="field-label">Workstream</span>
           <select
             name="workstream_id"
