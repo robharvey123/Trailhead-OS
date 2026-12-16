@@ -1,9 +1,7 @@
 import Link from 'next/link'
-import FreeAgentSettings from '@/components/os/FreeAgentSettings'
 import SectionHeading from '@/components/os/settings/SectionHeading'
 import SettingsCard, { SettingsPill, type SettingsTone } from '@/components/os/settings/SettingsCard'
 import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
-import { getFreeAgentStatus } from '@/lib/freeagent/client'
 import { gocardlessConfigured, gocardlessEnvironment } from '@/lib/gocardless/client'
 import { revolutIsSandbox } from '@/lib/revolut/client'
 import { getRevolutStatus } from '@/lib/revolut/sync'
@@ -110,14 +108,12 @@ export default async function IntegrationsSettingsPage() {
   let drive: DriveStatus | null = null
   let legacyUploads = 0
   let driveFolders = 0
-  let freeAgent: Awaited<ReturnType<typeof getFreeAgentStatus>> | null = null
   let revolut: Status | null = null
   let stripe: Status | null = null
   let directDebit: Status | null = null
   if (isAdmin) {
     const service = createServiceClient()
-    const [fa, rv, st, dr, legacy, folders] = await Promise.all([
-      getFreeAgentStatus().catch(() => null),
+    const [rv, st, dr, legacy, folders] = await Promise.all([
       getRevolutStatus().catch(() => null),
       stripeStatus(),
       getDriveStatus().catch((err): DriveStatus => ({ state: 'error', message: err instanceof Error ? err.message : 'Drive check failed', serviceAccount: null, sharedDriveId: null })),
@@ -127,7 +123,6 @@ export default async function IntegrationsSettingsPage() {
     drive = dr
     legacyUploads = legacy
     driveFolders = folders
-    freeAgent = fa
     stripe = st
     revolut = !rv?.configured
       ? { tone: 'grey', text: 'Not set up' }
@@ -248,20 +243,6 @@ export default async function IntegrationsSettingsPage() {
             </Link>
           }
         />
-      ) : null}
-
-      {isAdmin && freeAgent ? (
-        <SettingsCard
-          title="FreeAgent"
-          description="Pushes Trailhead OS invoices into FreeAgent as drafts while Books takes over."
-          status={
-            <SettingsPill tone={freeAgent.connected ? 'green' : freeAgent.configured ? 'amber' : 'grey'}>
-              {freeAgent.connected ? 'Connected' : freeAgent.configured ? 'Not connected' : 'Not set up'}
-            </SettingsPill>
-          }
-        >
-          <FreeAgentSettings connected={freeAgent.connected} connectedAt={freeAgent.connectedAt} configured={freeAgent.configured} />
-        </SettingsCard>
       ) : null}
 
       {isAdmin && stripe ? (

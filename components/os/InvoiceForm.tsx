@@ -39,6 +39,11 @@ function createEmptyLineItem(): LineItem {
   }
 }
 
+/** The account's accounts contact, who invoices go to by default. */
+function accountsContactOf(account: Account | null, contacts: Contact[]) {
+  return account?.accounts_contact_id ? contacts.find((c) => c.id === account.accounts_contact_id) ?? null : null
+}
+
 function getContactLabel(contact: Contact) {
   return contact.company ? `${contact.name}, ${contact.company}` : contact.name
 }
@@ -135,7 +140,11 @@ export default function InvoiceForm({
   const initialContact =
     contacts.find((contact) => contact.id === initialInvoice?.contact_id) ?? createEmptyContact()
   const initialAccount = accounts.find((account) => account.id === (initialInvoice?.account_id ?? initialAccountId)) ?? null
-  const initialDerivedBillTo = deriveInvoiceBillTo(initialAccount, initialContact.id ? initialContact : null)
+  const initialDerivedBillTo = deriveInvoiceBillTo(
+    initialAccount,
+    initialContact.id ? initialContact : null,
+    accountsContactOf(initialAccount, contacts)
+  )
   const [accountId, setAccountId] = useState(initialInvoice?.account_id ?? initialAccountId)
   const [contactSearch, setContactSearch] = useState(
     initialInvoice?.contact_id
@@ -302,7 +311,7 @@ export default function InvoiceForm({
 
     const nextAccount = accounts.find((account) => account.id === accountId) ?? null
     const nextContact = contacts.find((contact) => contact.id === contactId) ?? null
-    const nextBillTo = deriveInvoiceBillTo(nextAccount, nextContact)
+    const nextBillTo = deriveInvoiceBillTo(nextAccount, nextContact, accountsContactOf(nextAccount, contacts))
 
     setBillToName(nextBillTo.bill_to_name ?? '')
     setBillToAddress(nextBillTo.bill_to_address ?? '')
@@ -324,10 +333,12 @@ export default function InvoiceForm({
     const account = accounts.find((a) => a.id === accountId) ?? null
     if (!account) return
 
+    // The accounts contact if one is set, else the account's only contact.
     const accountContacts = contacts.filter((c) => c.account_id === accountId)
-    if (accountContacts.length === 1) {
-      setContactId(accountContacts[0].id)
-      setContactSearch(getContactLabel(accountContacts[0]))
+    const pick = accountsContactOf(account, contacts) ?? (accountContacts.length === 1 ? accountContacts[0] : null)
+    if (pick) {
+      setContactId(pick.id)
+      setContactSearch(getContactLabel(pick))
     }
     if (!initialInvoice && account.currency) setCurrency(account.currency)
     if (!dueDateTouched.current) {

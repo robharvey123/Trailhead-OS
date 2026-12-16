@@ -3,6 +3,7 @@ import { getContactById } from '@/lib/db/contacts'
 import { recalcInvoicePaymentState } from '@/lib/db/invoice-payments'
 import { createPayment as gcCreatePayment, getMandate, gocardlessConfigured, retryPayment } from '@/lib/gocardless/client'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 import { sendInvoiceEmail } from '@/lib/invoices/emails'
 import { notifyRob } from '@/lib/quotes/notify'
 import { supabaseService } from '@/lib/supabase/service'
@@ -65,7 +66,8 @@ export async function raiseRetainerInvoice(
     retainer.account_id ? getAccountById(retainer.account_id, supabaseService).catch(() => null) : null,
     retainer.contact_id ? getContactById(retainer.contact_id, supabaseService).catch(() => null) : null,
   ])
-  const billTo = deriveInvoiceBillTo(account, contact)
+  const accountsContact = await loadAccountsContact(account, supabaseService).catch(() => null)
+  const billTo = deriveInvoiceBillTo(account, contact, accountsContact)
   const dd = retainer.collection_method === 'direct_debit'
   const issueDate = today < billingDate ? today : billingDate
   const dueDate = dd ? (billingDate > today ? billingDate : today) : addDays(issueDate, retainer.payment_terms_days)

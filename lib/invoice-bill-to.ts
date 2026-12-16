@@ -67,9 +67,29 @@ function parseHqAddress(hq: string): { address: string | null; city: string | nu
   return { address, city, postcode }
 }
 
+/**
+ * Who an invoice for this account goes to, first match wins:
+ * the account's accounts contact → the account's billing email → the
+ * invoice's own contact → the account's general email.
+ */
+export function invoiceRecipientEmail(
+  account: Account | null | undefined,
+  contact: Contact | null | undefined,
+  accountsContact?: Pick<Contact, 'email'> | null
+): string | null {
+  return (
+    accountsContact?.email?.trim() ||
+    account?.billing_email?.trim() ||
+    contact?.email?.trim() ||
+    account?.email_contact?.trim() ||
+    null
+  )
+}
+
 export function deriveInvoiceBillTo(
   account: Account | null | undefined,
-  contact: Contact | null | undefined
+  contact: Contact | null | undefined,
+  accountsContact?: Contact | null
 ): InvoiceBillToFields {
   // Address precedence: contact's own address → account structured address →
   // account.hq_address parsed → nothing.
@@ -104,8 +124,8 @@ export function deriveInvoiceBillTo(
     bill_to_city: city,
     bill_to_postcode: postcode,
     bill_to_country: country,
-    bill_to_email: contact?.email ?? account?.billing_email ?? account?.email_contact ?? null,
-    bill_to_phone: contact?.phone ?? null,
+    bill_to_email: invoiceRecipientEmail(account, contact, accountsContact),
+    bill_to_phone: contact?.phone ?? accountsContact?.phone ?? null,
     bill_to_vat_number: account?.vat_number ?? null,
     bill_to_company_number: account?.company_number ?? null,
   }
@@ -114,9 +134,10 @@ export function deriveInvoiceBillTo(
 export function getInvoiceBillToDisplay(
   invoice: Partial<InvoiceBillToFields>,
   fallbackContact?: Contact | null,
-  fallbackAccount?: Account | null | undefined
+  fallbackAccount?: Account | null | undefined,
+  fallbackAccountsContact?: Contact | null
 ): InvoiceBillToFields {
-  const fallback = deriveInvoiceBillTo(fallbackAccount, fallbackContact)
+  const fallback = deriveInvoiceBillTo(fallbackAccount, fallbackContact, fallbackAccountsContact)
   const out = {} as Record<(typeof BILL_TO_KEYS)[number], string | null>
   for (const key of BILL_TO_KEYS) out[key] = invoice[key] ?? fallback[key] ?? null
   return out

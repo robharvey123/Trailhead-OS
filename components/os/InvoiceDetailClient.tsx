@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { canReviseInvoice, invoiceNumberLabel } from '@/lib/invoices/revision-rules'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { getInvoiceBillToDisplay } from '@/lib/invoice-bill-to'
 import { calculateTotals, roundMoney, type Account, type Contact, type Invoice, type InvoiceEvent, type InvoicePayment, type InvoiceStatus, type Workstream } from '@/lib/types'
@@ -21,7 +21,7 @@ import RecordEmailDialog from './RecordEmailDialog'
 import WorkstreamBadge from './WorkstreamBadge'
 import ProgressStrip from './ProgressStrip'
 import { STAGE_PILL } from './invoices/stage'
-import { deleteInvoice, sendInvoiceToFreeAgent } from '@/app/(os)/invoicing/[id]/actions'
+import { deleteInvoice } from '@/app/(os)/invoicing/[id]/actions'
 
 const SENDER = 'Trailhead Holdings Ltd'
 
@@ -43,6 +43,7 @@ export default function InvoiceDetailClient({
   invoice,
   contact,
   account = null,
+  accountsContact = null,
   payments = [],
   workstream,
   subscriptionStatus,
@@ -59,6 +60,8 @@ export default function InvoiceDetailClient({
   invoice: Invoice
   contact: Contact | null
   account?: Account | null
+  /** The account's accounts contact, who invoices go to by default. */
+  accountsContact?: Contact | null
   payments?: InvoicePayment[]
   workstream: Workstream | null
   subscriptionStatus: string | null
@@ -84,8 +87,6 @@ export default function InvoiceDetailClient({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [faUrl, setFaUrl] = useState<string | null>(invoice.freeagent_invoice_url ?? null)
-  const [faPending, startFa] = useTransition()
   const [menuOpen, setMenuOpen] = useState(false)
   const [resendOpen, setResendOpen] = useState(openSend && invoice.status !== 'draft' && invoice.status !== 'cancelled')
   const [sendOpen, setSendOpen] = useState(openSend && invoice.status === 'draft')
@@ -107,13 +108,13 @@ export default function InvoiceDetailClient({
 
   const currency = invoice.currency ?? 'GBP'
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
-  const billTo = getInvoiceBillToDisplay(invoice, contact, account)
+  const billTo = getInvoiceBillToDisplay(invoice, contact, account, accountsContact)
   const amountPaid = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0))
   const balance = Math.max(roundMoney(totals.total - amountPaid), 0)
   const stage = row.stage
   const owed = stage === 'awaiting' || stage === 'overdue'
   const canRevise = canReviseInvoice(invoice.status, amountPaid)
-  const recipient = (invoice.sent_to ?? []).join(', ') || billTo.bill_to_email || contact?.email || null
+  const recipient = (invoice.sent_to ?? []).join(', ') || billTo.bill_to_email || null
   const manual = reminderCopy('manual', invoice, formatMoney(balance, currency))
   const lastPaidOn = payments.reduce<string | null>((m, p) => (!m || p.paid_on > m ? p.paid_on : m), null)
 
@@ -137,18 +138,6 @@ export default function InvoiceDetailClient({
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [menuOpen])
-
-  function sendToFreeAgent() {
-    setMenuOpen(false)
-    startFa(async () => {
-      const res = await sendInvoiceToFreeAgent(invoice.id)
-      if (res.error) toast.error(res.error)
-      else {
-        setFaUrl(res.url ?? null)
-        toast.success('Sent to FreeAgent as a draft invoice')
-      }
-    })
-  }
 
   async function updateStatus(nextStatus: InvoiceStatus) {
     setUpdatingStatus(nextStatus)
@@ -367,17 +356,6 @@ export default function InvoiceDetailClient({
                       Mark as sent (sent outside the OS)
                     </button>
                   ) : null}
-                  {isAdmin ? (
-                    faUrl ? (
-                      <a href={faUrl} target="_blank" rel="noopener noreferrer" className={menuItem}>
-                        Open in FreeAgent
-                      </a>
-                    ) : (
-                      <button type="button" className={menuItem} disabled={faPending} onClick={sendToFreeAgent}>
-                        {faPending ? 'Sending to FreeAgent…' : 'Send to FreeAgent'}
-                      </button>
-                    )
-                  ) : null}
                   {stage !== 'paid' && stage !== 'cancelled' && !subscriptionState.isRecurring ? (
                     <button type="button" className={menuItem} onClick={() => { setMenuOpen(false); setShowRecurringModal(true) }}>
                       Set up recurring payment
@@ -569,7 +547,7 @@ export default function InvoiceDetailClient({
               events={events}
               payments={payments}
               balance={balance}
-              recipient={billTo.bill_to_email ?? contact?.email ?? null}
+              recipient={billTo.bill_to_email ?? null}
               phone={billTo.bill_to_phone ?? contact?.phone ?? null}
               linkUrl={linkUrl}
               hideReminder
@@ -588,7 +566,18 @@ export default function InvoiceDetailClient({
                   row.client ?? <span className="text-[color:var(--amber-strong)]">No client set</span>
                 )}
               </DetailRow>
-              {recipient ? <DetailRow label="Sends to"><span className="break-all">{recipient}</span></DetailRow> : null}
+              {recipient ? (
+                <DetailRow label="Sends to">
+                  <span className="break-all">{recipient}</span>
+                  {accountsContact?.email && recipient.toLowerCase().includes(accountsContact.email.toLowerCase()) ? (
+                    <span className="block text-xs text-[color:var(--text-3)]">Accounts contact: {accountsContact.name}</span>
+                  ) : null}
+                </DetailRow>
+              ) : account ? (
+                <DetailRow label="Sends to">
+                  <Link href={`/crm/accounts/${account.id}`} className="text-[color:var(--amber-strong)] hover:underline">Set an accounts contact</Link>
+                </DetailRow>
+              ) : null}
               <DetailRow label="Workstream">
                 {workstream ? <WorkstreamBadge label={workstream.label} slug={workstream.slug} colour={workstream.colour} /> : 'None'}
               </DetailRow>
@@ -599,17 +588,6 @@ export default function InvoiceDetailClient({
                 <DetailRow label="Recurring">
                   {formatMoney(totals.total, currency)}/{subscriptionState.interval}
                   {subscriptionState.status ? <span className="block text-xs text-[color:var(--text-3)]">{subscriptionState.status}</span> : null}
-                </DetailRow>
-              ) : null}
-              {isAdmin ? (
-                <DetailRow label="FreeAgent">
-                  {faUrl ? (
-                    <a href={faUrl} target="_blank" rel="noopener noreferrer" className="text-[color:var(--accent-strong)] hover:underline">Open</a>
-                  ) : (
-                    <button type="button" onClick={sendToFreeAgent} disabled={faPending} className="text-[color:var(--accent-strong)] hover:underline">
-                      {faPending ? 'Sending…' : 'Send as draft'}
-                    </button>
-                  )}
                 </DetailRow>
               ) : null}
             </dl>

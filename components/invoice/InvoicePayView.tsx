@@ -44,7 +44,7 @@ export default function InvoicePayView({
   /** Back from Stripe checkout. */
   stripeStatus?: 'paid' | 'pending' | 'cancelled' | null
 }) {
-  const billTo = getInvoiceBillToDisplay(ctx.invoice, ctx.contact, ctx.account)
+  const billTo = getInvoiceBillToDisplay(ctx.invoice, ctx.contact, ctx.account, ctx.accountsContact)
   const { invoice, totals, amountPaid, balance, companySettings, payments } = ctx
   const currency = invoice.currency ?? 'GBP'
   const company = companySettings?.company_name ?? COMPANY.name

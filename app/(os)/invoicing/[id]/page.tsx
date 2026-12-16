@@ -14,6 +14,8 @@ import { listInvoiceEvents } from '@/lib/invoices/events'
 import { invoicePayUrl } from '@/lib/invoices/links'
 import { buildInvoiceRows } from '@/lib/invoices/list'
 import { londonDate } from '@/lib/invoices/schedule'
+import { invoiceRecipientEmail } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 
 export const metadata = { title: 'Invoice' }
 
@@ -41,7 +43,10 @@ export default async function InvoiceDetailPage({
     getRemittanceAccountsForInvoice(invoice, supabase).catch(() => []),
     getCompanySettings(supabase).catch(() => null),
   ])
-  const events = await listInvoiceEvents(id)
+  const [events, accountsContact] = await Promise.all([
+    listInvoiceEvents(id),
+    loadAccountsContact(account, supabase).catch(() => null),
+  ])
   // Mirrors the PDF: chosen or default remittance accounts, else the legacy GBP block.
   const bankAccountLabel =
     printedAccounts.length > 0
@@ -66,7 +71,7 @@ export default async function InvoiceDetailPage({
     invoices: [invoice],
     payments: payments.map((p) => ({ invoice_id: id, amount: p.amount, currency: p.currency ?? invoice.currency ?? 'GBP', paid_on: p.paid_on, method: p.method ?? null })),
     events: events.map((e) => ({ invoice_id: id, type: e.type, stage: e.stage, created_at: e.created_at })),
-    names: new Map([[id, { client: invoice.bill_to_name ?? account?.name ?? contact?.company ?? contact?.name ?? null, sub: workstream?.label ?? null, email: contact?.email ?? null }]]),
+    names: new Map([[id, { client: invoice.bill_to_name ?? account?.name ?? contact?.company ?? contact?.name ?? null, sub: workstream?.label ?? null, email: invoiceRecipientEmail(account, contact, accountsContact) }]]),
     today: londonDate(),
   })
 
@@ -75,6 +80,7 @@ export default async function InvoiceDetailPage({
       invoice={invoice}
       contact={contact}
       account={account}
+      accountsContact={accountsContact}
       payments={payments}
       workstream={workstream}
       subscriptionStatus={stripeCustomerResult.data?.subscription_status ?? null}

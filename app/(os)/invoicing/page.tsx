@@ -7,6 +7,7 @@ import { buildInvoiceRows, buildKpis, type ListEvent, type ListPayment } from '@
 import { londonDate } from '@/lib/invoices/schedule'
 import { invoicePayUrl } from '@/lib/invoices/links'
 import { createClient } from '@/lib/supabase/server'
+import { invoiceRecipientEmail } from '@/lib/invoice-bill-to'
 
 export const metadata = { title: 'Invoices' }
 
@@ -55,7 +56,8 @@ export default async function InvoicingPage({
       const account = invoice.account_id ? accountById.get(invoice.account_id) : undefined
       const client = invoice.bill_to_name ?? account?.name ?? contact?.company ?? contact?.name ?? null
       const workstream = invoice.workstream_id ? workstreamById.get(invoice.workstream_id) : undefined
-      return [invoice.id, { client, sub: workstream?.label ?? null, email: contact?.email ?? null }] as const
+      const accountsContact = account?.accounts_contact_id ? contactById.get(account.accounts_contact_id) : undefined
+      return [invoice.id, { client, sub: workstream?.label ?? null, email: invoiceRecipientEmail(account, contact, accountsContact) }] as const
     })
   )
 

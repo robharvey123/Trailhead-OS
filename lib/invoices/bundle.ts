@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { invoiceRecipientEmail } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 import { clientPaymentOptions } from '@/lib/invoices/payment-options'
 import { getBankAccountForCurrency, getCompanySettings, type CompanyBankAccount, type CompanySettings } from '@/lib/company-settings'
 import { listPayments } from '@/lib/db/invoice-payments'
@@ -14,6 +16,8 @@ export interface InvoiceBundle {
   invoice: Invoice
   contact: Contact | null
   account: Account | null
+  /** The account's accounts contact (who receives invoices), when set. */
+  accountsContact?: Contact | null
   workstream: Workstream | null
   companySettings: CompanySettings | null
   /** Per-currency legacy bank account for non-GBP invoices. */
@@ -59,6 +63,7 @@ export async function loadInvoiceBundle(invoice: Invoice, client: SupabaseClient
     listPayments(invoice.id, client).catch(() => [] as InvoicePayment[]),
     getRemittanceAccountsForInvoice(invoice, client as unknown as RemittanceClient).catch(() => [] as RemittanceAccount[]),
   ])
+  const accountsContact = await loadAccountsContact(account, client).catch(() => null)
   const totals = calculateTotals(invoice.line_items, invoice.vat_rate)
   const amountPaid = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0))
   const balance = Math.max(roundMoney(totals.total - amountPaid), 0)
@@ -68,6 +73,7 @@ export async function loadInvoiceBundle(invoice: Invoice, client: SupabaseClient
     invoice,
     contact,
     account,
+    accountsContact,
     workstream,
     companySettings,
     bankAccount,
@@ -105,4 +111,16 @@ async function loadDirectDebit(invoice: Invoice, client: SupabaseClient): Promis
   // A failed or cancelled collection means the client should pay another way.
   if (latest && !LIVE_COLLECTION.has(latest.status)) return null
   return { chargeDate: latest?.charge_date ?? invoice.due_date ?? null }
+}
+
+/**
+ * Who an email about this invoice goes to: whoever it was last sent to, else
+ * the invoice's bill-to email, else the account's accounts contact / billing
+ * email / the invoice contact (lib/invoice-bill-to.ts invoiceRecipientEmail).
+ */
+export function invoiceRecipients(bundle: Pick<InvoiceBundle, 'invoice' | 'contact' | 'account' | 'accountsContact'>): string[] {
+  const { invoice } = bundle
+  if ((invoice.sent_to ?? []).length > 0) return invoice.sent_to!
+  const email = invoice.bill_to_email?.trim() || invoiceRecipientEmail(bundle.account, bundle.contact, bundle.accountsContact)
+  return email ? [email] : []
 }

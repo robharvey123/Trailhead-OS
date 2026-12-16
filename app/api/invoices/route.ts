@@ -7,6 +7,7 @@ import { getContactById } from '@/lib/db/contacts'
 import { createInvoice, getInvoices } from '@/lib/db/invoices'
 import { parseInvoiceRemittanceChoice } from '@/lib/db/remittance-accounts'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 import { parsePaymentChoices } from '@/lib/invoices/payment-choices'
 import { getCompanySettings } from '@/lib/company-settings'
 import { parseInvoiceCurrencyFields, CoworkApiError } from '@/lib/cowork-api'
@@ -155,7 +156,8 @@ export async function POST(request: NextRequest) {
     accountId ? getAccountById(accountId, auth.supabase).catch(() => null) : null,
     contactId ? getContactById(contactId, auth.supabase).catch(() => null) : null,
   ])
-  const derivedBillTo = deriveInvoiceBillTo(account, contact)
+  const accountsContact = await loadAccountsContact(account, auth.supabase).catch(() => null)
+  const derivedBillTo = deriveInvoiceBillTo(account, contact, accountsContact)
 
   // When the caller doesn't specify a VAT rate, default from registration
   // status: 20% if VAT-registered, otherwise 0% (don't charge VAT unregistered).

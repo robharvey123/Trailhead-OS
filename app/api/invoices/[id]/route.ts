@@ -7,6 +7,7 @@ import { getContactById } from '@/lib/db/contacts'
 import { getInvoiceById, updateInvoice } from '@/lib/db/invoices'
 import { parseInvoiceRemittanceChoice } from '@/lib/db/remittance-accounts'
 import { deriveInvoiceBillTo } from '@/lib/invoice-bill-to'
+import { loadAccountsContact } from '@/lib/invoices/accounts-contact'
 import { parsePaymentChoices } from '@/lib/invoices/payment-choices'
 import { canReviseInvoice, changedRevisionFields } from '@/lib/invoices/revision-rules'
 import { archiveCurrentVersion, logRevision } from '@/lib/invoices/revisions'
@@ -243,7 +244,8 @@ export async function PATCH(
       nextAccountId ? getAccountById(nextAccountId, auth.supabase).catch(() => null) : null,
       nextContactId ? getContactById(nextContactId, auth.supabase).catch(() => null) : null,
     ])
-    const derivedBillTo = deriveInvoiceBillTo(account, contact)
+    const accountsContact = await loadAccountsContact(account, auth.supabase).catch(() => null)
+    const derivedBillTo = deriveInvoiceBillTo(account, contact, accountsContact)
 
     if (body.bill_to_name !== undefined || accountIdChanged || contactIdChanged) {
       patch.bill_to_name = sanitizeText(body.bill_to_name) ?? derivedBillTo.bill_to_name
