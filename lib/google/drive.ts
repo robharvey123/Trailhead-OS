@@ -13,8 +13,17 @@ import { google, type drive_v3 } from 'googleapis'
  * Layout inside the Shared Drive:
  *   Clients/<Account>/<CODE - Engagement>/<Project>
  *   Clients/<Account>/<Project>                (project with an account, no engagement)
- *   Internal/Projects/<Project>                (no account)
+ *   Clients/<Account>/People/<Contact>         (contact at an account)
+ *   Clients/<Contact>/<Project>                (contact with no account, e.g. a sole trader,
+ *                                               and projects linked only to them)
+ *   Internal/Projects/<Project>                (no account and no contact)
  *   Internal/Admin, Internal/Finance, Internal/Templates
+ *
+ * Because work nests inside the client's folder, files uploaded to an account
+ * or contact before any engagement or project exists stay where they are when
+ * the work starts, and the work's folder is made right next to them. When a
+ * contact is later linked to an account, their folder (and anything nested in
+ * it) moves under the account's People folder, so nothing is copied.
  *
  * Folders are made on demand (when a record is created, when its files are
  * opened, or from Settings > Integrations for everything at once) and tracked
@@ -133,7 +142,7 @@ export async function getDriveStatus(): Promise<DriveStatus> {
 
 // ── Folder records ───────────────────────────────────────────
 
-export type DriveEntityType = 'clients' | 'internal' | 'internal_projects' | 'account' | 'engagement' | 'project'
+export type DriveEntityType = 'clients' | 'internal' | 'internal_projects' | 'account' | 'contact' | 'engagement' | 'project'
 
 type FolderRow = { id: string; entity_type: DriveEntityType; entity_id: string | null; folder_id: string; name: string; parent_folder_id: string | null }
 
@@ -278,6 +287,32 @@ async function accountFolder(accountId: string, reconcile: boolean): Promise<str
   return reconcile ? build() : storedOr('account', accountId, build)
 }
 
+/** The account's People folder, where contacts at that account keep their own folders. */
+async function peopleFolder(accountId: string): Promise<string> {
+  const parent = await accountFolder(accountId, false)
+  return (await findChildFolder(parent, 'People')) ?? (await createFolder(parent, 'People'))
+}
+
+type ContactRecord = { id: string; name: string; company: string | null; account_id: string | null }
+
+export function contactFolderName(c: Pick<ContactRecord, 'name' | 'company'>, atAccount: boolean): string {
+  // Under an account the account already names the company; on their own, a
+  // sole trader reads better with their business name too.
+  const company = c.company?.trim()
+  return !atAccount && company && company.toLowerCase() !== c.name.trim().toLowerCase() ? `${company} - ${c.name}` : c.name
+}
+
+async function contactFolder(contactId: string, reconcile: boolean): Promise<string> {
+  const build = async () => {
+    const { data } = await (await createServiceClient()).from('contacts').select('id, name, company, account_id').eq('id', contactId).maybeSingle()
+    if (!data) throw new Error('Contact not found')
+    const c = data as ContactRecord
+    const parent = c.account_id ? await peopleFolder(c.account_id) : await clientsFolder()
+    return ensureRow('contact', c.id, contactFolderName(c, !!c.account_id), parent)
+  }
+  return reconcile ? build() : storedOr('contact', contactId, build)
+}
+
 type EngagementRecord = { id: string; code: string | null; name: string; end_client_account_id: string | null; billed_via_account_id: string | null }
 
 export function engagementFolderName(e: Pick<EngagementRecord, 'code' | 'name'>): string {
@@ -301,6 +336,20 @@ async function engagementFolder(engagementId: string, reconcile: boolean): Promi
   return reconcile ? build() : storedOr('engagement', engagementId, build)
 }
 
+/** The first person linked to a project, and the account they sit at (if any). */
+async function firstProjectContact(projectId: string): Promise<{ contactId: string; accountId: string | null } | null> {
+  const { data } = await (await createServiceClient())
+    .from('project_contacts')
+    .select('contact_id, created_at, contacts(account_id)')
+    .eq('project_id', projectId)
+    .order('created_at', { ascending: true })
+    .limit(1)
+  const row = (data ?? [])[0] as { contact_id: string; contacts: { account_id: string | null } | { account_id: string | null }[] | null } | undefined
+  if (!row) return null
+  const contact = Array.isArray(row.contacts) ? row.contacts[0] : row.contacts
+  return { contactId: row.contact_id, accountId: contact?.account_id ?? null }
+}
+
 async function projectFolder(projectId: string): Promise<string> {
   const { data } = await (await createServiceClient())
     .from('projects')
@@ -309,20 +358,46 @@ async function projectFolder(projectId: string): Promise<string> {
     .maybeSingle()
   if (!data) throw new Error('Project not found')
   const p = data as { id: string; name: string; title: string | null; account_id: string | null; engagement_id: string | null }
-  const parent = p.engagement_id
-    ? await engagementFolder(p.engagement_id, false)
-    : p.account_id
-      ? await accountFolder(p.account_id, false)
-      : await internalProjectsFolder()
+  let parent: string
+  if (p.engagement_id) parent = await engagementFolder(p.engagement_id, false)
+  else if (p.account_id) parent = await accountFolder(p.account_id, false)
+  else {
+    // No account on the project: it follows the first person linked to it. Their
+    // account's folder if they have one, else their own (a sole trader).
+    const person = await firstProjectContact(p.id)
+    parent = person?.accountId
+      ? await accountFolder(person.accountId, false)
+      : person
+        ? await contactFolder(person.contactId, false)
+        : await internalProjectsFolder()
+  }
   return ensureRow('project', p.id, p.title || p.name, parent)
 }
 
-export type FolderEntity = 'account' | 'engagement' | 'project'
+export type FolderEntity = 'account' | 'contact' | 'engagement' | 'project'
 
 /** Ensure (and reconcile name and place of) the folder for a record. Returns its id and link. */
 export async function ensureFolder(type: FolderEntity, id: string): Promise<{ folderId: string; url: string }> {
-  const folderId = type === 'account' ? await accountFolder(id, true) : type === 'engagement' ? await engagementFolder(id, true) : await projectFolder(id)
+  const folderId =
+    type === 'account'
+      ? await accountFolder(id, true)
+      : type === 'contact'
+        ? await contactFolder(id, true)
+        : type === 'engagement'
+          ? await engagementFolder(id, true)
+          : await projectFolder(id)
   return { folderId, url: folderUrl(folderId) }
+}
+
+/**
+ * Like ensureFolder, but only for a record that already has a folder: returns
+ * null (and makes nothing) otherwise. Contacts and accounts get a folder on
+ * their first upload, not just for being opened, so hundreds of leads do not
+ * each leave an empty folder behind.
+ */
+export async function existingFolder(type: FolderEntity, id: string): Promise<{ folderId: string; url: string } | null> {
+  if (!(await loadRow(type, id))) return null
+  return ensureFolder(type, id)
 }
 
 /**
@@ -342,6 +417,44 @@ export function queueDriveFolder(type: FolderEntity, id: string | null | undefin
       }
     })
     .catch(() => void job())
+}
+
+/**
+ * After a rename or relink: reconcile the folder only if the record already
+ * has one (a contact's folder follows them under a new account, an account
+ * rename is pushed to Drive). Never makes a folder.
+ */
+export function queueDriveFolderIfExists(type: FolderEntity, id: string | null | undefined): void {
+  if (!id || !driveConfigured()) return
+  const job = () =>
+    existingFolder(type, id).then(
+      () => undefined,
+      (err) => console.warn(`[drive] ${type} ${id} folder sync failed`, err),
+    )
+  void import('next/server')
+    .then(({ after }) => {
+      try {
+        after(job)
+      } catch {
+        void job()
+      }
+    })
+    .catch(() => void job())
+}
+
+/**
+ * A contact was renamed or moved to another account: their folder follows,
+ * and so do folders of projects filed by them. Only folders that exist.
+ */
+export function queueContactFolders(contactId: string | null | undefined): void {
+  if (!contactId || !driveConfigured()) return
+  queueDriveFolderIfExists('contact', contactId)
+  void createServiceClient()
+    .then((db) => db.from('project_contacts').select('project_id').eq('contact_id', contactId))
+    .then(({ data }) => {
+      for (const row of (data ?? []) as Array<{ project_id: string }>) queueDriveFolderIfExists('project', row.project_id)
+    })
+    .catch(() => undefined)
 }
 
 // ── Files ────────────────────────────────────────────────────

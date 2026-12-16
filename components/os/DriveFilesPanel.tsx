@@ -19,7 +19,12 @@ type FolderState =
   | { status: 'loading' }
   | { status: 'off' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; folderId: string; rootFolderId: string; folderUrl: string; files: DriveFile[]; canDelete: boolean; viewerEmail: string | null }
+  | { status: 'ready'; folderId: string | null; rootFolderId: string | null; folderUrl: string | null; files: DriveFile[]; canDelete: boolean; viewerEmail: string | null }
+
+export type DriveTargetKind = 'account' | 'contact' | 'engagement' | 'project'
+
+/** Another record's folder the panel can switch to (the client's folder from a project, a project's from an account). */
+export type DriveScope = { target: DriveTargetKind; id: string; label: string; kind?: string }
 
 const KIND: Array<[RegExp, string]> = [
   [/folder$/, 'Folder'],
@@ -42,20 +47,37 @@ function kindLabel(mime: string): string {
  * dropped straight into Drive), uploads into it and opens it in Drive.
  * Uploads go browser → signed storage URL → server → Drive, so large files
  * never pass through a function body.
+ *
+ * `related` adds chips for other records' folders (the client's folder on a
+ * project, the projects and engagements on an account), so one panel shows
+ * everything for the relationship.
  */
 export default function DriveFilesPanel({
-  target,
-  id,
+  target: ownTarget,
+  id: ownId,
   title = 'Google Drive',
   description,
+  ownLabel,
+  related = [],
+  compact = false,
   onChange,
 }: {
-  target: 'engagement' | 'project'
+  target: DriveTargetKind
   id: string
   title?: string
   description?: string
+  /** Chip label for the record's own folder when there are related folders. */
+  ownLabel?: string
+  related?: DriveScope[]
+  /** Narrow layout for a side rail. */
+  compact?: boolean
   onChange?: () => void
 }) {
+  const scopes: DriveScope[] = [{ target: ownTarget, id: ownId, label: ownLabel ?? 'This record' }, ...related.filter((r) => !(r.target === ownTarget && r.id === ownId))]
+  const [scopeIndex, setScopeIndex] = useState(0)
+  const scope = scopes[Math.min(scopeIndex, scopes.length - 1)]
+  const target = scope.target
+  const id = scope.id
   const [state, setState] = useState<FolderState>({ status: 'loading' })
   const [uploading, setUploading] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -91,6 +113,13 @@ export default function DriveFilesPanel({
   function openFolder(f: DriveFile) {
     setState({ status: 'loading' })
     setTrail((t) => [...t, { id: f.id, name: f.name }])
+  }
+
+  function switchScope(index: number) {
+    if (index === scopeIndex) return
+    setState({ status: 'loading' })
+    setTrail([])
+    setScopeIndex(index)
   }
 
   function goTo(depth: number) {
@@ -152,6 +181,8 @@ export default function DriveFilesPanel({
   }
 
   const ready = state.status === 'ready' ? state : null
+  const pad = compact ? 'px-4' : 'px-4 sm:px-5'
+  const crumbRoot = scopes.length > 1 ? scope.label : title
 
   return (
     <section
@@ -168,7 +199,7 @@ export default function DriveFilesPanel({
         if (ready && e.dataTransfer.files.length) void upload(e.dataTransfer.files)
       }}
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-5">
+      <header className={`flex flex-wrap items-start justify-between gap-3 pt-4 ${pad}`}>
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text)]">
             <DriveIcon />
@@ -179,7 +210,7 @@ export default function DriveFilesPanel({
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
-          {ready ? (
+          {ready?.folderUrl ? (
             <a href={ready.folderUrl} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
               Open in Drive
             </a>
@@ -200,13 +231,39 @@ export default function DriveFilesPanel({
         </div>
       </header>
 
-      {error ? <p className="mx-4 mt-3 rounded-md bg-[var(--red-soft,#fdecec)] px-3 py-2 text-xs text-[color:var(--red,#b42318)] sm:mx-5">{error}</p> : null}
-      {uploading ? <p className="px-4 pt-3 text-xs text-[color:var(--text-3)] sm:px-5">Saving {uploading} to Drive…</p> : null}
+      {scopes.length > 1 ? (
+        <div role="tablist" aria-label="Folders" className={`flex flex-wrap gap-1.5 pt-3 ${pad}`}>
+          {scopes.map((sc, i) => {
+            const active = sc === scope
+            return (
+              <button
+                key={`${sc.target}:${sc.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => switchScope(i)}
+                className={`max-w-full truncate rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'border-[color:var(--accent)] bg-[var(--accent-soft,var(--surface-2))] text-[color:var(--accent-strong)]'
+                    : 'border-[color:var(--border)] text-[color:var(--text-2)] hover:bg-[var(--surface-2)]'
+                }`}
+                title={sc.kind ? `${sc.kind}: ${sc.label}` : sc.label}
+              >
+                {sc.kind && i > 0 ? <span className="text-[color:var(--text-3)]">{sc.kind} · </span> : null}
+                {sc.label}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
+      {error ? <p className={`mt-3 rounded-md bg-[var(--red-soft,#fdecec)] py-2 text-xs text-[color:var(--red,#b42318)] ${compact ? 'mx-4 px-3' : 'mx-4 px-3 sm:mx-5'}`}>{error}</p> : null}
+      {uploading ? <p className={`pt-3 text-xs text-[color:var(--text-3)] ${pad}`}>Saving {uploading} to Drive…</p> : null}
 
       {trail.length ? (
-        <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 px-4 pt-3 text-xs sm:px-5">
+        <nav aria-label="Folder" className={`flex flex-wrap items-center gap-1 pt-3 text-xs ${pad}`}>
           <button type="button" className="font-medium text-[color:var(--accent-strong)]" onClick={() => goTo(0)}>
-            {title}
+            {crumbRoot}
           </button>
           {trail.map((f, i) => (
             <span key={f.id} className="flex items-center gap-1">
@@ -225,23 +282,25 @@ export default function DriveFilesPanel({
 
       <div className="mt-3 border-t border-[color:var(--border)]">
         {state.status === 'loading' ? (
-          <div className="space-y-2 px-4 py-4 sm:px-5">
+          <div className={`space-y-2 py-4 ${pad}`}>
             <div className="h-4 w-2/3 animate-pulse rounded bg-[var(--surface-2)]" />
             <div className="h-4 w-1/2 animate-pulse rounded bg-[var(--surface-2)]" />
           </div>
         ) : state.status === 'error' ? (
-          <p className="px-4 py-4 text-sm text-[color:var(--text-3)] sm:px-5">
+          <p className={`py-4 text-sm text-[color:var(--text-3)] ${pad}`}>
             {state.message}{' '}
             <button type="button" className="font-medium text-[color:var(--accent-strong)]" onClick={() => void load()}>
               Try again
             </button>
           </p>
         ) : state.files.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-[color:var(--text-3)] sm:px-5">Nothing in this folder yet.</p>
+          <p className={`py-6 text-center text-sm text-[color:var(--text-3)] ${pad}`}>
+            {state.rootFolderId ? 'Nothing in this folder yet.' : 'No files yet. The Drive folder is made with the first upload.'}
+          </p>
         ) : (
           <ul className="divide-y divide-[color:var(--border)]">
             {state.files.map((f) => (
-              <li key={f.id} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--surface-2)] sm:px-5">
+              <li key={f.id} className={`group flex items-center gap-3 py-2.5 hover:bg-[var(--surface-2)] ${pad}`}>
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => (f.isFolder ? openFolder(f) : setPreview(f))} title={f.isFolder ? 'Open folder' : 'Preview'}>
                   <span className="block truncate text-sm font-semibold text-[color:var(--text)]">
                     {f.isFolder ? <FolderIcon /> : null}
@@ -254,7 +313,7 @@ export default function DriveFilesPanel({
                     {f.size ? ` · ${formatBytes(f.size)}` : ''}
                   </span>
                 </button>
-                <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                <span className={compact ? 'flex shrink-0 gap-1 sm:hidden sm:group-hover:flex' : 'flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}>
                   {!f.isFolder && !f.mimeType.startsWith('application/vnd.google-apps.') ? (
                     <a href={`/api/drive/files/${f.id}?${query}`} className="btn btn-ghost btn-sm">
                       Download

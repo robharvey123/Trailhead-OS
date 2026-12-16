@@ -1,3 +1,4 @@
+import { queueDriveFolderIfExists } from '@/lib/google/drive'
 import { createClient } from '@/lib/supabase/server'
 import type {
   Account,
@@ -331,6 +332,7 @@ export async function updateAccount(
     throw new Error(error.message || 'Failed to update account')
   }
 
+  if (patch.name !== undefined) queueDriveFolderIfExists('account', id)
   return mapAccount(account as AccountRow)
 }
 

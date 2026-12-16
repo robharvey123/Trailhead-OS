@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import DriveFilesPanel from '@/components/os/DriveFilesPanel'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -51,7 +52,7 @@ const ENG_STATUS_CLASS: Record<string, string> = {
   Completed: 'status-listed', Terminated: 'status-declined',
 }
 
-type Tab = 'activity' | 'people' | 'tasks' | 'work' | 'details'
+type Tab = 'activity' | 'people' | 'tasks' | 'work' | 'files' | 'details'
 
 function fmtMinutes(min: number) {
   const h = Math.floor(min / 60)
@@ -83,6 +84,7 @@ export default function AccountDetailClient({
   meetings = [],
   whatsappConversations = [],
   engagements = [],
+  driveEnabled = false,
   selfEmail = '',
   signature = '',
   whatsAppLive = false,
@@ -98,6 +100,8 @@ export default function AccountDetailClient({
   meetings?: MeetingWithRelations[]
   whatsappConversations?: WhatsAppConversationWithMessages[]
   engagements?: Array<{ id: string; name: string; status: string; code: string | null }>
+  /** Google Drive storage is set up: show the account's Documents. */
+  driveEnabled?: boolean
   selfEmail?: string
   signature?: string
   /** Owner with the live WhatsApp bridge connected: Sync now also catches up WhatsApp. */
@@ -251,6 +255,7 @@ export default function AccountDetailClient({
               { id: 'people', label: 'People', count: contacts.length },
               { id: 'tasks', label: 'Tasks', count: openTasks },
               { id: 'work', label: 'Work', count: workCount },
+              ...(driveEnabled ? [{ id: 'files' as const, label: 'Files' }] : []),
               { id: 'details', label: 'Details' },
             ]}
             value={tab}
@@ -436,6 +441,23 @@ export default function AccountDetailClient({
                   {showRfis ? <LinkedRfis scope="account" id={account.id} /> : null}
                 </RailCard>
               </div>
+
+              {driveEnabled ? (
+                <div className={panelClass(tab === 'files')}>
+                  <DriveFilesPanel
+                    target="account"
+                    id={account.id}
+                    title="Documents"
+                    compact
+                    ownLabel={account.name}
+                    description="Saved in the client's Drive folder. Engagement, project and people folders sit inside it."
+                    related={[
+                      ...engagements.map((e) => ({ target: 'engagement' as const, id: e.id, label: e.code ? `${e.code} ${e.name}` : e.name, kind: 'Engagement' })),
+                      ...projects.map((p) => ({ target: 'project' as const, id: p.id, label: p.name, kind: 'Project' })),
+                    ]}
+                  />
+                </div>
+              ) : null}
 
               <div className={panelClass(tab === 'details')}>
                 <RailCard title="Details" action={<button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>}>

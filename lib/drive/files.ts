@@ -12,10 +12,10 @@ import { driveConfigured, ensureFolder, fileIsUnder, uploadToFolder, type DriveF
 const BUCKET = 'engagement-docs'
 export const MAX_DRIVE_UPLOAD_BYTES = 50 * 1024 * 1024
 
-export type DriveTarget = Extract<FolderEntity, 'engagement' | 'project'>
+export type DriveTarget = FolderEntity
 
 export function isDriveTarget(v: unknown): v is DriveTarget {
-  return v === 'engagement' || v === 'project'
+  return v === 'engagement' || v === 'project' || v === 'account' || v === 'contact'
 }
 
 function safeName(name: string) {

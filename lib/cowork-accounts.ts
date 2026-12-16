@@ -1,3 +1,4 @@
+import { queueDriveFolderIfExists } from '@/lib/google/drive'
 import {
   ACCOUNT_SELECT,
   CoworkApiError,
@@ -214,6 +215,7 @@ export async function updateCoworkAccount(id: string, body: Record<string, unkno
   if (error) throw new CoworkApiError(error.message || 'Failed to update account', 500)
 
   const account = await withCounts(data)
+  if (patch.name !== undefined) queueDriveFolderIfExists('account', id)
   void recordCoworkWrite({
     action: 'update',
     entity: 'account',

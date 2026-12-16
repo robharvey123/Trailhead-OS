@@ -1007,6 +1007,11 @@ export default function EngagementDetailClient({
                 <DriveFilesPanel
                   target="engagement"
                   id={e.id}
+                  ownLabel="This engagement"
+                  related={[
+                    ...(e.end_client ? [{ target: 'account' as const, id: e.end_client.id, label: e.end_client.name, kind: 'Client' }] : []),
+                    ...(e.billed_via && e.billed_via.id !== e.end_client?.id ? [{ target: 'account' as const, id: e.billed_via.id, label: e.billed_via.name, kind: 'Billed via' }] : []),
+                  ]}
                   description="Contracts, annexes, decks and anything else for this engagement, saved in the Trailhead Shared Drive. Files added in Drive show up here too."
                   onChange={() => router.refresh()}
                 />

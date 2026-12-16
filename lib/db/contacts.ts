@@ -1,3 +1,4 @@
+import { queueContactFolders } from '@/lib/google/drive'
 import { createClient } from '@/lib/supabase/server'
 import type { Contact, ContactStatus } from '@/lib/types'
 
@@ -161,6 +162,7 @@ export async function updateContact(
     throw new Error(error.message || 'Failed to update contact')
   }
 
+  if (Object.keys(patch).some((k) => ['name', 'company', 'account_id'].includes(k))) queueContactFolders(id)
   return contact as Contact
 }
 
