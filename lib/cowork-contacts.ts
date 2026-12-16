@@ -1,3 +1,4 @@
+import { queueContactFolders } from '@/lib/google/drive'
 import {
   CONTACT_SELECT,
   CoworkApiError,
@@ -247,6 +248,7 @@ export async function updateCoworkContact(id: string, body: Record<string, unkno
   if (error) throw new CoworkApiError(error.message || 'Failed to update contact', 500)
 
   const contact = formatContact(data as never)
+  if (Object.keys(patch).some((k) => ['name', 'company', 'account_id'].includes(k))) queueContactFolders(id)
   void recordCoworkWrite({
     action: 'update',
     entity: 'contact',

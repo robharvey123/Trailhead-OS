@@ -1,6 +1,6 @@
 'use client'
 
-import DriveFilesPanel from '@/components/os/DriveFilesPanel'
+import DriveFilesPanel, { type DriveScope } from '@/components/os/DriveFilesPanel'
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -117,6 +117,7 @@ export default function ProjectDetailClient({
   detailsPanel,
   meetingsPanel = null,
   driveEnabled = false,
+  driveRelated = [],
   meetingCount = 0,
 }: {
   project: ProjectHeader
@@ -140,6 +141,8 @@ export default function ProjectDetailClient({
   meetingsPanel?: ReactNode
   /** Google Drive storage is set up: show the project's Drive folder on Files. */
   driveEnabled?: boolean
+  /** The client's (account, engagement, people) folders, as chips on the Drive panel. */
+  driveRelated?: DriveScope[]
   meetingCount?: number
 }) {
   const router = useRouter()
@@ -693,7 +696,15 @@ export default function ProjectDetailClient({
           {/* FILES & REQUESTS */}
           {tab === 'files' && isAdmin ? (
             <div className="space-y-6">
-              {driveEnabled ? <DriveFilesPanel target="project" id={p.id} description="Briefs, designs, assets and anything else for this project, saved in the Trailhead Shared Drive." /> : null}
+              {driveEnabled ? (
+                <DriveFilesPanel
+                  target="project"
+                  id={p.id}
+                  ownLabel="This project"
+                  related={driveRelated}
+                  description="Briefs, designs, assets and anything else for this project, saved in the Trailhead Shared Drive."
+                />
+              ) : null}
               <section>
                 <h3 className="mb-2 text-sm font-semibold text-[color:var(--text)]">Information requests</h3>
                 <LinkedRfis scope="project" id={p.id} />

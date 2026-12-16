@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { recordAccess } from '@/lib/drive/access'
 import { isDriveTarget } from '@/lib/drive/files'
-import { downloadDriveFile, ensureFolder, fileIsUnder, getDriveFile, isGoogleNative, trashDriveFile } from '@/lib/google/drive'
+import { downloadDriveFile, existingFolder, fileIsUnder, getDriveFile, isGoogleNative, trashDriveFile } from '@/lib/google/drive'
 import { createClient as createServiceClient } from '@/lib/supabase/service'
 
 export const maxDuration = 60
@@ -19,8 +19,8 @@ async function authorise(request: NextRequest, fileId: string, needDelete: boole
   if (needDelete && !access.canDelete) return { error: NextResponse.json({ error: 'You can’t delete files here' }, { status: 403 }) }
   const file = await getDriveFile(fileId)
   if (!file) return { error: NextResponse.json({ error: 'File not found' }, { status: 404 }) }
-  const { folderId } = await ensureFolder(target, id)
-  if (!(await fileIsUnder(fileId, folderId))) return { error: NextResponse.json({ error: 'File not found' }, { status: 404 }) }
+  const folder = await existingFolder(target, id)
+  if (!folder || !(await fileIsUnder(fileId, folder.folderId))) return { error: NextResponse.json({ error: 'File not found' }, { status: 404 }) }
   return { file }
 }
 

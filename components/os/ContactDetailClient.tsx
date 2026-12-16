@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import DriveFilesPanel from '@/components/os/DriveFilesPanel'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import ComposeModal from './inbox/ComposeModal'
@@ -54,7 +55,7 @@ const ENG_STATUS_CLASS: Record<string, string> = {
   Completed: 'status-listed', Terminated: 'status-declined',
 }
 
-type Tab = 'activity' | 'tasks' | 'work' | 'details'
+type Tab = 'activity' | 'tasks' | 'work' | 'files' | 'details'
 
 type ContactWithRelations = Contact & {
   workstream?: Workstream | null
@@ -108,6 +109,7 @@ export default function ContactDetailClient({
   projects,
   linkedProjectIds = [],
   engagements = [],
+  driveEnabled = false,
   phonePolicy = { salesScope: false, callable: true, reason: null },
   canWhatsApp = false,
   chatSync = false,
@@ -128,6 +130,8 @@ export default function ContactDetailClient({
   projects: ProjectListItem[]
   linkedProjectIds?: string[]
   engagements?: Array<{ id: string; name: string; status: string; code: string | null; end_client_name: string | null }>
+  /** Google Drive storage is set up: show the contact's Documents. */
+  driveEnabled?: boolean
   phonePolicy?: PhoneCallPolicy
   /** Owner with the live WhatsApp bridge connected. */
   canWhatsApp?: boolean
@@ -480,6 +484,7 @@ export default function ContactDetailClient({
               { id: 'activity', label: 'Activity', count: feed.length },
               { id: 'tasks', label: 'Tasks', count: openTasks },
               { id: 'work', label: 'Work', count: workCount },
+              ...(driveEnabled ? [{ id: 'files' as const, label: 'Files' }] : []),
               { id: 'details', label: 'Details' },
             ]}
             value={tab}
@@ -618,6 +623,28 @@ export default function ContactDetailClient({
                   ) : null}
                 </RailCard>
               </div>
+
+              {driveEnabled ? (
+                <div className={panelClass(tab === 'files')}>
+                  <DriveFilesPanel
+                    target="contact"
+                    id={contact.id}
+                    title="Documents"
+                    compact
+                    ownLabel={contact.name}
+                    description={
+                      contact.account
+                        ? `Saved in ${contact.account.name}'s Drive folder, under People. Switch to see the account's and its work's files.`
+                        : 'Saved in their own client folder in Drive. Projects for them are filed inside it.'
+                    }
+                    related={[
+                      ...(contact.account ? [{ target: 'account' as const, id: contact.account.id, label: contact.account.name, kind: 'Account' }] : []),
+                      ...engagements.map((e) => ({ target: 'engagement' as const, id: e.id, label: e.code ? `${e.code} ${e.name}` : e.name, kind: 'Engagement' })),
+                      ...projects.map((p) => ({ target: 'project' as const, id: p.id, label: p.name, kind: 'Project' })),
+                    ]}
+                  />
+                </div>
+              ) : null}
 
               <div className={panelClass(tab === 'details')}>
                 <RailCard

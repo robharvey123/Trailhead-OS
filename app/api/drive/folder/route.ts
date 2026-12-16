@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { recordAccess } from '@/lib/drive/access'
 import { isDriveTarget } from '@/lib/drive/files'
-import { driveConfigured, ensureFolder, fileIsUnder, getDriveFile, listFolder } from '@/lib/google/drive'
+import { driveConfigured, ensureFolder, existingFolder, fileIsUnder, getDriveFile, listFolder } from '@/lib/google/drive'
 
 export const dynamic = 'force-dynamic'
 
-// GET ?target=engagement|project&id=<uuid>[&folder=<subfolder id>] → the record's
-// Drive folder (made if missing), or a folder inside it, and the files in it.
+// GET ?target=engagement|project|account|contact&id=<uuid>[&folder=<subfolder id>]
+// → the record's Drive folder, or a folder inside it, and the files in it.
+// Engagements and projects get their folder made here if missing; accounts and
+// contacts only on their first upload (folderId null until then).
 // { configured: false } when Drive is not set up.
 export async function GET(request: NextRequest) {
   try {
@@ -21,7 +23,18 @@ export async function GET(request: NextRequest) {
     if (!access.visible) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     if (!driveConfigured()) return NextResponse.json({ configured: false })
 
-    const folder = await ensureFolder(target, id)
+    const folder = target === 'account' || target === 'contact' ? await existingFolder(target, id) : await ensureFolder(target, id)
+    if (!folder) {
+      return NextResponse.json({
+        configured: true,
+        folderId: null,
+        rootFolderId: null,
+        folderUrl: null,
+        files: [],
+        canDelete: access.canDelete,
+        viewerEmail: user.email ?? null,
+      })
+    }
     const sub = request.nextUrl.searchParams.get('folder')
     let listId = folder.folderId
     let listUrl = folder.url

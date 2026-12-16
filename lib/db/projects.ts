@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { queueDriveFolder } from '@/lib/google/drive'
+import { queueDriveFolder, queueDriveFolderIfExists } from '@/lib/google/drive'
 import type {
   Account,
   Contact,
@@ -559,6 +559,8 @@ export async function addContactToProject(
   if (error) {
     throw new Error(error.message || 'Failed to link contact to project')
   }
+  // A project with no account files under its first person: move its folder there.
+  queueDriveFolderIfExists('project', projectId)
 }
 
 export async function removeContactFromProject(

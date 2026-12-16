@@ -121,6 +121,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         imports={(importsRes.data ?? []) as Array<{ id: string; source_filename: string; status: string; task_count_committed: number | null; created_at: string }>}
         isAdmin={isAdmin}
         driveEnabled={driveConfigured()}
+        driveRelated={[
+          ...(engagementInfo ? [{ target: 'engagement' as const, id: engagementInfo.id, label: engagementInfo.code ? `${engagementInfo.code} ${engagementInfo.name}` : engagementInfo.name, kind: 'Engagement' }] : []),
+          ...(client ? [{ target: 'account' as const, id: client.id, label: client.name, kind: 'Client' }] : []),
+          ...(project.contacts ?? []).slice(0, 4).map((c) => ({ target: 'contact' as const, id: c.id, label: c.name, kind: 'Person' })),
+        ]}
         today={londonTodayIso()}
         detailsPanel={<ProjectDetailsPanel project={project} engagement={engagementInfo} clientFromEngagement={fromEngagement} accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} />}
         meetingCount={meetings.length}

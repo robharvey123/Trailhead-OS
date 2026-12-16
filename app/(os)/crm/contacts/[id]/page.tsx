@@ -9,6 +9,7 @@ import { listThreads } from '@/lib/db/inbox'
 import { getCompanySettings } from '@/lib/company-settings'
 import { listProjectsByContact, listProjectsByAccount } from '@/lib/db/projects'
 import { listEngagements } from '@/lib/db/engagements'
+import { driveConfigured } from '@/lib/google/drive'
 import { getQuotes } from '@/lib/db/quotes'
 import { listLinkedTasks } from '@/lib/db/engagement-tasks'
 import { getWorkstreams } from '@/lib/db/workstreams'
@@ -102,6 +103,7 @@ export default async function ContactDetailPage({
       signature={companySettings?.email_signature ?? ''}
       projects={allProjects}
       linkedProjectIds={[...linkedProjectIds]}
+      driveEnabled={driveConfigured()}
       engagements={accountEngagements.map((e) => ({
         id: e.id,
         name: e.name,

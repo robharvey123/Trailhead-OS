@@ -14,6 +14,7 @@ import { listThreads } from '@/lib/db/inbox'
 import { getCompanySettings } from '@/lib/company-settings'
 import { mockupFontVars } from '@/lib/fonts'
 import { createClient } from '@/lib/supabase/server'
+import { driveConfigured } from '@/lib/google/drive'
 import { canSendWhatsApp, linkedInBridgeLive } from '@/lib/messaging/accounts'
 import { wahaConfigured } from '@/lib/messaging/waha/client'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -67,6 +68,7 @@ export default async function AccountDetailPage({
         whatsappConversations={whatsappConversations}
         whatsAppLive={whatsAppLive}
         engagements={engagements.map((e) => ({ id: e.id, name: e.name, status: e.status, code: e.code ?? null }))}
+        driveEnabled={driveConfigured()}
         selfEmail={user?.email ?? ''}
         signature={settings?.email_signature ?? ''}
       />
