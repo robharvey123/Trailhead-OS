@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-fetch'
 import type { EmailLog } from '@/lib/types'
 import Modal from '@/components/ui/Modal'
 import SafeEmailHtml from '../SafeEmailHtml'
+import InviteCard, { looksLikeInvite } from './InviteCard'
 import ComposeModal from './ComposeModal'
 
 type ContactOpt = { id: string; name: string; email: string | null; account_id: string | null }
@@ -299,6 +300,7 @@ export default function ThreadPanel({
                   <div className="msg-time shrink-0">{when ? timeLabel(when) : ''}</div>
                 </div>
                 <div className="msg-body">
+                  {m.gmail_message_id && looksLikeInvite(m) ? <InviteCard messageId={m.gmail_message_id} /> : null}
                   {m.body_html
                     ? <SafeEmailHtml html={m.body_html} />
                     : m.body_text
