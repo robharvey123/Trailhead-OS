@@ -557,3 +557,65 @@ export async function trashDriveFile(fileId: string): Promise<void> {
 export function isGoogleNative(mimeType: string): boolean {
   return mimeType.startsWith('application/vnd.google-apps.')
 }
+
+// ── Email attachments ────────────────────────────────────────
+
+/** Files (not folders) in the Shared Drive whose name contains the text, newest first. */
+export async function searchDriveFiles(text: string, limit = 30): Promise<DriveFile[]> {
+  const words = text.trim().split(/\s+/).filter(Boolean).slice(0, 6)
+  if (!words.length) return []
+  const nameClauses = words.map((w) => `name contains '${escapeQuery(w)}'`).join(' and ')
+  const { data } = await getDrive().files.list({
+    q: `${nameClauses} and trashed = false and mimeType != '${FOLDER_MIME}'`,
+    fields: `files(${FILE_FIELDS})`,
+    corpora: 'drive',
+    driveId: rootId(),
+    includeItemsFromAllDrives: true,
+    supportsAllDrives: true,
+    orderBy: 'modifiedTime desc',
+    pageSize: Math.min(Math.max(limit, 1), 100),
+  })
+  return (data.files ?? []).map(toDriveFile)
+}
+
+/**
+ * What a Google Doc, Sheet or Slides file becomes when attached to an email:
+ * Sheets go as Excel so the numbers stay usable, everything else as PDF.
+ */
+export function exportFormatFor(mimeType: string): { mimeType: string; extension: string } {
+  if (mimeType === 'application/vnd.google-apps.spreadsheet') {
+    return { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', extension: 'xlsx' }
+  }
+  return { mimeType: 'application/pdf', extension: 'pdf' }
+}
+
+/** A file's bytes for an email attachment; Google-native files are exported (see exportFormatFor). */
+export async function driveFileForEmail(file: DriveFile): Promise<{ filename: string; contentType: string; bytes: Buffer }> {
+  if (isGoogleNative(file.mimeType)) {
+    const format = exportFormatFor(file.mimeType)
+    const res = await getDrive().files.export({ fileId: file.id, mimeType: format.mimeType }, { responseType: 'arraybuffer' })
+    const base = file.name.replace(/\.(pdf|xlsx)$/i, '')
+    return { filename: `${base}.${format.extension}`, contentType: format.mimeType, bytes: Buffer.from(res.data as ArrayBuffer) }
+  }
+  const res = await getDrive().files.get({ fileId: file.id, alt: 'media', supportsAllDrives: true }, { responseType: 'arraybuffer' })
+  return { filename: file.name, contentType: file.mimeType, bytes: Buffer.from(res.data as ArrayBuffer) }
+}
+
+/**
+ * Lets anyone with the link view the file (no edit, no Google sign-in) and
+ * returns that link. Running it again on a file already shared this way
+ * changes nothing.
+ */
+export async function shareDriveFileByLink(file: DriveFile): Promise<string> {
+  const drive = getDrive()
+  const { data } = await drive.permissions.list({ fileId: file.id, supportsAllDrives: true, fields: 'permissions(id, type, role)' })
+  const already = (data.permissions ?? []).some((p) => p.type === 'anyone')
+  if (!already) {
+    await drive.permissions.create({
+      fileId: file.id,
+      supportsAllDrives: true,
+      requestBody: { type: 'anyone', role: 'reader', allowFileDiscovery: false },
+    })
+  }
+  return file.webViewLink ?? `https://drive.google.com/file/d/${file.id}/view`
+}
