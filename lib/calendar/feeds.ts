@@ -1,5 +1,6 @@
 import ical from 'node-ical'
 import { supabaseService } from '@/lib/supabase/service'
+import { planFeedSync, type StoredFeedRow } from './feed-diff'
 
 export interface CalendarFeed {
   id: string
@@ -142,35 +143,61 @@ export async function fetchAndSyncFeed(feed: CalendarFeed, userId?: string): Pro
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
     const parsedEvents = allParsedEvents.filter((e) => e.end_at >= monthStart)
 
-    // Delete ALL existing events for this feed then re-insert fresh
-    // This avoids dedup issues (Supabase default 1000-row limit on queries)
-    // Feed events are read-only external data, so nothing is lost.
-    const { data: deletedRows } = await supabaseService
-      .from('calendar_events')
-      .delete()
-      .eq('feed_id', feed.id)
-      .select('id')
+    // Line the feed up with the rows already stored for it, so an unchanged
+    // meeting keeps its row (and id) instead of being deleted and re-created
+    // on every sync, which made the day planner report it as changed.
+    const stored: StoredFeedRow[] = []
+    const PAGE = 1000
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabaseService
+        .from('calendar_events')
+        .select('id, external_uid, colour, user_id, title, description, start_at, end_at, all_day, location')
+        .eq('feed_id', feed.id)
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(`Could not read stored feed events: ${error.message}`)
+      stored.push(...((data ?? []) as StoredFeedRow[]))
+      if (!data || data.length < PAGE) break
+    }
 
-    const removed = deletedRows?.length ?? 0
+    const plan = planFeedSync(stored, parsedEvents, feed.colour, userId)
+    const fields = (event: ParsedEvent) => ({
+      title: event.title,
+      description: event.description,
+      start_at: event.start_at,
+      end_at: event.end_at,
+      all_day: event.all_day,
+      location: event.location,
+      colour: feed.colour,
+      external_uid: event.uid,
+      ...(userId ? { user_id: userId } : {}),
+    })
+
+    const BATCH_SIZE = 500
+    let removed = 0
+    for (let i = 0; i < plan.deletes.length; i += BATCH_SIZE) {
+      const ids = plan.deletes.slice(i, i + BATCH_SIZE)
+      const { error } = await supabaseService.from('calendar_events').delete().in('id', ids)
+      if (error) throw new Error(`Delete failed: ${error.message}`)
+      removed += ids.length
+    }
 
     let upserted = 0
-    const BATCH_SIZE = 500
+    for (const { id, event } of plan.updates) {
+      const { error } = await supabaseService
+        .from('calendar_events')
+        .update({ ...fields(event), updated_at: new Date().toISOString() })
+        .eq('id', id)
+      if (error) throw new Error(`Update failed: ${error.message}`)
+      upserted++
+    }
 
-    // Batch insert all parsed events
-    for (let i = 0; i < parsedEvents.length; i += BATCH_SIZE) {
-      const batch = parsedEvents.slice(i, i + BATCH_SIZE).map((event) => ({
-        title: event.title,
-        description: event.description,
-        start_at: event.start_at,
-        end_at: event.end_at,
-        all_day: event.all_day,
-        location: event.location,
-        colour: feed.colour,
+    for (let i = 0; i < plan.inserts.length; i += BATCH_SIZE) {
+      const batch = plan.inserts.slice(i, i + BATCH_SIZE).map((event) => ({
+        ...fields(event),
         source: 'feed' as const,
         feed_id: feed.id,
-        external_uid: event.uid,
         read_only: true,
-        ...(userId ? { user_id: userId } : {}),
       }))
 
       const { error: insertError } = await supabaseService

@@ -32,6 +32,20 @@ export interface TickState {
   signature: string
 }
 
+/**
+ * The times in an eventSignature(), without the row ids. A calendar feed or
+ * sync that re-creates unchanged meetings changes their ids but not their
+ * times, and that is nothing to replan for.
+ */
+export function signatureTimes(signature: string | null): string {
+  return (signature ?? '')
+    .split(',')
+    .map((part) => part.split('|').slice(1).join('|'))
+    .filter(Boolean)
+    .sort()
+    .join(',')
+}
+
 export function tickActions(st: TickState): TickAction[] {
   const s = st.settings
   const dayEnd = toMinutes(s.dayEnd)
@@ -45,7 +59,7 @@ export function tickActions(st: TickState): TickAction[] {
     !morningDue &&
     s.autoReplan &&
     st.plan &&
-    (st.plan.event_signature ?? '') !== st.signature &&
+    signatureTimes(st.plan.event_signature) !== signatureTimes(st.signature) &&
     st.nowMinute < dayEnd &&
     (st.plan.auto_replans ?? 0) < MAX_AUTO_REPLANS
   ) {
@@ -129,20 +143,36 @@ export function calendarChange(
   }
   const nowMs = now.getTime()
   const change: CalendarChange = { added: [], moved: [], removed: 0 }
-  const seen = new Set<string>()
-  for (const e of events) {
-    if (e.all_day) continue
-    seen.add(e.id)
+  const timed = events.filter((e) => !e.all_day)
+  const seen = new Set(timed.map((e) => e.id))
+  // Rows that left the calendar, by their exact time. A feed or sync that
+  // re-creates an unchanged meeting gives it a new id at the same time: that
+  // is the same meeting, not a cancellation plus a new one.
+  const gone = new Map<string, number>()
+  for (const [id, old] of before) {
+    if (seen.has(id)) continue
+    const k = `${old.start}|${old.end}`
+    gone.set(k, (gone.get(k) ?? 0) + 1)
+  }
+  for (const e of timed) {
     const start = new Date(e.start_at).getTime()
     const end = new Date(e.end_at).getTime()
     const old = before.get(e.id)
+    if (!old) {
+      const k = `${start}|${end}`
+      const n = gone.get(k) ?? 0
+      if (n) {
+        gone.set(k, n - 1)
+        continue
+      }
+    }
     const ahead = end > nowMs || (old != null && old.end > nowMs)
     if (!ahead) continue
     const label = { title: e.title || 'Busy', start: at(e.start_at, dateKey) }
     if (!old) change.added.push(label)
     else if (old.start !== start || old.end !== end) change.moved.push(label)
   }
-  for (const [id, old] of before) if (!seen.has(id) && old.end > nowMs) change.removed++
+  for (const [k, n] of gone) if (n && Number(k.split('|')[1]) > nowMs) change.removed += n
   if (!change.added.length && !change.moved.length && !change.removed) return null
   return change
 }
