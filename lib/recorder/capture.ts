@@ -3,6 +3,12 @@
 // Browser capture for the call recorder: Rob's mic ("me") plus the call audio
 // ("them"), each cut into ~30-second pieces. Pieces with no speech in them are
 // dropped here, so silence is never sent or paid for.
+//
+// An OS video call ('daily') runs in this page, so its audio comes straight
+// from the call (lib/calls/audioMix) with no screen-share prompt or Chrome
+// sharing bar. Other calls (Meet, Zoom, a phone) still need a tab or screen share.
+
+import { callAudioMix } from '@/lib/calls/audioMix'
 
 export type CaptureMode = 'daily' | 'tab' | 'system' | 'mic'
 
@@ -24,20 +30,18 @@ type DisplayOptions = DisplayMediaStreamOptions & {
   monitorTypeSurfaces?: 'include' | 'exclude'
 }
 
-function displayOptions(mode: Exclude<CaptureMode, 'mic'>): DisplayOptions {
+type ShareMode = Exclude<CaptureMode, 'mic' | 'daily'>
+
+function displayOptions(mode: ShareMode): DisplayOptions {
   // Chrome needs video to share audio; it is never recorded.
   const base: DisplayOptions = { video: { frameRate: 1 }, audio: true }
-  if (mode === 'daily') {
-    return { ...base, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', systemAudio: 'exclude', monitorTypeSurfaces: 'exclude' }
-  }
   if (mode === 'tab') {
     return { ...base, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', systemAudio: 'exclude', monitorTypeSurfaces: 'exclude' }
   }
   return { ...base, selfBrowserSurface: 'exclude', systemAudio: 'include', monitorTypeSurfaces: 'include' }
 }
 
-const SHARE_HINT: Record<Exclude<CaptureMode, 'mic'>, string> = {
-  daily: 'Choose "This tab" and keep "Also share tab audio" ticked.',
+const SHARE_HINT: Record<ShareMode, string> = {
   tab: 'Pick the call\'s tab and keep "Also share tab audio" ticked.',
   system: 'Pick "Entire screen" and tick "Also share system audio".',
 }
@@ -57,7 +61,14 @@ export async function openStreams(mode: CaptureMode, options: { micFallback?: bo
   if (typeof navigator === 'undefined' || !navigator.mediaDevices) throw new CaptureError('This browser cannot record.')
   let display: MediaStream | null = null
   let micOnly = mode === 'mic'
-  if (mode !== 'mic') {
+  let callAudio: MediaStream | null = null
+  if (mode === 'daily') {
+    const mix = callAudioMix()
+    // A copy, so stopping the recording never cuts the call's own mix.
+    if (mix) callAudio = new MediaStream(mix.stream.getAudioTracks().map((t) => t.clone()))
+    else if (!options.micFallback) throw new CaptureError('This browser cannot record the call.')
+    else micOnly = true
+  } else if (mode !== 'mic') {
     try {
       if (!canCaptureCallAudio()) throw new CaptureError('This browser cannot record call audio. Use Chrome or Edge on a computer.')
       try {
@@ -86,10 +97,11 @@ export async function openStreams(mode: CaptureMode, options: { micFallback?: bo
     })
   } catch {
     display?.getTracks().forEach((t) => t.stop())
+    callAudio?.getTracks().forEach((t) => t.stop())
     throw new CaptureError('Trailhead needs your microphone to record the call. Allow it in the address bar and try again.')
   }
 
-  const them = display ? new MediaStream(display.getAudioTracks()) : null
+  const them = callAudio ?? (display ? new MediaStream(display.getAudioTracks()) : null)
   return { me, them, display }
 }
 
