@@ -26,6 +26,9 @@ describe('tickActions', () => {
     expect(tickActions({ ...base, nowMinute: toMinutes('11:00'), plan })).toEqual(['replan'])
     expect(tickActions({ ...base, nowMinute: toMinutes('07:00'), plan: { event_signature: 'old' } })).toEqual(['morning'])
     expect(tickActions({ ...base, nowMinute: toMinutes('11:00'), plan: { ...plan, auto_replans: MAX_AUTO_REPLANS } })).toEqual([])
+    // Same times under new ids (a feed re-created its events): nothing to do.
+    const sameTimes = { ...base, nowMinute: toMinutes('11:00'), plan: { ...plan, event_signature: 'x|1|2,y|3|4' }, signature: 'p|3|4,q|1|2' }
+    expect(tickActions(sameTimes)).toEqual([])
     expect(tickActions({ ...base, nowMinute: toMinutes('18:00'), plan: { ...plan, wrap_sent_at: 'x' } })).toEqual([])
   })
 
@@ -83,6 +86,20 @@ describe('messages', () => {
     expect(replanMessage(change!).body).toBe('New: New call at 13:00. Moved: Pitch to 15:00. 1 meeting cancelled. The rest of today is replanned.')
     // A change only in the past is not worth a push.
     expect(calendarChange(prev.split(',')[0], [events[0]], now, DAY)).toBeNull()
+  })
+
+  it('ignores a meeting re-created under a new id at the same time', () => {
+    const now = new Date(at('12:00'))
+    const t = (h: string) => new Date(at(h)).getTime()
+    const prev = [`old|${t('16:30')}|${t('17:00')}`, `b|${t('19:00')}|${t('19:15')}`].join(',')
+    const events = [
+      { id: 'new', title: 'Clubhouse viewing', start_at: at('16:30'), end_at: at('17:00'), all_day: false },
+      { id: 'b', title: 'Reel', start_at: at('19:00'), end_at: at('19:15'), all_day: false },
+    ]
+    expect(calendarChange(prev, events, now, DAY)).toBeNull()
+    // A real move of a re-created meeting still shows as a change.
+    const moved = [{ ...events[0], start_at: at('17:00'), end_at: at('17:30') }, events[1]]
+    expect(calendarChange(prev, moved, now, DAY)).toEqual({ added: [{ title: 'Clubhouse viewing', start: '17:00' }], moved: [], removed: 1 })
   })
 
   it('wraps up the day', () => {
