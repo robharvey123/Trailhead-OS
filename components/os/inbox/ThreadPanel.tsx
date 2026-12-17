@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-fetch'
 import type { EmailLog } from '@/lib/types'
 import Modal from '@/components/ui/Modal'
 import SafeEmailHtml from '../SafeEmailHtml'
+import EmailOpenBadge from '@/components/os/inbox/EmailOpenBadge'
 import InviteCard, { looksLikeInvite } from './InviteCard'
 import ComposeModal from './ComposeModal'
 
@@ -307,6 +308,7 @@ export default function ThreadPanel({
                       ? <pre className="whitespace-pre-wrap font-sans">{m.body_text}</pre>
                       : <span className="text-[color:var(--text-3)]">{m.snippet || '(no content)'}</span>}
                 </div>
+                <EmailOpenBadge message={m} />
                 {(m.attachments ?? []).length ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.attachments!.map((a) => (

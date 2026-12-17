@@ -580,7 +580,16 @@ export interface EmailLog {
   received_at?: string
   sent_at?: string
   created_at: string
+  /** Open tracking (20261217220000_email_open_tracking.sql). Outbound only. */
+  tracked?: boolean
+  open_count?: number
+  first_opened_at?: string | null
+  last_opened_at?: string | null
+  /** Every open so far looks like Apple Mail's automatic image load. */
+  opens_maybe_automatic?: boolean
 }
+
+export type EmailOpenStatus = 'unopened' | 'maybe' | 'opened'
 
 /** A grouped email thread for the inbox (derived from email_logs by gmail_thread_id). */
 export interface EmailThread {
@@ -602,6 +611,9 @@ export interface EmailThread {
   has_attachments: boolean
   has_outbound: boolean
   in_trash: boolean
+  /** Open status of the newest tracked email we sent in this thread; null when none was tracked. */
+  open_status?: EmailOpenStatus | null
+  last_opened_at?: string | null
   /** Newsletter, receipt or notification (Gmail's Updates/Promotions/Social/Forums
    *  tabs) with no CRM link and no reply from us. Listed under Updates, not People. */
   is_update?: boolean

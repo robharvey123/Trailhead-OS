@@ -3,6 +3,7 @@ import { supabaseService } from '@/lib/supabase/service'
 import { linkOutboundEmail } from '@/lib/google/link-outbound'
 import { sendEmail, getSentAttachments, type OutboundMessage } from '@/lib/google/gmail'
 import { withCronMonitor } from '@/lib/monitoring/cron'
+import { insertEmailLog, newTrackingToken, trackingFields, wantsTracking } from '@/lib/email/tracking'
 
 export const maxDuration = 60
 
@@ -16,6 +17,8 @@ type ScheduledPayload = {
   in_reply_to?: string
   account_id?: string | null
   contact_id?: string | null
+  /** Open tracking; missing means on. */
+  track?: boolean
 }
 
 /**
@@ -54,6 +57,7 @@ async function handler(request: Request): Promise<Response> {
     if (!claimed || claimed.length === 0) continue // another run already took it
 
     const p = row.payload ?? {}
+    const trackingToken = wantsTracking(p.track) ? newTrackingToken() : undefined
     try {
       const res = await sendEmail({
         to: p.to ?? '',
@@ -64,6 +68,7 @@ async function handler(request: Request): Promise<Response> {
         attachments: p.attachments,
         replyToMessageId: p.in_reply_to,
         inReplyTo: undefined,
+        trackingToken,
       })
 
       const link = await linkOutboundEmail(supabaseService, {
@@ -73,7 +78,7 @@ async function handler(request: Request): Promise<Response> {
         to: p.to ?? null,
         cc: p.cc ?? null,
       })
-      await supabaseService.from('email_logs').insert({
+      await insertEmailLog((r) => supabaseService.from('email_logs').insert(r), {
         gmail_message_id: res.data.id ?? null,
         gmail_thread_id: res.data.threadId ?? p.in_reply_to ?? null,
         account_id: link.account_id,
@@ -87,7 +92,7 @@ async function handler(request: Request): Promise<Response> {
         body_text: res.text,
         attachments: p.attachments?.length ? await getSentAttachments(res.data.id) : [],
         sent_at: new Date().toISOString(),
-      }).then(() => {}, () => {})
+      }, trackingFields(trackingToken, null)).then(() => {}, () => {})
 
       await supabaseService.from('scheduled_emails').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', row.id)
       sent++

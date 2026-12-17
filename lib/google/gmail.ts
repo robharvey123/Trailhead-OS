@@ -5,6 +5,7 @@ import type { EmailLog, EmailAttachmentMeta } from '@/lib/types'
 import { getAuthenticatedClient } from './oauth'
 import { stripDocumentWrappers } from '@/lib/email/strip-document'
 import { inlineListStyles } from '@/lib/email/list-styles'
+import { addTrackingPixel } from '@/lib/email/tracking'
 
 export async function getGmailClient() {
   const auth = await getAuthenticatedClient()
@@ -105,6 +106,10 @@ export interface OutboundMessage {
   inReplyTo?: string
   references?: string
   attachments?: OutboundAttachment[]
+  /** Open tracking: adds the pixel for this token to the HTML part that is sent.
+   *  The html returned for storing never carries it, so the sender's own views
+   *  of the stored copy can't count as opens. */
+  trackingToken?: string
 }
 
 const CRLF = '\r\n'
@@ -157,7 +162,7 @@ export function buildRawMessage(opts: OutboundMessage): { raw: string; html: str
     'Content-Type: text/html; charset=utf-8',
     'Content-Transfer-Encoding: base64',
     '',
-    encodeBodyBase64(html),
+    encodeBodyBase64(opts.trackingToken ? addTrackingPixel(html, opts.trackingToken) : html),
     `--${altBoundary}--`,
   ]
 

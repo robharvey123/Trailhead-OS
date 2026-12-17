@@ -54,7 +54,9 @@ export const SALES_HOME = '/sales/dashboard'
 // looks the 256-bit token up before touching anything; /api/invoices is OS-only.
 // /api/rfi-link/* is the client information request page's API. Each handler
 // hashes the token and checks it before touching anything; /api/rfi is OS-only.
-export const publicApiPrefixes = ['/api/proposal', '/api/contract', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/product-enquiry', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/paypal', '/api/webhooks/waha', '/api/webhooks/linkedin', '/api/webhooks/github', '/api/direct-debit', '/api/outreach/unsubscribe']
+// /api/t/o/<token> is the email open pixel, fetched by recipients' mail clients.
+// It always answers the same GIF and only records against a matching token.
+export const publicApiPrefixes = ['/api/proposal', '/api/contract', '/api/pay', '/api/rfi-link', '/api/enquiries', '/api/contact', '/api/calendar/ical', '/api/cowork', '/api/cron', '/api/mcp', '/api/webhooks/resend', '/api/webhooks/engineer-os', '/api/webhooks/product-enquiry', '/api/webhooks/revolut', '/api/webhooks/gocardless', '/api/webhooks/paypal', '/api/webhooks/waha', '/api/webhooks/linkedin', '/api/webhooks/github', '/api/direct-debit', '/api/outreach/unsubscribe', '/api/t']
 // The COWORK_API_KEY bearer bypass is honoured only under these prefixes (matched
 // by whole segment). It used to apply to every /api route, and getApiKeyAuth()
 // hands back the service-role client, so one leaked key opened every route with
