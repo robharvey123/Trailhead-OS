@@ -274,7 +274,7 @@ export default function SiteVisitors({
                         <td className="py-1.5 pr-2 text-[color:var(--text)]">
                           <span className="font-mono text-[11px]">{e.name}</span>
                           {e.isKey ? (
-                            <span className="ml-2 rounded-pill bg-[var(--accent-dim)] px-1.5 py-0.5 text-[10px] font-medium text-[color:var(--accent-strong)]">
+                            <span className="ml-2 rounded-chip bg-[var(--accent-dim)] px-1.5 py-0.5 text-[10px] font-medium text-[color:var(--accent-strong)]">
                               key event
                             </span>
                           ) : null}

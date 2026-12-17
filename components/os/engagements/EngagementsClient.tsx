@@ -209,7 +209,7 @@ export default function EngagementsClient({
                   }`}
                 >
                   {t.label}
-                  <span className="rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{counts[t.value]}</span>
+                  <span className="rounded-chip bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{counts[t.value]}</span>
                 </button>
               )
             })}

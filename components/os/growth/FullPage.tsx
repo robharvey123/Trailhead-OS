@@ -57,7 +57,7 @@ export function ExpandButton({ onClick, label = 'Full page' }: { onClick: () => 
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1 rounded-pill border border-[color:var(--border)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent-strong)]"
+      className="inline-flex shrink-0 items-center gap-1 rounded-chip border border-[color:var(--border)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent-strong)]"
     >
       <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" />

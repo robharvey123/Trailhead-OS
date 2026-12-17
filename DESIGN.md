@@ -213,7 +213,8 @@ Three radii, and nothing else:
 | --- | --- | --- | --- |
 | `--radius-control` | 8px | `rounded-control` | Inputs, selects, small buttons, table chips |
 | `--radius-card` | 14px | `rounded-card` | Cards, panels, modals, sidebar nav rows |
-| `--radius-pill` | 999px | `rounded-pill` | Buttons, status badges, filter chips, dots and avatars |
+| `--radius-chip` | 6px | `rounded-chip` | Buttons, status badges, tag and filter chips (squared off 2026-12-17) |
+| `--radius-pill` | 999px | `rounded-pill` | Dots, switches, progress bars and round avatars only |
 
 Two shadows: `--shadow-sm` for cards at rest, `--shadow-lg` for overlays. Write them as `shadow-[var(--shadow-sm)]` and `shadow-[var(--shadow-lg)]`. No coloured glows.
 
@@ -223,11 +224,11 @@ All in `components/ui/`.
 
 | Component | What it is |
 | --- | --- |
-| `Button` | `variant`: `primary` (brand-blue pill, navy type), `secondary` (white pill, 1px border), `ghost` (text only), `danger` (red type and border; `danger-solid` only for the confirming action in a confirm dialog). `size`: `sm`, `md`. Pass `href` to render a link. |
+| `Button` | `variant`: `primary` (brand blue, navy type), `secondary` (white, 1px border), `ghost` (text only), `danger` (red type and border; `danger-solid` only for the confirming action in a confirm dialog). `size`: `sm`, `md`. Pass `href` to render a link. |
 | `PageHeader` | `title`, plus optional `eyebrow`, `count`, `description`, `actions`, `tabs`, `back`. One Georgia title at 26px (22px below `md`). Every OS page renders its header through it. |
 | `Card` | White card: 14px radius, hairline border, resting shadow. |
 | `StatCard` | A figure with its label and an optional sub-line. |
-| `Badge` | Status pill, `tone`: `accent`, `green`, `amber`, `red`, `emerald`, `grey`. |
+| `Badge` | Status badge (squared), `tone`: `accent`, `green`, `amber`, `red`, `emerald`, `grey`. |
 | `EmptyState` | A title, one line, one action. |
 
 The button look lives in CSS (`.btn`, `.btn-primary`, `.btn-secondary`, `.btn-text`, `.btn-danger`, `.btn-sm`), and `Button` renders those classes. Older call sites write the classes directly; `.btn-ghost` is the older name for secondary. New code uses the component.

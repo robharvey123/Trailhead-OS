@@ -123,12 +123,12 @@ export default function MeetingPanel({
                 <Link
                   key={`${a.email}-${i}`}
                   href={`/crm/contacts/${linked.id}`}
-                  className="rounded-pill border border-[var(--accent)] bg-[var(--accent-dim)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-strong)] no-underline"
+                  className="rounded-chip border border-[var(--accent)] bg-[var(--accent-dim)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-strong)] no-underline"
                 >
                   {label}
                 </Link>
               ) : (
-                <span key={`${a.email}-${i}`} className="rounded-pill border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-0.5 text-xs text-[var(--text-2)]">
+                <span key={`${a.email}-${i}`} className="rounded-chip border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-0.5 text-xs text-[var(--text-2)]">
                   {label}
                 </span>
               )

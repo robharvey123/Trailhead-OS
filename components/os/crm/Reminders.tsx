@@ -45,7 +45,7 @@ function useOutside(open: boolean, close: () => void) {
 }
 
 const chip =
-  'rounded-pill border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)] disabled:opacity-50'
+  'rounded-chip border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)] disabled:opacity-50'
 
 /**
  * Ask once for browser notifications, at the moment it matters: just after

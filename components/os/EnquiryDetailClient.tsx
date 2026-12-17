@@ -437,7 +437,7 @@ export default function EnquiryDetailClient({
         {linkedAccount ? (
           <Link
             href={`/crm/accounts/${linkedAccount.id}`}
-            className="rounded-pill border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)] transition hover:border-[color:var(--accent)]"
+            className="rounded-chip border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)] transition hover:border-[color:var(--accent)]"
           >
             {linkedAccount.name}
           </Link>
@@ -445,7 +445,7 @@ export default function EnquiryDetailClient({
         {linkedProjectSummary ? (
           <Link
             href={`/projects/records/${linkedProjectSummary.id}`}
-            className="rounded-pill border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)] transition hover:border-[color:var(--accent)]"
+            className="rounded-chip border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)] transition hover:border-[color:var(--accent)]"
           >
             {linkedProjectSummary.name}
           </Link>

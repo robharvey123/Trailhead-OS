@@ -86,7 +86,7 @@ export default function StatusBadge({
 
   return (
     <span
-      className={`inline-flex rounded-pill border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.09em] ${classes} ${className}`.trim()}
+      className={`inline-flex items-center rounded-chip border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.09em] ${classes} ${className}`.trim()}
     >
       {formatStatusLabel(status)}
     </span>

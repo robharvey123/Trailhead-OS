@@ -37,7 +37,7 @@ function DayPicker({ name, selected, label }: { name: string; selected: number[]
       <legend className="os-label mb-1">{label}</legend>
       <div className="flex flex-wrap gap-1.5">
         {DAYS.map((d) => (
-          <label key={d.value} className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-2)] has-[:checked]:border-[var(--accent-strong)] has-[:checked]:bg-[var(--accent-dim)] has-[:checked]:text-[var(--accent-strong)]">
+          <label key={d.value} className="inline-flex cursor-pointer items-center gap-1.5 rounded-chip border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-2)] has-[:checked]:border-[var(--accent-strong)] has-[:checked]:bg-[var(--accent-dim)] has-[:checked]:text-[var(--accent-strong)]">
             <input type="checkbox" name={name} value={d.value} defaultChecked={selected.includes(d.value)} className="sr-only" />
             {d.label}
           </label>

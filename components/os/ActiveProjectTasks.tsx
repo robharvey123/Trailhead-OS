@@ -119,7 +119,7 @@ export default async function ActiveProjectTasks() {
                       <span className="flex shrink-0 items-center gap-2 text-xs">
                         <TaskStatusBadge status={task.status} />
                         <span
-                          className={`rounded-pill border px-2 py-0.5 font-semibold uppercase tracking-[0.14em] ${priorityClasses(task.priority)}`}
+                          className={`rounded-chip border px-2 py-0.5 font-semibold uppercase tracking-[0.14em] ${priorityClasses(task.priority)}`}
                         >
                           {ENGAGEMENT_TASK_PRIORITY_LABELS[task.priority]}
                         </span>

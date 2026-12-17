@@ -50,11 +50,11 @@ export default function MeetingsTimeline({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {meeting.openActions > 0 ? (
-                    <span className="rounded-pill bg-[var(--amber-dim)] px-2 py-0.5 text-[11px] font-medium text-[var(--amber-strong)]">
+                    <span className="rounded-chip bg-[var(--amber-dim)] px-2 py-0.5 text-[11px] font-medium text-[var(--amber-strong)]">
                       {meeting.openActions} action{meeting.openActions === 1 ? '' : 's'} to triage
                     </span>
                   ) : null}
-                  <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--text-2)]">
+                  <span className="rounded-chip border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--text-2)]">
                     {meeting.attendees.length} attendee{meeting.attendees.length !== 1 ? 's' : ''}
                   </span>
                 </div>

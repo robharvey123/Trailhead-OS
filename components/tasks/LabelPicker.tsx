@@ -60,7 +60,7 @@ export default function LabelPicker({
         type="button"
         onClick={opts.onClick}
         title={opts.title}
-        className="inline-flex max-w-[200px] cursor-pointer items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap rounded-pill border px-[9px] py-[3px] text-[11px] font-semibold"
+        className="inline-flex max-w-[200px] cursor-pointer items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap rounded-chip border px-[9px] py-[3px] text-[11px] font-semibold"
         // The hue is derived from the label text, so it stays inline. A selected
         // chip keeps the label's ink on a deeper tint with an ink border: white
         // type on the solid hue fails contrast for the lighter hues.
@@ -105,7 +105,7 @@ export default function LabelPicker({
               <button
                 type="button"
                 onClick={() => add(query)}
-                className="cursor-pointer rounded-pill border border-dashed border-[var(--border)] bg-transparent px-[9px] py-[3px] text-[11px] font-semibold text-[var(--text-3)]"
+                className="cursor-pointer rounded-chip border border-dashed border-[var(--border)] bg-transparent px-[9px] py-[3px] text-[11px] font-semibold text-[var(--text-3)]"
               >
                 + Create “{query.trim()}”
               </button>

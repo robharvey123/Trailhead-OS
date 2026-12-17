@@ -102,7 +102,7 @@ export default async function EnquiriesPage({
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={enquiry.status} kind="enquiry" />
                     {latestQuoteByEnquiryId.get(enquiry.id) ? (
-                      <span className="rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
+                      <span className="rounded-chip border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
                         Quote {latestQuoteByEnquiryId.get(enquiry.id)?.status}
                       </span>
                     ) : null}

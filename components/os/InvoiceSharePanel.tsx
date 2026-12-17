@@ -198,7 +198,7 @@ export default function InvoiceSharePanel({
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-[color:var(--text)]">Online invoice</h2>
         {views > 0 ? (
-          <span className="rounded-pill bg-[var(--accent-dim)] px-3 py-1 text-xs font-semibold text-[color:var(--accent-strong)]">Viewed</span>
+          <span className="rounded-chip bg-[var(--accent-dim)] px-3 py-1 text-xs font-semibold text-[color:var(--accent-strong)]">Viewed</span>
         ) : null}
       </div>
       <p className="mt-2 text-sm text-[color:var(--text-2)]">{seenLine}</p>

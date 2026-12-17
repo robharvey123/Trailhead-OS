@@ -193,7 +193,7 @@ interface DailyBriefClientProps {
 // has: an unfolded foldable gets two columns, a laptop with the full sidebar
 // open still gets two, and a narrow window stays at one.
 const SECTION = 'os-card p-4 sm:p-5'
-const COUNT_PILL = 'shrink-0 rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]'
+const COUNT_PILL = 'shrink-0 rounded-chip border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[color:var(--text-2)]'
 
 export default function DailyBriefClient({ today, initialData, top, lead, aside }: DailyBriefClientProps) {
   const [data, setData] = useState(initialData)
@@ -323,7 +323,7 @@ export default function DailyBriefClient({ today, initialData, top, lead, aside 
             <span
               className={
                 pressure.tone === 'over'
-                  ? 'ml-3 inline-flex items-center rounded-pill bg-[var(--orange)] px-2 py-0.5 align-middle text-[11px] font-semibold text-[var(--navy)]'
+                  ? 'ml-3 inline-flex items-center rounded-chip bg-[var(--orange)] px-2 py-0.5 align-middle text-[11px] font-semibold text-[var(--navy)]'
                   : `tag-chip ml-3 align-middle ${pressure.tone === 'due' ? 'amber' : 'emerald'}`
               }
             >

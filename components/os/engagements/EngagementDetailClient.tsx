@@ -628,7 +628,7 @@ export default function EngagementDetailClient({
                   }`}
                 >
                   {t.label}
-                  {t.count ? <span className="rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{t.count}</span> : null}
+                  {t.count ? <span className="rounded-chip bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{t.count}</span> : null}
                 </button>
               )
             })}
@@ -717,7 +717,7 @@ export default function EngagementDetailClient({
                               </span>
                             </span>
                             <span className="text-right text-sm font-semibold tabular-nums text-[color:var(--text)]">{formatMoney(r.stage === 'paid' || r.stage === 'cancelled' ? r.total : r.balance, r.currency)}</span>
-                            <span className={`inline-flex w-[6.5rem] justify-center rounded-pill px-2 py-0.5 text-[11px] font-semibold ${STAGE_PILL[r.stage]}`}>{r.statusLabel}</span>
+                            <span className={`inline-flex w-[6.5rem] justify-center rounded-chip px-2 py-0.5 text-[11px] font-semibold ${STAGE_PILL[r.stage]}`}>{r.statusLabel}</span>
                           </Link>
                         </li>
                       ))}

@@ -104,19 +104,10 @@ export default function ActivityFeed({
   const [removed, setRemoved] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState<FeedGroup | 'all'>('all')
   const [limit, setLimit] = useState(PAGE)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [askFollowUp, setAskFollowUp] = useState(false)
   const [openEmail, setOpenEmail] = useState<{ id: string; subject: string; unread: boolean } | null>(null)
   const [openMeeting, setOpenMeeting] = useState<Extract<FeedItem, { kind: 'meeting' }>['data'] | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [menuOpen])
 
   // A WhatsApp message in one of this record's chats (or a new chat filed to it)
   // refreshes the feed, so the chat moves to the top and its count updates. Open
@@ -173,30 +164,11 @@ export default function ActivityFeed({
     <section className="os-card overflow-visible">
       <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
         <h2 className="text-base font-semibold text-[color:var(--text)]">Activity</h2>
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label="More activity options"
-            onClick={() => setMenuOpen((v) => !v)}
-          >
-            ⋯
+        <div className="flex shrink-0 items-center gap-1.5">
+          <SyncMailButton whatsApp={whatsAppSync ? (contactId ? { contactId } : accountId ? { accountId } : null) : null} />
+          <button type="button" className="btn btn-secondary btn-sm" title="Import an exported WhatsApp chat" onClick={() => setImportOpen(true)}>
+            Import chat
           </button>
-          {menuOpen ? (
-            <div role="menu" className="absolute right-0 z-20 mt-1 w-56 rounded-card border border-[var(--border)] bg-[var(--bg)] p-1.5 shadow-[var(--shadow-lg)]">
-              <button
-                type="button"
-                role="menuitem"
-                className="block w-full rounded-control px-3 py-2 text-left text-sm text-[color:var(--text)] hover:bg-[var(--surface-2)]"
-                onClick={() => { setMenuOpen(false); setImportOpen(true) }}
-              >
-                Import WhatsApp chat
-              </button>
-              <div className="px-1.5 py-1"><SyncMailButton whatsApp={whatsAppSync ? (contactId ? { contactId } : accountId ? { accountId } : null) : null} /></div>
-            </div>
-          ) : null}
         </div>
       </header>
 
@@ -296,7 +268,7 @@ function Chip({ active, onClick, label, count }: { active: boolean; onClick: () 
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-pill border px-3 py-1 text-xs font-semibold transition ${
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-chip border px-2.5 py-1 text-xs font-semibold transition ${
         active
           ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
           : 'border-[var(--border)] bg-[var(--bg)] text-[color:var(--text-2)] hover:border-[var(--border-light)]'
@@ -366,14 +338,27 @@ function QuickLog({
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 rounded-control border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-left text-sm text-[color:var(--text-3)] transition hover:border-[var(--border-light)]"
-      >
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-dim)] text-[color:var(--accent-strong)]">+</span>
-        Log a note, call or meeting
-      </button>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => { setType('note'); setOpen(true) }}
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm text-[color:var(--text-3)] transition hover:border-[var(--border-light)]"
+        >
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-chip bg-[var(--accent-dim)] text-[color:var(--accent-strong)]">+</span>
+          <span className="truncate">Log a note, call or meeting</span>
+        </button>
+        {LOG_TYPES.filter((t) => t.type !== 'note' && t.type !== 'message').map((t) => (
+          <button
+            key={t.type}
+            type="button"
+            className="btn btn-secondary btn-sm hidden! sm:inline-flex!"
+            title={`Log a ${t.label.toLowerCase()}`}
+            onClick={() => { setType(t.type); setOpen(true) }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
     )
   }
 
@@ -388,7 +373,7 @@ function QuickLog({
             role="radio"
             aria-checked={type === t.type}
             onClick={() => setType(t.type)}
-            className={`rounded-pill px-2.5 py-1 text-xs font-semibold transition ${
+            className={`rounded-chip px-2.5 py-1 text-xs font-semibold transition ${
               type === t.type ? 'bg-[var(--accent-dim)] text-[color:var(--accent-strong)]' : 'text-[color:var(--text-3)] hover:text-[color:var(--text)]'
             }`}
           >
@@ -451,30 +436,32 @@ function FeedRow({
 
   const head = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 text-sm font-semibold text-[color:var(--text)] [overflow-wrap:anywhere]">{v.title}</p>
-        <span className="shrink-0 whitespace-nowrap pt-0.5 text-xs text-[color:var(--text-3)]">{itemTime(item.at)}</span>
-      </div>
-      {v.meta.length ? (
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[color:var(--text-3)]">
-          {v.meta.map((m, i) => (
-            <span key={i} className="inline-flex items-center gap-1.5">
-              {i > 0 ? <span aria-hidden="true">·</span> : null}
-              {m}
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="min-w-0 text-sm font-semibold text-[color:var(--text)] [overflow-wrap:anywhere]">{v.title}</span>
+          {v.meta.length ? (
+            <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[color:var(--text-3)]">
+              {v.meta.map((m, i) => (
+                <span key={i} className="inline-flex items-center gap-1.5">
+                  {i > 0 ? <span aria-hidden="true">·</span> : null}
+                  {m}
+                </span>
+              ))}
             </span>
-          ))}
+          ) : null}
         </p>
-      ) : null}
+        <span className="shrink-0 whitespace-nowrap text-xs text-[color:var(--text-3)]">{itemTime(item.at)}</span>
+      </div>
       {v.snippet && !open ? (
-        <p className="mt-1 line-clamp-2 text-sm text-[color:var(--text-2)]">{v.snippet}</p>
+        <p className="mt-0.5 line-clamp-1 text-[13px] text-[color:var(--text-2)]">{v.snippet}</p>
       ) : null}
     </>
   )
 
   return (
-    <li className="relative flex gap-3 pb-3">
-      {!last ? <span aria-hidden="true" className="absolute bottom-0 left-[15px] top-9 w-px bg-[var(--border)]" /> : null}
-      <span className={`relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${GROUP_TONE[item.group]}`}>
+    <li className="relative flex gap-3 pb-2">
+      {!last ? <span aria-hidden="true" className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border)]" /> : null}
+      <span className={`relative mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${GROUP_TONE[item.group]}`}>
         <GroupIcon group={item.group} />
       </span>
       <div className="min-w-0 flex-1 rounded-control px-2 py-1.5 transition hover:bg-[var(--surface)] -mx-2 -my-1">
@@ -509,7 +496,7 @@ function Badge({ tone, children }: { tone: 'amber' | 'red' | 'accent' | 'grey'; 
     accent: 'bg-[var(--accent-dim)] text-[var(--accent-strong)]',
     grey: 'bg-[var(--grey-dim)] text-[var(--grey-strong)]',
   }[tone]
-  return <span className={`rounded-pill px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{children}</span>
+  return <span className={`rounded-chip px-1.5 py-0.5 text-[11px] font-semibold ${cls}`}>{children}</span>
 }
 
 function describe(item: FeedItem): { title: string; meta: ReactNode[]; snippet?: string; detail?: ReactNode; href?: string } {

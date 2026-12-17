@@ -68,7 +68,7 @@ function num(n: number | null | undefined): string {
 
 function StagePill({ stage, position }: { stage: Stage; position: number | null }) {
   return (
-    <span className={`whitespace-nowrap rounded-pill px-2 py-0.5 text-[11px] font-medium ${STAGE_CLASS[stage]}`}>
+    <span className={`whitespace-nowrap rounded-chip px-2 py-0.5 text-[11px] font-medium ${STAGE_CLASS[stage]}`}>
       {STAGE_LABEL[stage]}
       {position !== null ? ` · ${position}` : ''}
     </span>
@@ -414,7 +414,7 @@ export default async function ResearchPage({
                     <button
                       type="submit"
                       aria-label={`Stop tracking ${c.domain}`}
-                      className="rounded-pill px-2 text-[color:var(--text-3)] hover:text-[var(--red-strong)]"
+                      className="rounded-chip px-2 text-[color:var(--text-3)] hover:text-[var(--red-strong)]"
                     >
                       ×
                     </button>
@@ -468,7 +468,7 @@ export default async function ResearchPage({
                       <input type="hidden" name="added_by" value="labs" />
                       <button
                         type="submit"
-                        className="rounded-pill border border-dashed border-[color:var(--border)] px-3 py-1 text-sm text-[color:var(--text-2)] hover:border-[color:var(--accent)] hover:text-[color:var(--text)]"
+                        className="rounded-chip border border-dashed border-[color:var(--border)] px-3 py-1 text-sm text-[color:var(--text-2)] hover:border-[color:var(--accent)] hover:text-[color:var(--text)]"
                       >
                         + {s.domain} <span className="text-[10px] text-[color:var(--text-3)]">{int.format(s.shared_keywords)} shared</span>
                       </button>

@@ -199,7 +199,7 @@ export default function EngagementTasksClient({
                 title={`Remove filter: ${l}`}
                 // The label's own tint and ink (lib/tags), not white type on its solid hue:
                 // white fails contrast on the lighter hues.
-                className="inline-flex max-w-[200px] cursor-pointer items-center gap-1.5 truncate rounded-pill px-[9px] py-[3px] text-[11px] font-semibold"
+                className="inline-flex max-w-[200px] cursor-pointer items-center gap-1.5 truncate rounded-chip px-[9px] py-[3px] text-[11px] font-semibold"
                 style={{ background: c.bg, color: c.fg, border: `1px solid ${c.border}` }}
               >
                 {l} ✕

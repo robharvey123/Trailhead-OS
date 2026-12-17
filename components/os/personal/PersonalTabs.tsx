@@ -21,7 +21,7 @@ export default function PersonalTabs({ active, dlaCount = 0 }: { active: (typeof
           }`}
         >
           {t.label}
-          {t.href === '/personal/transactions' && dlaCount > 0 ? <span className="ml-2 rounded-pill bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{dlaCount}</span> : null}
+          {t.href === '/personal/transactions' && dlaCount > 0 ? <span className="ml-2 rounded-chip bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{dlaCount}</span> : null}
         </Link>
       ))}
     </nav>

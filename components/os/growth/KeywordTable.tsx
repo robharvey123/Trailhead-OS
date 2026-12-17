@@ -259,12 +259,12 @@ export default function KeywordTable({
                       </span>
                     ) : null}
                     {isQuickWin(k) ? (
-                      <span className="ml-2 rounded-pill border border-[var(--amber)]/40 bg-[var(--amber-dim)] px-2 py-0.5 text-[10px] font-medium text-[var(--amber-strong)]">
+                      <span className="ml-2 rounded-chip border border-[var(--amber)]/40 bg-[var(--amber-dim)] px-2 py-0.5 text-[10px] font-medium text-[var(--amber-strong)]">
                         quick win
                       </span>
                     ) : null}
                     {k.source === 'google_ads' ? (
-                      <span className="ml-2 rounded-pill border border-[var(--grey)]/40 bg-[var(--grey-dim)] px-2 py-0.5 text-[10px] font-medium text-[var(--grey-strong)]" title="Converting Google Ads search term with no organic page">
+                      <span className="ml-2 rounded-chip border border-[var(--grey)]/40 bg-[var(--grey-dim)] px-2 py-0.5 text-[10px] font-medium text-[var(--grey-strong)]" title="Converting Google Ads search term with no organic page">
                         from ads
                       </span>
                     ) : null}
@@ -276,7 +276,7 @@ export default function KeywordTable({
                         —
                       </span>
                     ) : (
-                      <span className={`inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 text-[11px] font-medium ${band.className}`} title={band.label}>
+                      <span className={`inline-flex items-center gap-1 rounded-chip border px-2 py-0.5 text-[11px] font-medium ${band.className}`} title={band.label}>
                         {k.keyword_difficulty}
                       </span>
                     )}
@@ -337,7 +337,7 @@ export default function KeywordTable({
                       <span className="text-[color:var(--text-3)]">—</span>
                     )}
                     {pages >= 2 ? (
-                      <span className="ml-1 rounded-pill border border-[var(--red)]/40 bg-[var(--red-dim)] px-1.5 py-0.5 text-[10px] text-[var(--red-strong)]" title={`${pages} pages hold impressions for this query`}>
+                      <span className="ml-1 rounded-chip border border-[var(--red)]/40 bg-[var(--red-dim)] px-1.5 py-0.5 text-[10px] text-[var(--red-strong)]" title={`${pages} pages hold impressions for this query`}>
                         {pages} pages
                       </span>
                     ) : null}

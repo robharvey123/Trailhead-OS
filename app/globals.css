@@ -17,14 +17,17 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-/* The OS uses three radii and nothing else (Brand Guidelines v1.0, see
+/* The OS uses four radii and nothing else (Brand Guidelines v1.0, see
    DESIGN.md "OS surface"). Declared as theme variables so Tailwind generates
-   rounded-control, rounded-card and rounded-pill, and `static` so the custom
-   properties are always emitted for the hand-written rules further down. */
+   rounded-chip, rounded-control, rounded-card and rounded-pill, and `static` so
+   the custom properties are always emitted for the hand-written rules below.
+   Buttons, badges, chips and filter tabs are squared off (rounded-chip) since
+   2026-12-17; rounded-pill is kept for true circles: dots, switches, bars. */
 @theme static {
-  --radius-control: 8px; /* inputs, selects, small buttons, table chips */
+  --radius-chip: 6px; /* buttons, status badges, chips, filter tabs */
+  --radius-control: 8px; /* inputs, selects, table chips */
   --radius-card: 14px; /* cards, panels, modals, sidebar nav rows */
-  --radius-pill: 999px; /* buttons, status badges, filter chips */
+  --radius-pill: 999px; /* dots, switches, progress bars, round avatars */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -320,7 +323,7 @@ body {
   font-family: var(--sans);
   font-size: 0.78rem;
   font-weight: 600;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-chip);
   padding: 0.4rem 0.9rem;
   box-shadow: none;
   text-transform: capitalize;
@@ -733,7 +736,7 @@ body {
 /* status badges */
 .thmock .status-badge {
   display: inline-flex; align-items: center; gap: 5px;
-  padding: 3px 9px; border-radius: var(--radius-pill);
+  padding: 2px 8px; border-radius: var(--radius-chip);
   font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
 }
 .thmock .status-badge::before { content: ''; width: 5px; height: 5px; border-radius: var(--radius-pill); background: currentColor; }
@@ -756,7 +759,7 @@ body {
 /* generic tag chip (CRM tags) */
 .thmock .tag-chip {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 2px 8px; border-radius: var(--radius-pill);
+  padding: 2px 8px; border-radius: var(--radius-chip);
   font-size: 11px; font-weight: 600;
   background: var(--surface-3); color: var(--text-2);
 }
@@ -774,10 +777,11 @@ body {
 /* buttons
    One source for every button in the OS. components/ui/Button.tsx renders these
    classes, and the class names are also written directly in older call sites.
-   There is one filled style: the brand-blue pill with navy type (6.44:1). */
+   There is one filled style: brand blue with navy type (6.44:1). Squared off
+   (6px) and a touch tighter than the old pill so action rows fit more. */
 .thmock .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 18px; border-radius: var(--radius-pill);
+  padding: 7px 14px; border-radius: var(--radius-chip);
   font-family: var(--sans); font-size: 14px; font-weight: 600; line-height: 1.25;
   white-space: nowrap; text-decoration: none;
   cursor: pointer; border: 1px solid transparent;
@@ -787,7 +791,7 @@ body {
 /* primary: brand blue, navy type. White on #0EA5E9 is 2.77:1 and is never used. */
 .thmock .btn-primary { background: var(--blue); color: var(--on-accent); }
 .thmock .btn-primary:hover { background: var(--blue-bright); }
-/* secondary: white pill, 1px border, navy type. `.btn-ghost` is the older name
+/* secondary: white, 1px border, navy type. `.btn-ghost` is the older name
    for the same thing and is kept so existing call sites did not need renaming. */
 .thmock .btn-secondary,
 .thmock .btn-ghost { background: var(--bg); color: var(--text); border-color: var(--border-light); }
@@ -801,7 +805,7 @@ body {
 .thmock .btn-danger:hover { background: var(--red-dim); }
 .thmock .btn-danger-solid { background: var(--red); color: #ffffff; }
 .thmock .btn-danger-solid:hover { background: var(--red-strong); }
-.thmock .btn-sm { padding: 5px 12px; font-size: 12px; }
+.thmock .btn-sm { padding: 4px 10px; font-size: 12px; gap: 5px; }
 .thmock .btn:disabled, .thmock .btn[aria-disabled='true'] { opacity: 0.55; cursor: default; }
 
 /* topbar within page */
@@ -922,7 +926,7 @@ body {
 .thmock .data-table tbody tr.selected .sticky-col { background: var(--accent-dim); }
 
 /* pills (timesheet) */
-.thmock .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; }
+.thmock .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-chip); font-size: 11px; font-weight: 700; }
 .thmock .pill.billable { color: var(--emerald-strong); background: var(--emerald-dim); }
 .thmock .pill.nonbill { color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); }
 .thmock .pill.timer { color: var(--red-strong); background: var(--red-dim); }

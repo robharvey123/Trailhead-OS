@@ -147,7 +147,7 @@ function FragmentRow({
             <span className={`text-[color:var(--text-3)] transition-transform ${open ? 'rotate-90' : ''}`}>›</span>
             <span className="font-medium text-[color:var(--text)]">{eng.engagement_name}</span>
             {!eng.is_billable ? (
-              <span className="rounded-pill border border-[color:var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wide text-[color:var(--text-3)]">internal</span>
+              <span className="rounded-chip border border-[color:var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wide text-[color:var(--text-3)]">internal</span>
             ) : null}
           </button>
         </td>

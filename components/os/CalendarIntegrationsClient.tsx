@@ -450,7 +450,7 @@ export default function CalendarIntegrationsClient({
                       <p className="flex items-center gap-2 font-medium text-[color:var(--text)]">
                         {account.email}
                         {account.needs_reconnect && (
-                          <span className="rounded-pill border border-[color:var(--red)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--red-strong)]">
+                          <span className="rounded-chip border border-[color:var(--red)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--red-strong)]">
                             Reconnect required
                           </span>
                         )}

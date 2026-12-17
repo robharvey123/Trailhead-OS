@@ -108,14 +108,14 @@ export default async function MeetingDetailPage({
                   <Link
                     key={`${attendee.email}-${i}`}
                     href={`/crm/contacts/${matched.id}`}
-                    className="rounded-pill border border-[var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[var(--accent-strong)] transition hover:bg-[var(--bg)]"
+                    className="rounded-chip border border-[var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[var(--accent-strong)] transition hover:bg-[var(--bg)]"
                   >
                     {label}
                   </Link>
                 ) : (
                   <span
                     key={`${attendee.email}-${i}`}
-                    className="rounded-pill border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs text-[var(--text-2)]"
+                    className="rounded-chip border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs text-[var(--text-2)]"
                   >
                     {label}
                   </span>

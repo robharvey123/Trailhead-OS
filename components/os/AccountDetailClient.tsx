@@ -16,6 +16,9 @@ import {
   Icons,
   MobileTabs,
   MoreMenu,
+  ACTION_ROW,
+  ACTION_BTN,
+  focusPanel,
   RailCard,
   RailLabel,
   RailSection,
@@ -238,16 +241,30 @@ export default function AccountDetailClient({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 @min-[700px]:shrink-0 @min-[700px]:justify-end">
-            <StartCallButton input={{ accountId: account.id }} className="btn btn-primary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!" />
-            <button type="button" className="btn btn-secondary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!" onClick={() => setComposeOpen(true)}>Email</button>
+          <div className={`${ACTION_ROW} @min-[700px]:shrink-0`}>
+            <StartCallButton input={{ accountId: account.id }} label="Video" icon={Icons.video} className={`${ACTION_BTN} btn-primary`} />
+            <button type="button" className={`${ACTION_BTN} btn-secondary`} onClick={() => setComposeOpen(true)}>
+              {Icons.mail}<span className="truncate">Email</span>
+            </button>
+            <button type="button" className={`${ACTION_BTN} btn-secondary`} title="Add a task for this account" onClick={() => { setTab('tasks'); focusPanel('account-next-up') }}>
+              {Icons.task}<span className="truncate">Task</span>
+            </button>
+            <Link href={`/crm/contacts/new?account_id=${account.id}`} className={`${ACTION_BTN} btn-secondary`} title="Add a contact">
+              {Icons.person}<span className="truncate">Contact</span>
+            </Link>
+            <Link href={`/quotes/new?account_id=${account.id}`} className={`${ACTION_BTN} btn-secondary`} title="New quote">
+              {Icons.quote}<span className="truncate">Quote</span>
+            </Link>
+            <Link href={`/projects/new?account_id=${account.id}`} className={`${ACTION_BTN} btn-secondary`} title="New project">
+              {Icons.folder}<span className="truncate">Project</span>
+            </Link>
+            <button type="button" className={`${ACTION_BTN} btn-secondary`} title="Edit details" onClick={() => setEditing(true)}>
+              {Icons.edit}<span className="truncate">Edit</span>
+            </button>
             <MoreMenu
+              compact
               items={[
-                { label: 'Add a contact', href: `/crm/contacts/new?account_id=${account.id}` },
-                { label: 'New project', href: `/projects/new?account_id=${account.id}` },
-                { label: 'New quote', href: `/quotes/new?account_id=${account.id}` },
                 { label: 'New information request', href: `/rfi/new?account_id=${account.id}` },
-                { label: 'Edit details', onClick: () => setEditing(true) },
               ]}
             />
           </div>
@@ -357,7 +374,7 @@ export default function AccountDetailClient({
                 </RailCard>
               </div>
 
-              <div className={panelClass(tab === 'tasks')}>
+              <div id="account-next-up" className={panelClass(tab === 'tasks')}>
                 <RailCard title="Next up" count={openTasks} action={<RemindMeButton accountId={account.id} defaultTitle={`Follow up with ${account.name}`} />}>
                   <LinkedTasks tasks={account.recent_tasks} accountId={account.id} placeholder="Add a task, e.g. Chase reply fri !high" />
                 </RailCard>

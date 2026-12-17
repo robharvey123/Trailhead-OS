@@ -30,7 +30,7 @@ export function Avatar({ name, square = false, size = 'lg' }: { name: string; sq
 /** A small icon + text link under the name: email, phone, LinkedIn, website. */
 export function FactChip({ href, icon, children, external = false, title }: { href?: string; icon: ReactNode; children: ReactNode; external?: boolean; title?: string }) {
   const cls =
-    'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] no-underline transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]'
+    'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-chip border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs font-medium text-[color:var(--text-2)] no-underline transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]'
   const body = (
     <>
       <span className="shrink-0 text-[color:var(--text-3)]">{icon}</span>
@@ -64,6 +64,41 @@ export const Icons = {
   pin: (
     <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><path d="M10 17s5-4.6 5-9a5 5 0 0 0-10 0c0 4.4 5 9 5 9z" fill="none" stroke="currentColor" strokeWidth="1.7" /><circle cx="10" cy="8" r="1.8" fill="currentColor" /></svg>
   ),
+  video: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><rect x="2.5" y="5.5" width="10.5" height="9" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M13 9l4.5-2.5v7L13 11" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+  ),
+  task: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M6.5 10.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  ),
+  quote: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v11.5H5z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><path d="M8 10h5M8 13.5h5M8 6.5h2.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+  ),
+  edit: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+  ),
+  person: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><circle cx="10" cy="7" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M3.8 17c.8-3.2 3.3-5 6.2-5s5.4 1.8 6.2 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+  ),
+  folder: (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.5l2 2H16a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 16 16.5H4A1.5 1.5 0 0 1 2.5 15z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+  ),
+}
+
+/**
+ * Header action buttons: squared, compact, icon + label. On a phone they sit
+ * in a four-up grid so every action is one tap away (icons drop on a folded
+ * phone so the labels fit); from 700px they run in a row beside the name.
+ */
+export const ACTION_ROW = 'grid grid-cols-4 gap-1.5 @min-[700px]:flex @min-[700px]:flex-wrap @min-[700px]:justify-end'
+export const ACTION_BTN = 'btn btn-sm min-w-0 px-1.5! @min-[700px]:px-2.5! [&>svg]:hidden @min-[480px]:[&>svg]:block'
+
+/** Move to a rail panel on a phone, then focus the first field inside it. */
+export function focusPanel(id: string) {
+  window.setTimeout(() => {
+    const el = document.getElementById(id)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.focus({ preventScroll: true })
+  }, 60)
 }
 
 /** Rail card: small heading with an optional count and action, then content. */
@@ -253,7 +288,7 @@ export function panelClass(active: boolean) {
 }
 
 /** "⋯" overflow menu for secondary header actions. */
-export function MoreMenu({ items }: { items: Array<{ label: string; onClick?: () => void; href?: string; disabled?: boolean; title?: string } | null> }) {
+export function MoreMenu({ items, compact = false }: { items: Array<{ label: string; onClick?: () => void; href?: string; disabled?: boolean; title?: string } | null>; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -264,8 +299,8 @@ export function MoreMenu({ items }: { items: Array<{ label: string; onClick?: ()
   }, [open])
   const cls = 'block w-full rounded-control px-3 py-2 text-left text-sm text-[color:var(--text)] no-underline hover:bg-[var(--surface-2)] disabled:opacity-50 disabled:hover:bg-transparent'
   return (
-    <div className="relative" ref={ref}>
-      <button type="button" className="btn btn-ghost" aria-haspopup="menu" aria-expanded={open} aria-label="More actions" onClick={() => setOpen((v) => !v)}>
+    <div className={`relative ${compact ? 'min-w-0' : ''}`} ref={ref}>
+      <button type="button" className={`btn btn-secondary ${compact ? 'btn-sm h-full w-full px-2!' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label="More actions" onClick={() => setOpen((v) => !v)}>
         ⋯
       </button>
       {open ? (

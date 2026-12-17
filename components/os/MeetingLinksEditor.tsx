@@ -111,7 +111,7 @@ function LinkSection({
       <p className="field-label">{label}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {linked.map((item) => (
-          <span key={item.id} className="inline-flex items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text)]">
+          <span key={item.id} className="inline-flex items-center gap-1.5 rounded-chip border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text)]">
             <a href={`${hrefBase}/${item.id}`} className="hover:text-[var(--accent-strong)]" title={item.sub ?? item.name}>{item.name}</a>
             <button type="button" onClick={() => onRemove(item)} className="text-[var(--text-2)] transition hover:text-[var(--red-strong)]" aria-label={`Unlink ${item.name}`}>✕</button>
           </span>

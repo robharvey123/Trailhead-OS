@@ -63,9 +63,9 @@ export default function MeetingFilingCard({
           </p>
         </div>
         {filedAt ? (
-          <span className="rounded-pill bg-[var(--green-dim)] px-2.5 py-1 text-[11px] font-medium text-[var(--green-strong)]">Filed</span>
+          <span className="rounded-chip bg-[var(--green-dim)] px-2.5 py-1 text-[11px] font-medium text-[var(--green-strong)]">Filed</span>
         ) : (
-          <span className="rounded-pill bg-[var(--amber-dim)] px-2.5 py-1 text-[11px] font-medium text-[var(--amber-strong)]">Needs filing</span>
+          <span className="rounded-chip bg-[var(--amber-dim)] px-2.5 py-1 text-[11px] font-medium text-[var(--amber-strong)]">Needs filing</span>
         )}
       </div>
 

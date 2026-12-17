@@ -295,12 +295,12 @@ export function ConversationPanel({ conversation, defaultExpanded, onChanged }: 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-[color:var(--text-3)]">{expanded ? '▾' : '▸'}</span>
             <p className="truncate text-sm font-semibold text-[color:var(--text)]">{conversation.title}</p>
-            {isLinkedIn ? <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">LinkedIn</span> : null}
-            <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">
+            {isLinkedIn ? <span className="rounded-chip border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">LinkedIn</span> : null}
+            <span className="rounded-chip border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">
               {conversation.is_group ? `Group · ${participants.length}` : '1:1'}
             </span>
-            {conversation.is_personal ? <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">Personal number</span> : null}
-            <span className="rounded-pill border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">{conversation.message_count} messages</span>
+            {conversation.is_personal ? <span className="rounded-chip border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">Personal number</span> : null}
+            <span className="rounded-chip border border-[var(--border)] px-2 py-0.5 text-[11px] text-[color:var(--text-2)]">{conversation.message_count} messages</span>
             {expanded && live === 'live' ? (
               <span className="inline-flex items-center gap-1 text-[11px] text-[color:var(--text-3)]" title="New messages appear here as they arrive">
                 <span className="inline-block h-1.5 w-1.5 rounded-pill bg-[var(--green)]" />
@@ -580,7 +580,7 @@ function Bubble({
         <div className="mt-1 flex items-center justify-end gap-2 text-[10px] text-[color:var(--text-3)]">
           {m.is_draft ? (
             <>
-              <span className="rounded-pill border border-dashed px-1.5 py-px" style={{ borderColor: fg, color: fg }}>
+              <span className="rounded-chip border border-dashed px-1.5 py-px" style={{ borderColor: fg, color: fg }}>
                 draft, not sent
               </span>
               <button type="button" title="Confirm this was sent" className="hover:text-[color:var(--accent-strong)]" onClick={onConfirm}>
@@ -593,7 +593,7 @@ function Bubble({
           ) : null}
           {m.source === 'cowork_capture' && !m.is_draft ? <span title="Captured live by Cowork; a later export supersedes it">live</span> : null}
           {m.source === 'live_bridge' ? <span title="Synced live from your WhatsApp or LinkedIn. Only you can see it.">synced</span> : null}
-          {m.edited_at ? <span className="rounded-pill border border-[var(--border)] px-1.5 py-px text-[color:var(--text-3)]">edited</span> : null}
+          {m.edited_at ? <span className="rounded-chip border border-[var(--border)] px-1.5 py-px text-[color:var(--text-3)]">edited</span> : null}
           <span>{fmtTime(m)}</span>
         </div>
       </div>

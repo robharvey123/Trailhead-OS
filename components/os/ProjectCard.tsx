@@ -50,7 +50,7 @@ export default function ProjectCard({
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {project.account ? (
-          <span className="rounded-pill border border-[color:var(--border)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--text-2)]">
+          <span className="rounded-chip border border-[color:var(--border)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--text-2)]">
             {project.account.name}
           </span>
         ) : null}

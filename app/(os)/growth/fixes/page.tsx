@@ -57,7 +57,7 @@ const shortDate = (iso: string) =>
 
 function StatusPill({ status }: { status: SeoFixStatus }) {
   return (
-    <span className={`shrink-0 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[status]}`}>
+    <span className={`shrink-0 rounded-chip border px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[status]}`}>
       {STATUS_LABEL[status]}
     </span>
   )
@@ -69,7 +69,7 @@ function FixSummary({ fix, showSite = false }: { fix: SeoFix; showSite?: boolean
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="rounded-pill border border-[color:var(--accent)]/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--accent-strong)]">
+        <span className="rounded-chip border border-[color:var(--accent)]/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--accent-strong)]">
           {d.kindLabel}
         </span>
         {showSite ? <span className="text-xs font-medium text-[color:var(--text-2)]">{fix.site?.name ?? 'Unknown site'}</span> : null}
@@ -80,7 +80,7 @@ function FixSummary({ fix, showSite = false }: { fix: SeoFix; showSite?: boolean
       {d.facts.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {d.facts.map((f) => (
-            <span key={f.label} className={`rounded-pill px-2 py-0.5 text-xs font-medium ${FACT_CLASS[f.tone]}`}>
+            <span key={f.label} className={`rounded-chip px-2 py-0.5 text-xs font-medium ${FACT_CLASS[f.tone]}`}>
               {f.label}
             </span>
           ))}
@@ -427,7 +427,7 @@ export default async function SeoFixesPage({
                   <span className="text-[color:var(--text-3)] transition group-open:rotate-90" aria-hidden="true">▸</span>
                   <span className="font-semibold text-[color:var(--text)]">{site.name}</span>
                   <span className="text-xs text-[color:var(--text-3)]">{site.domain}</span>
-                  <span className="rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[color:var(--text-2)]">
+                  <span className="rounded-chip bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[color:var(--text-2)]">
                     {site.fixes.length} to build
                   </span>
                   {!site.hasRepo ? <span className="text-xs text-[var(--amber-strong)]">No repo set, so these can only be skipped</span> : null}

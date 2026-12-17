@@ -852,7 +852,7 @@ export default function QuoteForm({
                               deliverables: phase.deliverables.filter((_, entryIndex) => entryIndex !== deliverableIndex),
                             })
                           }
-                          className="rounded-pill border border-[color:var(--border)] bg-[var(--bg)] px-3 py-1 text-xs text-[color:var(--text-2)]"
+                          className="rounded-chip border border-[color:var(--border)] bg-[var(--bg)] px-3 py-1 text-xs text-[color:var(--text-2)]"
                         >
                           {deliverable} ×
                         </button>
