@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
-import { updateDraft, deleteDraft, sendDraft, getDraft } from '@/lib/google/gmail'
+import { updateDraft, deleteDraft, sendDraft, getDraft, composeOutboundEmail } from '@/lib/google/gmail'
 import { parseOutbound } from '../route'
 import { withMailbox } from '@/lib/google/mailbox-route'
 import { linkOutboundEmail } from '@/lib/google/link-outbound'
+import { insertEmailLog, newTrackingToken, requestIp, trackingFields, wantsTracking } from '@/lib/email/tracking'
 
 async function handleGET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { ok, response } = await getAuthenticatedSupabase()
@@ -42,14 +43,21 @@ async function handleDELETE(_request: NextRequest, { params }: { params: Promise
 }
 
 // Send an existing draft. Uses drafts.send so Gmail removes the draft itself.
-// The optional payload is only used to log the sent message into email_logs so
-// the thread updates immediately (same shape the send route logs).
+// The payload logs the sent message into email_logs so the thread updates
+// immediately (same shape the send route logs). When it carries the full email
+// (send: true), the draft is rewritten with it first, adding the open tracking
+// pixel at the last moment so the saved draft itself never holds one.
 async function handlePOST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await getAuthenticatedSupabase()
   if (!auth.ok) return auth.response
   try {
     const { id } = await params
     const body = await request.json().catch(() => ({})) as Record<string, unknown>
+    let trackingToken: string | undefined
+    if (body.send === true) {
+      trackingToken = wantsTracking(body.track) ? newTrackingToken() : undefined
+      await updateDraft(id, { ...parseOutbound(body), trackingToken })
+    }
     const sent = await sendDraft(id)
 
     const splitAddrs = (v: unknown) => (typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : [])
@@ -62,7 +70,9 @@ async function handlePOST(request: NextRequest, { params }: { params: Promise<{ 
       cc: str(body.cc),
       selfEmails: [auth.user.email ?? ''],
     })
-    await auth.supabase.from('email_logs').insert({
+    const html = str(body.body)
+    const composed = html ? composeOutboundEmail(html) : null
+    await insertEmailLog((row) => auth.supabase.from('email_logs').insert(row), {
       gmail_message_id: sent.id ?? null,
       gmail_thread_id: sent.threadId ?? null,
       account_id: link.account_id,
@@ -73,10 +83,11 @@ async function handlePOST(request: NextRequest, { params }: { params: Promise<{ 
       cc_addresses: splitAddrs(body.cc),
       bcc_addresses: splitAddrs(body.bcc),
       subject: str(body.subject) ?? '',
-      snippet: (typeof body.body === 'string' ? body.body.replace(/<[^>]+>/g, ' ') : '').slice(0, 200),
-      body_html: str(body.body),
+      snippet: (composed?.text ?? '').slice(0, 200),
+      body_html: composed?.html ?? null,
+      body_text: composed?.text ?? null,
       sent_at: new Date().toISOString(),
-    }).then(() => {}, () => {})
+    }, trackingFields(trackingToken, requestIp(request.headers))).then(() => {}, () => {})
 
     return NextResponse.json({ ok: true, message_id: sent.id ?? null, thread_id: sent.threadId ?? null })
   } catch (error) {

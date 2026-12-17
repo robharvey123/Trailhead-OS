@@ -13,6 +13,7 @@ import PageHeader from '@/components/ui/PageHeader'
 type LiveStatus = 'connecting' | 'live' | 'offline'
 import ComposeModal, { type ComposePayload } from './ComposeModal'
 import SafeEmailHtml from '../SafeEmailHtml'
+import EmailOpenBadge, { ThreadOpenMark } from '@/components/os/inbox/EmailOpenBadge'
 import InviteCard, { looksLikeInvite } from './InviteCard'
 import EntityCombobox from '../EntityCombobox'
 import CallInviteDialog from '../calls/CallInviteDialog'
@@ -96,15 +97,12 @@ async function firePendingSend(payload: ComposePayload) {
   const json = (b: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
   try {
     if (payload.draftId) {
-      // Make sure the draft holds the final content (incl. attachments), then
-      // send via drafts.send so Gmail cleans up the draft itself.
-      await fetch(`/api/gmail/drafts/${payload.draftId}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, thread_id: payload.thread_id, in_reply_to: payload.in_reply_to }),
-      }).catch(() => {})
-      await fetch(`/api/gmail/drafts/${payload.draftId}`, json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, account_id: payload.account_id, contact_id: payload.contact_id }))
+      // The send call rewrites the draft with the final content (incl.
+      // attachments and the open-tracking pixel), then sends it via drafts.send
+      // so Gmail cleans up the draft itself.
+      await fetch(`/api/gmail/drafts/${payload.draftId}`, json({ send: true, to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, thread_id: payload.thread_id, in_reply_to: payload.in_reply_to, account_id: payload.account_id, contact_id: payload.contact_id, track: payload.track }))
     } else {
-      await fetch('/api/gmail/send', json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, reply_to_message_id: payload.thread_id, account_id: payload.account_id, contact_id: payload.contact_id }))
+      await fetch('/api/gmail/send', json({ to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body, attachments: payload.attachments, reply_to_message_id: payload.thread_id, account_id: payload.account_id, contact_id: payload.contact_id, track: payload.track }))
     }
   } finally {
     pendingSend = null
@@ -606,6 +604,7 @@ export default function InboxClient({
           to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject,
           body_html: payload.body, attachments: payload.attachments,
           in_reply_to: payload.thread_id, account_id: payload.account_id, contact_id: payload.contact_id,
+          track: payload.track,
         },
         send_at: sendAtIso,
       })
@@ -1355,6 +1354,7 @@ export default function InboxClient({
                             <div className="thread-from">{t.from_name}{t.message_count > 1 ? <span className="thread-n">{t.message_count}</span> : null}</div>
                             {t.is_starred ? <span className="thread-star" aria-label="Starred">★</span> : null}
                             {t.has_attachments ? <span className="thread-clip" aria-label="Has attachments">📎</span> : null}
+                            <ThreadOpenMark status={t.open_status} lastOpenedAt={t.last_opened_at} />
                             <div className="thread-time">{timeLabel(t.last_at)}</div>
                           </div>
                           <div className="thread-row">
@@ -1614,6 +1614,7 @@ export default function InboxClient({
                           ? <pre className="whitespace-pre-wrap">{m.body_text}</pre>
                           : <span className="text-[color:var(--text-3)]">{m.snippet || '(no content)'}</span>}
                     </div>
+                    <EmailOpenBadge message={m} />
                     {(m.attachments ?? []).length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {m.attachments!.map((a) => (

@@ -55,6 +55,15 @@ export type ComposePayload = {
   /** The CRM contact this email is to: the first recipient that is a known contact. */
   contact_id?: string | null
   draftId?: string | null
+  /** Open tracking for this email. On unless turned off in the composer. */
+  track?: boolean
+}
+
+// The composer remembers the last choice of the Track opens switch.
+const TRACK_PREF_KEY = 'trailhead:mail-track-opens'
+function readTrackPref(): boolean {
+  if (typeof window === 'undefined') return true
+  try { return window.localStorage.getItem(TRACK_PREF_KEY) !== 'off' } catch { return true }
 }
 
 function suggestAccountName(email: string) {
@@ -157,7 +166,14 @@ export default function ComposeModal({
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [pickTime, setPickTime] = useState('')
   const [draftSaved, setDraftSaved] = useState(false)
+  // The modal only mounts after a click, so reading localStorage here is safe.
+  const [track, setTrack] = useState(readTrackPref)
+  function toggleTrack(on: boolean) {
+    setTrack(on)
+    try { window.localStorage.setItem(TRACK_PREF_KEY, on ? 'on' : 'off') } catch { /* private mode */ }
+  }
   const scheduleMenuId = useId()
+  const trackId = useId()
 
   const draftsEnabled = Boolean(onSend)
   const draftIdRef = useRef<string | null>(draftId ?? null)
@@ -287,6 +303,7 @@ export default function ComposeModal({
       account_id: accountId ?? contact?.account_id ?? null,
       contact_id: contact?.id ?? null,
       draftId: draftIdRef.current,
+      track,
     }
   }
 
@@ -329,7 +346,7 @@ export default function ComposeModal({
         body: JSON.stringify({
           to: payload.to, cc: payload.cc, bcc: payload.bcc, subject: payload.subject, body: payload.body,
           attachments: payload.attachments, reply_to_message_id: payload.thread_id, account_id: payload.account_id,
-          contact_id: payload.contact_id,
+          contact_id: payload.contact_id, track: payload.track,
         }),
       })
       onSent(); onClose()
@@ -414,9 +431,15 @@ export default function ComposeModal({
         </div>
 
         <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3">
-          <span className="text-xs text-[var(--text-3)]">
-            {draftsEnabled && draftSaved ? 'Draft saved' : 'Sends from your Workspace mailbox'}
-          </span>
+          <div className="flex min-w-0 items-center gap-3">
+            <label htmlFor={trackId} className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-2)]" title="Adds an invisible image so you can see when the email is opened">
+              <input id={trackId} type="checkbox" checked={track} onChange={(e) => toggleTrack(e.target.checked)} />
+              Track opens
+            </label>
+            <span className="hidden truncate text-xs text-[var(--text-3)] sm:inline">
+              {draftsEnabled && draftSaved ? 'Draft saved' : 'Sends from your Workspace mailbox'}
+            </span>
+          </div>
           <div className="relative flex items-center gap-1">
             <button className="btn btn-primary btn-sm" onClick={doSendCheck} disabled={busy}>{busy ? 'Working…' : '↗ Send'}</button>
             {onSchedule ? (

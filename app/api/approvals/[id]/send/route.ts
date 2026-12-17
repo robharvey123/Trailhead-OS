@@ -3,6 +3,7 @@ import { getApproval, setApprovalThread } from '@/lib/db/approvals'
 import { sendEmail } from '@/lib/google/gmail'
 import { APPROVAL_TYPE_LABELS } from '@/lib/types'
 import { NextRequest, NextResponse } from 'next/server'
+import { insertEmailLog, newTrackingToken, requestIp, trackingFields } from '@/lib/email/tracking'
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -39,11 +40,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       `<p>Thanks.</p>`,
     ].join('\n')
 
-    const res = await sendEmail({ to, subject, body })
+    const trackingToken = newTrackingToken()
+    const res = await sendEmail({ to, subject, body, trackingToken })
     const threadId = res.data.threadId ?? null
     if (threadId) await setApprovalThread(id, threadId, supabase)
 
-    await supabase.from('email_logs').insert({
+    await insertEmailLog((row) => supabase.from('email_logs').insert(row), {
       gmail_message_id: res.data.id ?? null,
       gmail_thread_id: threadId,
       account_id: engagement?.billed_via_account_id ?? null,
@@ -56,7 +58,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       body_html: res.html,
       body_text: res.text,
       sent_at: new Date().toISOString(),
-    })
+    }, trackingFields(trackingToken, requestIp(request.headers)))
 
     return NextResponse.json({ ok: true, thread_id: threadId })
   } catch (error) {
