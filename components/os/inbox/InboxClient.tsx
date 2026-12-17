@@ -13,6 +13,7 @@ import PageHeader from '@/components/ui/PageHeader'
 type LiveStatus = 'connecting' | 'live' | 'offline'
 import ComposeModal, { type ComposePayload } from './ComposeModal'
 import SafeEmailHtml from '../SafeEmailHtml'
+import InviteCard, { looksLikeInvite } from './InviteCard'
 import EntityCombobox from '../EntityCombobox'
 import CallInviteDialog from '../calls/CallInviteDialog'
 import ContactFromEmailDialog, { type SavedContact } from './ContactFromEmailDialog'
@@ -1606,6 +1607,7 @@ export default function InboxClient({
                       <div className="msg-time">{m.received_at || m.sent_at ? timeLabel((m.received_at || m.sent_at)!) : ''}</div>
                     </div>
                     <div className="msg-body">
+                      {m.gmail_message_id && looksLikeInvite(m) ? <InviteCard messageId={m.gmail_message_id} /> : null}
                       {m.body_html
                         ? <SafeEmailHtml html={m.body_html} />
                         : m.body_text

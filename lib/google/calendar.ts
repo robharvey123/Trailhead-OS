@@ -448,6 +448,15 @@ export async function pullEventsFromGoogleCalendar(
 
     const existing = syncByGcalId.get(gcalEvent.id)
 
+    // Invites we declined (in Google or from Mail's RSVP) stay off the OS calendar.
+    if (gcalEvent.attendees?.some((a) => a.self && a.responseStatus === 'declined')) {
+      if (existing && existingEventIds.has(existing.calendar_event_id)) {
+        await supabaseService.from('gcal_sync').delete().eq('id', existing.id)
+        await supabaseService.from('calendar_events').delete().eq('id', existing.calendar_event_id).eq('source', 'google')
+      }
+      continue
+    }
+
     if (existing && existingEventIds.has(existing.calendar_event_id)) {
       // Event exists — update it
       await supabaseService

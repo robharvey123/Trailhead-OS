@@ -26,6 +26,9 @@ const OPTIONS: sanitizeHtml.IOptions = {
  *  1. sanitize-html strips scripts / event handlers / dangerous URLs.
  *  2. A sandboxed iframe (NO allow-scripts) so even if something slips the
  *     allowlist, it cannot execute. allow-same-origin only so we can size it.
+ *     allow-popups (+ escape-sandbox) lets links open in a new tab: without it
+ *     the browser silently blocked every link in an email, including the
+ *     Yes / No / Maybe buttons in calendar invites.
  */
 export default function SafeEmailHtml({ html }: { html: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
@@ -60,7 +63,7 @@ export default function SafeEmailHtml({ html }: { html: string }) {
     <iframe
       ref={ref}
       title="Email content"
-      sandbox="allow-same-origin"
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={srcDoc}
       className="w-full border-0"
       style={{ height }}
