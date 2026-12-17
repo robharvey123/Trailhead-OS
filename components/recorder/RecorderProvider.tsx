@@ -37,6 +37,14 @@ interface RecorderContextValue {
   /** The live recording, if any. */
   session: Session | null
   busy: boolean
+  /** Writing up a recording that has just stopped. */
+  finishing: boolean
+  /**
+   * A call screen shows the live recording in its own control bar. While set,
+   * the floating pill hides during recording and sits at the top otherwise, so
+   * it never covers the call's controls.
+   */
+  setInline: (inline: boolean) => void
   start: (options: StartOptions) => Promise<boolean>
   stop: () => Promise<void>
 }
@@ -102,6 +110,7 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
+  const [inline, setInline] = useState(false)
 
   const sessionRef = useRef<Session | null>(null)
   const streamsRef = useRef<CaptureStreams | null>(null)
@@ -267,14 +276,19 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
     return () => window.clearTimeout(t)
   }, [outcome])
 
-  const value = useMemo<RecorderContextValue>(() => ({ session, busy, start, stop }), [session, busy, start, stop])
+  const finishing = phase === 'finishing'
+  const value = useMemo<RecorderContextValue>(
+    () => ({ session, busy, finishing, setInline, start, stop }),
+    [session, busy, finishing, start, stop]
+  )
 
   return (
     <RecorderContext.Provider value={value}>
       {children}
       <RecorderStatus
-        session={session}
-        finishing={phase === 'finishing'}
+        session={inline ? null : session}
+        inline={inline}
+        finishing={finishing && !inline}
         outcome={outcome}
         notice={notice}
         warning={warning}
@@ -292,7 +306,7 @@ export default function RecorderProvider({ children }: { children: ReactNode }) 
   )
 }
 
-function useElapsed(since: number | null) {
+export function useElapsed(since: number | null) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (since === null) return
@@ -315,6 +329,7 @@ const MODE_LABEL: Record<CaptureMode, string> = {
 
 function RecorderStatus({
   session,
+  inline,
   finishing,
   outcome,
   notice,
@@ -324,6 +339,7 @@ function RecorderStatus({
   onDismiss,
 }: {
   session: Session | null
+  inline: boolean
   finishing: boolean
   outcome: Outcome | null
   notice: string | null
@@ -333,8 +349,7 @@ function RecorderStatus({
   onDismiss: () => void
 }) {
   const elapsed = useElapsed(session?.startedAt ?? null)
-  const box =
-    'fixed bottom-4 left-1/2 -translate-x-1/2 z-[66] flex max-w-[min(26rem,calc(100vw-2rem))] items-center gap-3 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-sm shadow-lg'
+  const box = `fixed ${inline ? 'top-14' : 'bottom-4'} left-1/2 -translate-x-1/2 z-[66] flex max-w-[min(26rem,calc(100vw-2rem))] items-center gap-3 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-sm shadow-lg`
 
   if (session) {
     return (

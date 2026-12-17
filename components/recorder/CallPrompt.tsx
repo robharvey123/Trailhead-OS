@@ -108,7 +108,8 @@ export default function CallPrompt() {
 
   async function joinDaily() {
     if (!call?.callRoomId || !recorder) return
-    // Record first: the share picker needs this click. Then join the room.
+    // Record first so the notes file against this calendar event, then join.
+    // OS calls need no share picker: the audio comes from the call itself.
     await recorder.start({ ...base, mode: 'daily' })
     await calls?.join(call.callRoomId)
   }
