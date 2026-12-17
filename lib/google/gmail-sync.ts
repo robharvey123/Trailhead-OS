@@ -484,6 +484,44 @@ export async function syncMailbox({
       }
     }
 
+    // ---- 4c2. Sent attachments the OS logged without them ---------------------
+    // Mail sent from the OS is stored at send time; sync then skips it as known,
+    // so rows from before the send routes read attachments back (or where that
+    // read failed) show no paperclip. Gmail's own list of sent mail with
+    // attachments finds them; up to 25 are repaired a run.
+    let attachmentsFilled = 0
+    if (Date.now() < deadline - 6_000) {
+      try {
+        const sentIds = await listIds(gmail, 'in:sent has:attachment', 500)
+        const missing: string[] = []
+        for (let i = 0; i < sentIds.length && missing.length < 25; i += 300) {
+          const { data, error } = await supabase
+            .from('email_logs')
+            .select('gmail_message_id')
+            .or(`mailbox_token_id.eq.${token.id},mailbox_token_id.is.null`)
+            .eq('direction', 'outbound')
+            .eq('attachments', '[]')
+            .in('gmail_message_id', sentIds.slice(i, i + 300))
+          if (error) throw new Error(error.message)
+          for (const r of data ?? []) if (missing.length < 25) missing.push(r.gmail_message_id as string)
+        }
+        await mapPool(missing, deadline - 3_000, async (id) => {
+          try {
+            const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'full', fields: 'payload' })
+            const found = collectAttachments(data.payload ?? undefined)
+            if (found.length === 0) return
+            const { error } = await supabase.from('email_logs').update({ attachments: found }).eq('gmail_message_id', id)
+            if (!error) attachmentsFilled++
+          } catch (err) {
+            if (isInvalidGrant(err)) throw err
+          }
+        })
+      } catch (err) {
+        if (isInvalidGrant(err)) throw err
+        console.error('[gmail-sync] sent attachment backfill failed:', errorMessage(err))
+      }
+    }
+
     // ---- 4d. Apply "gone", unless it looks like a mass deletion --------------
     let gone = 0
     if (goneIds.size > 0) {
@@ -526,7 +564,7 @@ export async function syncMailbox({
     }
 
     console.log(
-      `[gmail-sync] ${token.email} ${mode}: scanned ${toCheck.length}, inserted ${inserted}, updated ${updated} (${reconciled} reconciled, ${audited} audited, ${gone} gone), remaining ${remaining}, failed ${failed}, ${Date.now() - startedAt}ms`
+      `[gmail-sync] ${token.email} ${mode}: scanned ${toCheck.length}, inserted ${inserted}, updated ${updated} (${reconciled} reconciled, ${audited} audited, ${gone} gone, ${attachmentsFilled} sent attachments), remaining ${remaining}, failed ${failed}, ${Date.now() - startedAt}ms`
     )
     return { mode, scanned: toCheck.length, inserted, updated, skipped: toCheck.length - toFetch.length, remaining, audited, gone }
   } catch (err) {
