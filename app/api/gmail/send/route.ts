@@ -3,6 +3,7 @@ import { getAuthenticatedSupabase } from '@/lib/api/auth'
 import { sendEmail, getThreadReplyHeaders } from '@/lib/google/gmail'
 import { withMailbox } from '@/lib/google/mailbox-route'
 import { linkOutboundEmail } from '@/lib/google/link-outbound'
+import { insertEmailLog, newTrackingToken, requestIp, trackingFields, wantsTracking } from '@/lib/email/tracking'
 
 function sanitizeOptionalString(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : null
@@ -50,6 +51,9 @@ async function handlePOST(request: Request) {
     }
   }
 
+  // Open tracking is on unless the composer turned it off for this email.
+  const trackingToken = wantsTracking(body.track) ? newTrackingToken() : undefined
+
   try {
     const response = await sendEmail({
       to,
@@ -61,6 +65,7 @@ async function handlePOST(request: Request) {
       inReplyTo,
       references,
       attachments,
+      trackingToken,
     })
 
     const messageId = response.data.id ?? null
@@ -74,7 +79,7 @@ async function handlePOST(request: Request) {
       selfEmails: [auth.user.email ?? ''],
     })
 
-    const { error: logError } = await auth.supabase.from('email_logs').insert({
+    const { error: logError } = await insertEmailLog((row) => auth.supabase.from('email_logs').insert(row), {
       gmail_message_id: messageId,
       gmail_thread_id: threadId,
       account_id: link.account_id,
@@ -91,7 +96,7 @@ async function handlePOST(request: Request) {
       body_html: response.html,
       body_text: response.text,
       sent_at: new Date().toISOString(),
-    })
+    }, trackingFields(trackingToken, requestIp(request.headers)))
 
     if (logError) {
       throw new Error(logError.message)

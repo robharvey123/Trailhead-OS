@@ -86,6 +86,13 @@ export const PUSH_CATEGORIES = [
     adminOnly: true,
   },
   {
+    key: 'push_email_opens',
+    label: 'Email opened',
+    hint: 'The first time someone opens an email you sent from the OS with tracking on.',
+    defaultOn: true,
+    adminOnly: false,
+  },
+  {
     key: 'push_new_email',
     label: 'New emails',
     hint: 'Every new message in the Inbox. Off by default, as it gets noisy.',

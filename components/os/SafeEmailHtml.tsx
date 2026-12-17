@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import sanitizeHtml from 'sanitize-html'
 import { BRAND } from '@/lib/brand'
+import { stripTrackingPixels } from '@/lib/email/open-status'
 
 // Strict allowlist: no <script>/<style>/<iframe>/<object>, no on* handlers
 // (not in allowedAttributes → stripped), no javascript: URLs (not in schemes).
@@ -33,7 +34,9 @@ const OPTIONS: sanitizeHtml.IOptions = {
 export default function SafeEmailHtml({ html }: { html: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(220)
-  const clean = sanitizeHtml(html, OPTIONS)
+  // A synced copy of our own sent mail can carry the open-tracking pixel:
+  // loading it here would count Rob reading his own email as an open.
+  const clean = sanitizeHtml(stripTrackingPixels(html), OPTIONS)
   // Re-measure when the pane changes width (phone rotate, fold, dock opening):
   // a narrower column makes the email taller. The cap only guards runaway docs.
   const measure = useCallback(() => {

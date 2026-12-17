@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { modifyThread } from '@/lib/google/gmail'
 import type { EmailLog, EmailThread, EmailMatchMethod } from '@/lib/types'
+import { openStatusOf } from '@/lib/email/open-status'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
@@ -17,6 +18,11 @@ const LIST_SELECT =
 
 const SELECT =
   'id, gmail_message_id, gmail_thread_id, account_id, contact_id, direction, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, subject, snippet, body_html, body_text, is_unread, is_starred, labels, attachments, match_method, received_at, sent_at, created_at, account:accounts(id,name), contact:contacts(id,name)'
+
+// Open-tracking columns arrive with 20261217220000_email_open_tracking.sql.
+// Until that has run, queries retry without them.
+const TRACK_COLS = ', tracked, open_count, first_opened_at, last_opened_at, opens_maybe_automatic'
+const isTrackColError = (msg: string | undefined) => /tracked|open_count|opened_at|opens_maybe_automatic/.test(msg ?? '')
 
 type Row = EmailLog & { account?: { id: string; name: string } | null; contact?: { id: string; name: string } | null }
 
@@ -42,8 +48,8 @@ export async function listThreads(
   const supabase = await getSupabase(client)
   // Newest mail by message date. message_at arrives with
   // 20261207150000_gmail_sync_state.sql; until then fall back to ingest order.
-  const run = (orderBy: 'message_at' | 'created_at') => {
-    let query = supabase.from('email_logs').select(LIST_SELECT).order(orderBy, { ascending: false }).limit(800)
+  const run = (orderBy: 'message_at' | 'created_at', withTracking = true) => {
+    let query = supabase.from('email_logs').select(withTracking ? LIST_SELECT + TRACK_COLS : LIST_SELECT).order(orderBy, { ascending: false }).limit(800)
 
     // SQL pre-filter only for non-label folders. inbox/archived/unread/sent depend
     // on per-thread state, so they're filtered after grouping (below). In
@@ -77,7 +83,8 @@ export async function listThreads(
   }
 
   let { data, error } = await run('message_at')
-  if (error && /message_at/.test(error.message ?? '')) ({ data, error } = await run('created_at'))
+  if (error && isTrackColError(error.message)) ({ data, error } = await run('message_at', false))
+  if (error && /message_at/.test(error.message ?? '')) ({ data, error } = await run('created_at', false))
   if (error) throw new Error(error.message || 'Failed to load threads')
   const rows = (data ?? []) as unknown as Row[]
 
@@ -104,6 +111,8 @@ export async function listThreads(
     // A thread is "in inbox" if any live message still carries the INBOX label.
     const inInbox = live.some((m) => (m.labels ?? []).includes('INBOX'))
     const hasAttachments = msgs.some((m) => (m.attachments ?? []).length > 0)
+    // Open status of the newest tracked email we sent in the thread.
+    const lastTracked = msgs.find((m) => m.direction === 'outbound' && m.tracked)
     threads.push({
       gmail_thread_id: key,
       account_id: account?.id ?? latest.account_id ?? null,
@@ -126,6 +135,8 @@ export async function listThreads(
       has_attachments: hasAttachments,
       has_outbound: msgs.some((m) => m.direction === 'outbound'),
       in_trash: inTrash,
+      open_status: lastTracked ? openStatusOf(lastTracked) : null,
+      last_opened_at: lastTracked?.last_opened_at ?? null,
       is_update:
         !account &&
         !latest.account_id &&
@@ -153,10 +164,10 @@ export async function listThreads(
 
 export async function getThreadMessages(threadId: string, client?: SupabaseClient): Promise<Row[]> {
   const supabase = await getSupabase(client)
-  const { data, error } = await supabase
-    .from('email_logs')
-    .select(SELECT)
-    .eq('gmail_thread_id', threadId)
+  const run = (withTracking: boolean) =>
+    supabase.from('email_logs').select(withTracking ? SELECT + TRACK_COLS : SELECT).eq('gmail_thread_id', threadId)
+  let { data, error } = await run(true)
+  if (error && isTrackColError(error.message)) ({ data, error } = await run(false))
   if (error) throw new Error(error.message || 'Failed to load thread')
   const rows = (data ?? []) as unknown as Row[]
   return rows.sort((a, b) => tsOf(a).localeCompare(tsOf(b)))
