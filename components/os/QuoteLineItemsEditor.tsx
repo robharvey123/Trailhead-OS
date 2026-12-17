@@ -382,9 +382,9 @@ export default function QuoteLineItemsEditor({
                       <span className="text-[color:var(--text)]">{item.description}</span>
                       <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
                         {lineTotal === 0 ? (
-                          <span className="rounded-pill bg-[var(--emerald-dim)] px-2 py-0.5 text-xs font-semibold text-[color:var(--emerald-strong)]">Included</span>
+                          <span className="rounded-chip bg-[var(--emerald-dim)] px-2 py-0.5 text-xs font-semibold text-[color:var(--emerald-strong)]">Included</span>
                         ) : item.optional ? (
-                          <span className="rounded-pill bg-[var(--accent-dim)] px-2 py-0.5 text-xs font-semibold text-[color:var(--accent-strong)]">
+                          <span className="rounded-chip bg-[var(--accent-dim)] px-2 py-0.5 text-xs font-semibold text-[color:var(--accent-strong)]">
                             Optional{item.default_selected === false ? ', off by default' : ''}
                           </span>
                         ) : null}

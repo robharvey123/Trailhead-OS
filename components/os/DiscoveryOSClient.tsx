@@ -155,7 +155,7 @@ export default function DiscoveryOSClient({
                     </td>
                     <td className="px-4 py-4">
                       <span
-                        className={`inline-flex rounded-pill px-3 py-1 text-xs font-medium capitalize ${getStatusClasses(enquiry.status)}`}
+                        className={`inline-flex rounded-chip px-3 py-1 text-xs font-medium capitalize ${getStatusClasses(enquiry.status)}`}
                       >
                         {enquiry.status}
                       </span>

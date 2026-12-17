@@ -464,7 +464,7 @@ export default function QuoteDetailClient({
         title={
           <span className="flex flex-wrap items-center gap-3">
             {quoteState.quote_number}
-            <span className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 font-sans text-xs font-semibold tracking-normal ${QUOTE_STAGE_PILL[stage]}`}>
+            <span className={`inline-flex items-center gap-1.5 rounded-chip px-2.5 py-1 font-sans text-xs font-semibold tracking-normal ${QUOTE_STAGE_PILL[stage]}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
               {row.statusLabel}
             </span>
@@ -790,7 +790,7 @@ export default function QuoteDetailClient({
                       <p className="font-semibold text-[color:var(--text)]">
                         {index + 1}. {phase.phase}
                       </p>
-                      <span className="rounded-pill border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)]">
+                      <span className="rounded-chip border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)]">
                         {phase.duration}
                         {phase.estimated_hours ? ` · ${phase.estimated_hours} hrs` : ''}
                       </span>

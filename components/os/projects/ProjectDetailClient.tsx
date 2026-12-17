@@ -380,7 +380,7 @@ export default function ProjectDetailClient({
                   }`}
                 >
                   {t.label}
-                  {t.count ? <span className="rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{t.count}</span> : null}
+                  {t.count ? <span className="rounded-chip bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{t.count}</span> : null}
                 </button>
               )
             })}
@@ -451,7 +451,7 @@ export default function ProjectDetailClient({
                         {axis.today !== null ? (
                           <span className="pointer-events-none absolute bottom-0 top-0 ml-[9.5rem] w-[calc(100%-9.5rem)]">
                             <span className="absolute bottom-0 top-0 w-px bg-[var(--red)]" style={{ left: `${axis.today}%` }} />
-                            <span className="absolute -top-0.5 -translate-x-1/2 rounded-pill bg-[var(--red)] px-1.5 text-[10px] font-semibold text-[color:var(--bg)]" style={{ left: `${axis.today}%` }}>
+                            <span className="absolute -top-0.5 -translate-x-1/2 rounded-chip bg-[var(--red)] px-1.5 text-[10px] font-semibold text-[color:var(--bg)]" style={{ left: `${axis.today}%` }}>
                               Today
                             </span>
                           </span>

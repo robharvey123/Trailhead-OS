@@ -84,11 +84,11 @@ export default async function GrowthPage({
                 <p className="mt-1 text-sm text-[color:var(--text-2)]">{site.domain}</p>
               </div>
               {site.is_client ? (
-                <span className="rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
+                <span className="rounded-chip border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
                   Client{site.account_name ? ` · ${site.account_name}` : ''}
                 </span>
               ) : (
-                <span className="rounded-pill border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)]">
+                <span className="rounded-chip border border-[color:var(--border)] px-3 py-1 text-xs text-[color:var(--text-2)]">
                   Internal
                 </span>
               )}

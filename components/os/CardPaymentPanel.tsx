@@ -110,7 +110,7 @@ export default function CardPaymentPanel({
             <div className="rounded-card border border-[color:var(--border)] bg-[var(--surface-2)] p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-medium text-[color:var(--text)]">{formatCurrencyWithCode(open.amount, open.currency)}</p>
-                <span className={`rounded-pill px-3 py-1 text-xs font-semibold ${(STATE_LABEL[open.state] ?? STATE_LABEL.pending).cls}`}>
+                <span className={`rounded-chip px-3 py-1 text-xs font-semibold ${(STATE_LABEL[open.state] ?? STATE_LABEL.pending).cls}`}>
                   {(STATE_LABEL[open.state] ?? STATE_LABEL.pending).text}
                 </span>
               </div>
@@ -187,7 +187,7 @@ export default function CardPaymentPanel({
                     {formatCurrencyWithCode(l.amount, l.currency)}
                     {l.paid_at ? `, ${new Date(l.paid_at).toLocaleDateString('en-GB')}` : ''}
                   </span>
-                  <span className={`rounded-pill px-3 py-1 text-xs font-semibold ${(STATE_LABEL[l.state] ?? STATE_LABEL.failed).cls}`}>
+                  <span className={`rounded-chip px-3 py-1 text-xs font-semibold ${(STATE_LABEL[l.state] ?? STATE_LABEL.failed).cls}`}>
                     {(STATE_LABEL[l.state] ?? { text: l.state }).text}
                   </span>
                 </li>

@@ -132,7 +132,7 @@ export default function TimeEntryForm({
 
   const input = 'os-input w-full px-3 py-2 text-sm'
   const label = 'field-label block'
-  const chip = 'inline-flex items-center rounded-pill border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--text)]'
+  const chip = 'inline-flex items-center rounded-chip border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--text)]'
 
   // Cascading defaults mirror the resolver: task → engagement + project;
   // project → engagement (+ account); engagement → account + billable, and a

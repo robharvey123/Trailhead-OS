@@ -26,7 +26,7 @@ export default function GrowthTabs({ active, waiting = 0 }: { active: GrowthTab;
         >
           {t.label}
           {t.href === '/growth/fixes' && waiting > 0 ? (
-            <span className="ml-2 rounded-pill bg-[var(--red-dim)] px-1.5 text-xs font-semibold text-[var(--red-strong)]">{waiting}</span>
+            <span className="ml-2 rounded-chip bg-[var(--red-dim)] px-1.5 text-xs font-semibold text-[var(--red-strong)]">{waiting}</span>
           ) : null}
         </Link>
       ))}

@@ -407,7 +407,7 @@ export default function InvoiceListClient({
                         ) : null}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3.5">
-                        <span className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 text-xs font-semibold ${STAGE_PILL[row.stage]}`}>
+                        <span className={`inline-flex items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-semibold ${STAGE_PILL[row.stage]}`}>
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
                           {row.statusLabel}
                         </span>

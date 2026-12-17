@@ -368,7 +368,7 @@ export default function ExpenseForm({
             <p className="text-sm text-[color:var(--text-2)]">
               Amount: <span className="font-medium text-[color:var(--text)]">{formatMoney(Number(amount))}</span>
               {billable && (
-                <span className="ml-3 rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-2 py-0.5 text-xs text-[color:var(--accent-strong)]">
+                <span className="ml-3 rounded-chip border border-[color:var(--accent)] bg-[var(--accent-dim)] px-2 py-0.5 text-xs text-[color:var(--accent-strong)]">
                   Billable
                 </span>
               )}

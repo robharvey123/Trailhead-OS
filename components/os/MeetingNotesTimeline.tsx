@@ -38,9 +38,9 @@ export default function MeetingNotesTimeline({ notes }: { notes: MeetingNoteWith
               <div key={note.id} className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-pill border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--text-2)]">Meet</span>
+                    <span className="rounded-chip border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--text-2)]">Meet</span>
                     <p className="text-xs text-[var(--text-2)]">{fmtDate(note.occurred_at)}</p>
-                    <span className={`rounded-pill border px-2 py-0.5 text-[11px] ${badge.cls}`}>{badge.label}</span>
+                    <span className={`rounded-chip border px-2 py-0.5 text-[11px] ${badge.cls}`}>{badge.label}</span>
                   </div>
                   {note.needs_review ? <MeetingNoteRematch noteId={note.id} /> : null}
                 </div>

@@ -149,7 +149,7 @@ export default function ProjectListClient({ rows, initialTab, initialQuery }: { 
                   }`}
                 >
                   {t.label}
-                  <span className="rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{counts[t.value]}</span>
+                  <span className="rounded-chip bg-[var(--surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[color:var(--text-2)]">{counts[t.value]}</span>
                 </button>
               )
             })}
@@ -199,7 +199,7 @@ export default function ProjectListClient({ rows, initialTab, initialQuery }: { 
                             {r.engagement?.code ? <span className="os-mono">{r.engagement.code}</span> : null}
                             {r.engagement?.code ? <span aria-hidden>·</span> : null}
                             <span>{r.client ?? (r.engagement ? 'Internal' : 'No client')}</span>
-                            {!r.engagement ? <span className="rounded-pill bg-[var(--surface-3)] px-1.5 text-[11px]">Standalone</span> : null}
+                            {!r.engagement ? <span className="rounded-chip bg-[var(--surface-3)] px-1.5 text-[11px]">Standalone</span> : null}
                             {r.owner ? (
                               <>
                                 <span aria-hidden>·</span>

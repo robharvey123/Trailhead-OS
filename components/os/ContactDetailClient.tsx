@@ -17,6 +17,9 @@ import {
   Icons,
   MobileTabs,
   MoreMenu,
+  ACTION_ROW,
+  ACTION_BTN,
+  focusPanel,
   RailCard,
   RailLabel,
   RailRow,
@@ -279,26 +282,54 @@ export default function ContactDetailClient({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 @min-[700px]:shrink-0 @min-[700px]:justify-end">
+          <div className={`${ACTION_ROW} @min-[700px]:shrink-0`}>
             {phoneHere ? (
-              <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="btn btn-primary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!">
-                Phone
+              <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className={`${ACTION_BTN} btn-primary`}>
+                {Icons.phone}<span className="truncate">Phone</span>
               </PhoneCallButton>
+            ) : null}
+            {canWhatsApp ? (
+              <button
+                type="button"
+                className={`${ACTION_BTN} btn-secondary`}
+                disabled={!contact.phone}
+                title={contact.phone ? 'Send a WhatsApp message from your number' : 'Add a mobile number first'}
+                onClick={() => setWhatsAppOpen(true)}
+              >
+                {Icons.whatsapp}<span className="truncate">WhatsApp</span>
+              </button>
             ) : null}
             <StartCallButton
               input={{ contactId: contact.id, accountId: contact.account_id ?? null }}
-              className={`${phoneHere ? 'btn btn-secondary' : 'btn btn-primary'} min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!`}
+              label="Video"
+              icon={Icons.video}
+              className={`${ACTION_BTN} ${phoneHere ? 'btn-secondary' : 'btn-primary'}`}
             />
             <button
               type="button"
-              className="btn btn-secondary min-w-0 flex-1 px-3! @min-[700px]:flex-none @min-[700px]:px-[18px]!"
+              className={`${ACTION_BTN} btn-secondary`}
               disabled={!contact.email}
               title={contact.email ? undefined : 'Add an email address first'}
               onClick={() => setComposeOpen(true)}
             >
-              Email
+              {Icons.mail}<span className="truncate">Email</span>
+            </button>
+            <button
+              type="button"
+              className={`${ACTION_BTN} btn-secondary`}
+              title="Add a task for this contact"
+              onClick={() => { setTab('tasks'); focusPanel('contact-next-up') }}
+            >
+              {Icons.task}<span className="truncate">Task</span>
+            </button>
+            <Link href={contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new'} className={`${ACTION_BTN} btn-secondary`} title="New quote">
+              {Icons.quote}<span className="truncate">Quote</span>
+            </Link>
+            <button type="button" className={`${ACTION_BTN} btn-secondary`} title="Edit details" onClick={() => setEditing(true)}>
+              {Icons.edit}<span className="truncate">Edit</span>
             </button>
             <MoreMenu
+              compact
               items={[
                 whatsAppCall
                   ? {
@@ -310,10 +341,8 @@ export default function ContactDetailClient({
                       },
                     }
                   : null,
-                canWhatsApp ? { label: 'WhatsApp message', onClick: () => setWhatsAppOpen(true), disabled: !contact.phone, title: contact.phone ? 'Send one WhatsApp message to this contact from your number' : 'Add a mobile number first' } : null,
                 { label: 'Send a call invite', onClick: () => setInviteOpen(true), disabled: !contact.email, title: contact.email ? 'Email a video call link, now or for a set time' : 'Add an email address first' },
-                { label: 'Edit details', onClick: () => setEditing(true) },
-                { label: 'New quote', href: contact.account_id ? `/quotes/new?account_id=${contact.account_id}` : '/quotes/new' },
+                { label: 'Link a project', onClick: () => { setTab('work'); setLinkingProject(true); focusPanel('contact-work') } },
                 sourceEnquiryId ? { label: 'View source enquiry', href: `/enquiries/${sourceEnquiryId}` } : null,
               ]}
             />
@@ -325,7 +354,7 @@ export default function ContactDetailClient({
             {contact.email ? <FactChip href={`mailto:${contact.email}`} icon={Icons.mail}>{contact.email}</FactChip> : null}
             {contact.phone ? (
               phoneHere ? (
-                <PhoneCallButton phone={contact.phone} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]">
+                <PhoneCallButton phone={contact.phone} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className="inline-flex max-w-full items-center gap-1.5 rounded-chip border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]">
                   <span className="text-[color:var(--text-3)]">{Icons.phone}</span>
                   {contact.phone}
                 </PhoneCallButton>
@@ -334,7 +363,7 @@ export default function ContactDetailClient({
               )
             ) : null}
             {whatsAppCall ? (
-              <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} via="whatsapp" className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]">
+              <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} via="whatsapp" className="inline-flex max-w-full items-center gap-1.5 rounded-chip border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs font-medium text-[color:var(--text-2)] transition hover:border-[var(--accent)] hover:text-[color:var(--accent-strong)]">
                 <span className="text-[color:var(--text-3)]">{Icons.whatsapp}</span>
                 WhatsApp call
               </PhoneCallButton>
@@ -530,13 +559,13 @@ export default function ContactDetailClient({
             </div>
 
             <aside className="grid min-w-0 grid-cols-1 gap-4">
-              <div className={panelClass(tab === 'tasks')}>
+              <div id="contact-next-up" className={panelClass(tab === 'tasks')}>
                 <RailCard title="Next up" count={openTasks} action={<RemindMeButton contactId={contact.id} accountId={contact.account_id} defaultTitle={`Follow up with ${firstName}`} />}>
                   <LinkedTasks tasks={linkedTasks} contactId={contact.id} placeholder="Add a task, e.g. Call back fri" />
                 </RailCard>
               </div>
 
-              <div className={panelClass(tab === 'work')}>
+              <div id="contact-work" className={panelClass(tab === 'work')}>
                 <RailCard
                   title="Work"
                   count={workCount}

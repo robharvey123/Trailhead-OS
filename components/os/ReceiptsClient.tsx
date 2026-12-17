@@ -157,7 +157,7 @@ export default function ReceiptsClient({
                 Forward or send receipts to
                 <button
                   type="button"
-                  className="rounded-pill border border-[color:var(--border)] px-3 py-1 font-mono text-xs text-[color:var(--text)] hover:border-[color:var(--accent)]"
+                  className="rounded-chip border border-[color:var(--border)] px-3 py-1 font-mono text-xs text-[color:var(--text)] hover:border-[color:var(--accent)]"
                   onClick={() => navigator.clipboard.writeText(address).then(() => toast.success('Address copied'))}
                   title="Copy"
                 >
@@ -290,7 +290,7 @@ function ReceiptCard({
             </div>
             <div className="text-right">
               <p className="font-semibold text-[color:var(--text)]">{r.total != null ? formatCurrencyWithCode(r.total, r.currency ?? 'GBP') : '—'}</p>
-              <span className={`mt-1 inline-block rounded-pill px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.label}</span>
+              <span className={`mt-1 inline-block rounded-chip px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.label}</span>
             </div>
           </div>
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-[color:var(--text-3)]">

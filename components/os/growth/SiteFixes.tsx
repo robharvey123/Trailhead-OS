@@ -37,7 +37,7 @@ export default function SiteFixes({ fixes }: { fixes: SeoFix[] }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {badge ? (
-                    <span className={`rounded-pill border px-3 py-1 text-xs font-medium ${badge.className}`}>{badge.label}</span>
+                    <span className={`rounded-chip border px-3 py-1 text-xs font-medium ${badge.className}`}>{badge.label}</span>
                   ) : null}
                   {fix.pr_url ? (
                     <a href={fix.pr_url} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">

@@ -104,7 +104,7 @@ export default function MeetCard({
               href={l.href}
               target="_blank"
               rel="noreferrer"
-              className="rounded-pill border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:border-[var(--accent)] hover:text-[var(--accent-strong)]"
+              className="rounded-chip border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:border-[var(--accent)] hover:text-[var(--accent-strong)]"
             >
               {l.label} ↗
             </a>

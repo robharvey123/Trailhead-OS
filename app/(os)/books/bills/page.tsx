@@ -116,7 +116,7 @@ export default async function BillsPage({ searchParams }: { searchParams?: Promi
               {f.label}
             </Link>
           ))}
-          <Link href="/books/aged" className="rounded-pill border border-[color:var(--border)] px-3 py-1.5 text-[color:var(--text-2)]">
+          <Link href="/books/aged" className="rounded-chip border border-[color:var(--border)] px-3 py-1.5 text-[color:var(--text-2)]">
             Aged debtors, creditors and cash forecast
           </Link>
         </div>

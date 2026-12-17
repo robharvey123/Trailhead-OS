@@ -79,7 +79,7 @@ export default async function JournalsPage() {
                 <div>
                   <p className="text-base font-semibold text-[color:var(--text)]">
                     {j.description}
-                    {j.kind === 'opening' ? <span className="ml-2 rounded-pill bg-[var(--accent-dim)] px-2 py-0.5 text-xs text-[color:var(--accent-strong)]">Opening</span> : null}
+                    {j.kind === 'opening' ? <span className="ml-2 rounded-chip bg-[var(--accent-dim)] px-2 py-0.5 text-xs text-[color:var(--accent-strong)]">Opening</span> : null}
                   </p>
                   <p className="text-xs text-[color:var(--text-3)]">
                     {dateFmt.format(new Date(`${j.date}T00:00:00Z`))}

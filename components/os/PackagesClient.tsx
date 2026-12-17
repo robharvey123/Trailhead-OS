@@ -135,7 +135,7 @@ export default function PackagesClient({ packages }: { packages: ServicePackage[
               <div className="min-w-0">
                 <p className="text-sm font-medium text-[color:var(--text)]">
                   {pkg.name}
-                  <span className="ml-2 rounded-pill bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--text-2)]">
+                  <span className="ml-2 rounded-chip bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--text-2)]">
                     {CATEGORIES.find(([v]) => v === pkg.category)?.[1]}
                   </span>
                   {!pkg.active ? <span className="ml-2 text-xs text-[color:var(--text-3)]">Retired</span> : null}

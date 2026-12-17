@@ -114,7 +114,7 @@ export default async function RetainersPage() {
                     {account ? <span className="block text-xs text-[color:var(--text-3)]">{account}</span> : null}
                   </td>
                   <td className="px-3 py-3">
-                    <span className={`rounded-pill px-2.5 py-0.5 text-xs font-semibold ${STATUS[retainer.status].cls}`}>{STATUS[retainer.status].text}</span>
+                    <span className={`rounded-chip px-2.5 py-0.5 text-xs font-semibold ${STATUS[retainer.status].cls}`}>{STATUS[retainer.status].text}</span>
                   </td>
                   <td className="px-3 py-3 text-[color:var(--text-2)]">
                     {dd ? (

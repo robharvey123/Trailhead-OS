@@ -198,7 +198,7 @@ export default function ReportReviewClient(props: {
             <span className={label}>Sending to</span>
             <div className="mt-2 flex flex-wrap gap-2">
               {recipients.map((r) => (
-                <span key={r} className="inline-flex items-center gap-1 rounded-pill bg-[var(--surface-3)] px-2.5 py-1 text-xs text-[color:var(--text)]">
+                <span key={r} className="inline-flex items-center gap-1 rounded-chip bg-[var(--surface-3)] px-2.5 py-1 text-xs text-[color:var(--text)]">
                   {r}
                   {!readOnly ? <button type="button" onClick={() => saveRecipients(recipients.filter((x) => x !== r))} className="text-[color:var(--text-3)]">✕</button> : null}
                 </span>
@@ -216,7 +216,7 @@ export default function ReportReviewClient(props: {
                 <p className="text-[11px] text-[color:var(--text-3)]">Suggested (click to add):</p>
                 <div className="mt-1 flex flex-wrap gap-2">
                   {props.suggested.filter((sg) => !recipients.includes(sg.email.toLowerCase())).map((sg) => (
-                    <button key={sg.email} type="button" onClick={() => addRecipient(sg.email)} className="rounded-pill border border-dashed border-[color:var(--border)] px-2.5 py-1 text-xs text-[color:var(--text-2)] hover:border-[color:var(--accent)]">
+                    <button key={sg.email} type="button" onClick={() => addRecipient(sg.email)} className="rounded-chip border border-dashed border-[color:var(--border)] px-2.5 py-1 text-xs text-[color:var(--text-2)] hover:border-[color:var(--accent)]">
                       + {sg.name} ({sg.email})
                     </button>
                   ))}

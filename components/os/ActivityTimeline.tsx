@@ -250,7 +250,7 @@ export default function ActivityTimeline({
                     <p className="font-medium text-[color:var(--text)]">
                       {activity.subject || activity.type}
                     </p>
-                    <span className="rounded-pill bg-[var(--surface-3)] px-2 py-1 text-[11px] text-[color:var(--text-2)]">
+                    <span className="rounded-chip bg-[var(--surface-3)] px-2 py-1 text-[11px] text-[color:var(--text-2)]">
                       {activity.type}
                     </span>
                   </div>

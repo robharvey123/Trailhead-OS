@@ -92,16 +92,16 @@ export default async function ExpensesPage({
         title="Expenses"
         description={
           <span className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-sm font-medium text-[color:var(--text-2)]">
+            <span className="rounded-chip border border-[color:var(--border)] bg-[var(--surface-2)] px-3 py-1 text-sm font-medium text-[color:var(--text-2)]">
               Total {formatMoney(totalAmount)}
             </span>
             {totalBillable > 0 && (
-              <span className="rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-sm font-medium text-[color:var(--accent-strong)]">
+              <span className="rounded-chip border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-sm font-medium text-[color:var(--accent-strong)]">
                 Billable {formatMoney(totalBillable)}
               </span>
             )}
             {totalUnbilled > 0 && (
-              <span className="rounded-pill border border-[color:var(--amber)] bg-[var(--amber-dim)] px-3 py-1 text-sm font-medium text-[color:var(--amber-strong)]">
+              <span className="rounded-chip border border-[color:var(--amber)] bg-[var(--amber-dim)] px-3 py-1 text-sm font-medium text-[color:var(--amber-strong)]">
                 Unbilled {formatMoney(totalUnbilled)}
               </span>
             )}
@@ -246,7 +246,7 @@ export default async function ExpensesPage({
                       <td className="py-4 text-[color:var(--text-2)]">{expense.date}</td>
                       <td className="py-4 font-medium text-[color:var(--text)]">{expense.description}</td>
                       <td className="py-4">
-                        <span className="inline-block rounded-pill border border-[color:var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)]">
+                        <span className="inline-block rounded-chip border border-[color:var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)]">
                           <span className="tabular-nums text-[color:var(--text-3)]">{expenseAccountOf(expense)}</span>{' '}
                           {expenseAccountLabel(expenseAccountOf(expense), codeOptions)}
                         </span>
@@ -265,7 +265,7 @@ export default async function ExpensesPage({
                       </td>
                       <td className="py-4">
                         {expense.billable ? (
-                          <span className="rounded-pill border border-[color:var(--accent)] bg-[var(--accent-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
+                          <span className="rounded-chip border border-[color:var(--accent)] bg-[var(--accent-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--accent-strong)]">
                             Billable
                           </span>
                         ) : (
@@ -274,11 +274,11 @@ export default async function ExpensesPage({
                       </td>
                       <td className="py-4">
                         {expense.billed ? (
-                          <span className="rounded-pill border border-[color:var(--emerald)] bg-[var(--emerald-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--emerald-strong)]">
+                          <span className="rounded-chip border border-[color:var(--emerald)] bg-[var(--emerald-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--emerald-strong)]">
                             Billed
                           </span>
                         ) : expense.billable ? (
-                          <span className="rounded-pill border border-[color:var(--amber)] bg-[var(--amber-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--amber-strong)]">
+                          <span className="rounded-chip border border-[color:var(--amber)] bg-[var(--amber-dim)] px-2.5 py-1 text-xs font-medium text-[color:var(--amber-strong)]">
                             Unbilled
                           </span>
                         ) : (

@@ -303,7 +303,7 @@ export default function InvoiceDetailClient({
         title={
           <span className="flex flex-wrap items-center gap-3">
             {invoiceNumberLabel(invoice.invoice_number, invoice.revision)}
-            <span className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 font-sans text-xs font-semibold tracking-normal ${STAGE_PILL[stage]}`}>
+            <span className={`inline-flex items-center gap-1.5 rounded-chip px-2.5 py-1 font-sans text-xs font-semibold tracking-normal ${STAGE_PILL[stage]}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
               {row.statusLabel}
             </span>

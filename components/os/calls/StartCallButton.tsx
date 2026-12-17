@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { useCalls } from './CallProvider'
 import type { NewCallInput } from '@/lib/calls/rooms'
 
@@ -9,12 +10,15 @@ export default function StartCallButton({
   roomId,
   label = 'Video call',
   className = 'btn btn-ghost',
+  icon,
 }: {
   input?: NewCallInput
   /** Join this existing room instead of making one. */
   roomId?: string | null
   label?: string
   className?: string
+  /** Optional leading icon. */
+  icon?: ReactNode
 }) {
   const { start, join, busy, active } = useCalls()
   const inThisCall = !!active && !!roomId && active.id === roomId
@@ -25,6 +29,7 @@ export default function StartCallButton({
       disabled={busy || inThisCall}
       onClick={() => (roomId ? join(roomId) : start(input))}
     >
+      {icon}
       {busy ? 'Starting…' : inThisCall ? 'In call' : label}
     </button>
   )
