@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api-fetch'
 import Modal from '@/components/ui/Modal'
+import DrivePickerModal, { type DriveLink } from '@/components/os/inbox/DrivePickerModal'
+import { EMAIL_ATTACHMENT_LIMIT_BYTES, base64Bytes, formatMb } from '@/lib/email/attachment-limits'
 
 /**
  * TipTap + ProseMirror is ~150kB of client JS that is only needed once the
@@ -66,6 +68,15 @@ function readAsBase64(file: File): Promise<string> {
     r.onerror = reject
     r.readAsDataURL(file)
   })
+}
+function escapeHtml(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+/** Drive files sent as links, as a short block after the message (before the signature). */
+function driveLinksHtml(links: DriveLink[]) {
+  if (!links.length) return ''
+  const items = links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.name)}</a></li>`).join('')
+  return `<p>${links.length === 1 ? 'File' : 'Files'} on Google Drive:</p><ul>${items}</ul>`
 }
 function stripHtml(html: string) {
   return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').trim()
@@ -137,6 +148,9 @@ export default function ComposeModal({
   const [bodyHtml, setBodyHtml] = useState(initialHtml)
   const [files, setFiles] = useState<File[]>([])
   const [preAttachments, setPreAttachments] = useState<PreAttachment[]>(initialAttachments)
+  const [driveLinks, setDriveLinks] = useState<DriveLink[]>([])
+  const [driveOpen, setDriveOpen] = useState(false)
+  const attachedBytes = preAttachments.reduce((n, a) => n + base64Bytes(a.dataBase64), 0) + files.reduce((n, f) => n + f.size, 0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [addList, setAddList] = useState<Array<{ email: string; add: boolean; name: string; account: string }> | null>(null)
@@ -171,7 +185,7 @@ export default function ComposeModal({
       cc: cc.map((r) => r.email).join(','),
       bcc: bcc.map((r) => r.email).join(','),
       subject,
-      body: bodyHtml,
+      body: bodyHtml + driveLinksHtml(driveLinks),
       attachments: preAttachments,
       thread_id: threadId,
       in_reply_to: inReplyTo,
@@ -199,7 +213,7 @@ export default function ComposeModal({
     const handle = setTimeout(saveDraftNow, 2000)
     return () => clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to, cc, bcc, subject, bodyHtml, draftsEnabled])
+  }, [to, cc, bcc, subject, bodyHtml, driveLinks, preAttachments, draftsEnabled])
 
   function renderField(f: Field, label: string) {
     const recips = value(f)
@@ -249,6 +263,9 @@ export default function ComposeModal({
   }
 
   async function resolveAttachments(): Promise<PreAttachment[]> {
+    if (attachedBytes > EMAIL_ATTACHMENT_LIMIT_BYTES) {
+      throw new Error(`Attachments come to ${formatMb(attachedBytes)}, over the ${formatMb(EMAIL_ATTACHMENT_LIMIT_BYTES)} one email can carry. Remove one, or put it in Drive and add it with Drive as a link.`)
+    }
     const fileAttachments = await Promise.all(files.map(async (file) => ({
       filename: file.name, contentType: file.type || 'application/octet-stream', dataBase64: await readAsBase64(file),
     })))
@@ -263,7 +280,7 @@ export default function ComposeModal({
       cc: L.cc.map((r) => r.email).join(','),
       bcc: L.bcc.map((r) => r.email).join(','),
       subject,
-      body: bodyHtml + (signature ? `<br><br>${signature}` : ''),
+      body: bodyHtml + driveLinksHtml(driveLinks) + (signature ? `<br><br>${signature}` : ''),
       attachments,
       thread_id: threadId,
       in_reply_to: inReplyTo,
@@ -373,12 +390,19 @@ export default function ComposeModal({
           <RichTextEditor initialHTML={initialHtml} onChange={setBodyHtml} />
           <div className="flex flex-wrap items-center gap-2">
             <label className="btn btn-ghost btn-sm cursor-pointer">📎 Attach<input type="file" multiple className="hidden" onChange={(e) => setFiles((f) => [...f, ...Array.from(e.target.files ?? [])])} /></label>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDriveOpen(true)}><DriveIcon /> Drive</button>
             {preAttachments.map((a, i) => (
               <span key={`pre-${i}`} className="tag-chip grey">📎 {a.filename}<button aria-label={`Remove attachment ${a.filename}`} onClick={() => setPreAttachments((p) => p.filter((_, j) => j !== i))}>✕</button></span>
             ))}
             {files.map((file, i) => (
               <span key={i} className="tag-chip grey">{file.name}<button aria-label={`Remove attachment ${file.name}`} onClick={() => setFiles((f) => f.filter((_, j) => j !== i))}>✕</button></span>
             ))}
+            {driveLinks.map((l) => (
+              <span key={`link-${l.fileId}`} className="tag-chip grey" title={l.url}>🔗 {l.name}<button aria-label={`Remove link to ${l.name}`} onClick={() => setDriveLinks((d) => d.filter((x) => x.fileId !== l.fileId))}>✕</button></span>
+            ))}
+            {attachedBytes > EMAIL_ATTACHMENT_LIMIT_BYTES ? (
+              <span className="text-xs text-[var(--red-strong)]">{formatMb(attachedBytes)} attached, over the {formatMb(EMAIL_ATTACHMENT_LIMIT_BYTES)} limit</span>
+            ) : null}
           </div>
           {signature ? (
             <div className="rounded-control border border-[var(--border)] bg-[var(--surface-2)] p-3">
@@ -417,6 +441,17 @@ export default function ComposeModal({
           </div>
         </div>
       </Modal>
+
+      {driveOpen ? (
+        <DrivePickerModal
+          emails={[...to, ...cc, ...bcc].map((r) => r.email)}
+          accountId={accountId ?? [...to, ...cc].map((r) => r.accountId).find(Boolean) ?? null}
+          usedBytes={attachedBytes}
+          onAttach={(a) => setPreAttachments((p) => [...p, { filename: a.filename, contentType: a.contentType, dataBase64: a.dataBase64 }])}
+          onLink={(l) => setDriveLinks((d) => (d.some((x) => x.fileId === l.fileId) ? d : [...d, l]))}
+          onClose={() => setDriveOpen(false)}
+        />
+      ) : null}
 
       <Modal
         open={Boolean(addList)}
@@ -459,5 +494,14 @@ export default function ComposeModal({
         </div>
       </Modal>
     </>
+  )
+}
+
+function DriveIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path d="M8.2 3h7.6l6.2 10.7-3.8 6.6H5.8L2 13.7 8.2 3z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M8.2 3l5.9 10.7H22M5.8 20.3l6-10.4M2 13.7h12.1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
   )
 }
