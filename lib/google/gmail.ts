@@ -362,6 +362,22 @@ export function collectAttachments(payload?: gmail_v1.Schema$MessagePart): Email
   return out
 }
 
+/**
+ * Attachment metadata for a message the OS has just sent, read back from Gmail
+ * so the stored row links to the real attachment ids. Best-effort: [] on failure,
+ * the sync's sent-attachment backfill fills it in later.
+ */
+export async function getSentAttachments(messageId: string | null | undefined): Promise<EmailAttachmentMeta[]> {
+  if (!messageId) return []
+  try {
+    const gmail = await getGmailClient()
+    const { data } = await gmail.users.messages.get({ userId: 'me', id: messageId, format: 'full', fields: 'payload' })
+    return collectAttachments(data.payload)
+  } catch {
+    return []
+  }
+}
+
 /** Fetch a single attachment's raw bytes (base64url-decoded) for streaming back. */
 export async function getAttachmentBytes(messageId: string, attachmentId: string): Promise<Buffer> {
   const gmail = await getGmailClient()

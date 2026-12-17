@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
-import { sendEmail, getThreadReplyHeaders } from '@/lib/google/gmail'
+import { sendEmail, getThreadReplyHeaders, getSentAttachments } from '@/lib/google/gmail'
 import { withMailbox } from '@/lib/google/mailbox-route'
 import { linkOutboundEmail } from '@/lib/google/link-outbound'
 import { insertEmailLog, newTrackingToken, requestIp, trackingFields, wantsTracking } from '@/lib/email/tracking'
@@ -95,6 +95,7 @@ async function handlePOST(request: Request) {
       snippet: response.text.slice(0, 200),
       body_html: response.html,
       body_text: response.text,
+      attachments: attachments?.length ? await getSentAttachments(messageId) : [],
       sent_at: new Date().toISOString(),
     }, trackingFields(trackingToken, requestIp(request.headers)))
 

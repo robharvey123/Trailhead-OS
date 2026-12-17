@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedSupabase } from '@/lib/api/auth'
-import { updateDraft, deleteDraft, sendDraft, getDraft, composeOutboundEmail } from '@/lib/google/gmail'
+import { updateDraft, deleteDraft, sendDraft, getDraft, composeOutboundEmail, getSentAttachments } from '@/lib/google/gmail'
 import { parseOutbound } from '../route'
 import { withMailbox } from '@/lib/google/mailbox-route'
 import { linkOutboundEmail } from '@/lib/google/link-outbound'
@@ -86,6 +86,8 @@ async function handlePOST(request: NextRequest, { params }: { params: Promise<{ 
       snippet: (composed?.text ?? '').slice(0, 200),
       body_html: composed?.html ?? null,
       body_text: composed?.text ?? null,
+      // A draft can carry attachments saved earlier, so always read them back.
+      attachments: await getSentAttachments(sent.id),
       sent_at: new Date().toISOString(),
     }, trackingFields(trackingToken, requestIp(request.headers))).then(() => {}, () => {})
 

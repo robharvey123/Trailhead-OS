@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseService } from '@/lib/supabase/service'
 import { linkOutboundEmail } from '@/lib/google/link-outbound'
-import { sendEmail, type OutboundMessage } from '@/lib/google/gmail'
+import { sendEmail, getSentAttachments, type OutboundMessage } from '@/lib/google/gmail'
 import { withCronMonitor } from '@/lib/monitoring/cron'
 import { insertEmailLog, newTrackingToken, trackingFields, wantsTracking } from '@/lib/email/tracking'
 
@@ -90,6 +90,7 @@ async function handler(request: Request): Promise<Response> {
         snippet: res.text.slice(0, 200),
         body_html: res.html,
         body_text: res.text,
+        attachments: p.attachments?.length ? await getSentAttachments(res.data.id) : [],
         sent_at: new Date().toISOString(),
       }, trackingFields(trackingToken, null)).then(() => {}, () => {})
 
