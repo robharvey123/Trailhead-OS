@@ -6,6 +6,8 @@ import { apiFetch } from '@/lib/api-fetch'
 import Modal from '@/components/ui/Modal'
 import DrivePickerModal, { type DriveLink } from '@/components/os/inbox/DrivePickerModal'
 import { EMAIL_ATTACHMENT_LIMIT_BYTES, base64Bytes, formatMb } from '@/lib/email/attachment-limits'
+import { flattenEditorParagraphs } from '@/lib/email/editor-paragraphs'
+import { spaceParagraphsForEditor } from '@/lib/email/paste-lists'
 
 /**
  * TipTap + ProseMirror is ~150kB of client JS that is only needed once the
@@ -150,7 +152,9 @@ export default function ComposeModal({
   // Seed the rich-text editor: forward/reply pass plain text, convert to HTML paras.
   const initialHtml = useMemo(() => {
     if (!initialBody) return ''
-    if (/<[a-z][\s\S]*>/i.test(initialBody)) return initialBody
+    // HTML bodies (call invites) relied on <p> margins; the editor has none,
+    // so make the gaps explicit empty paragraphs.
+    if (/<[a-z][\s\S]*>/i.test(initialBody)) return spaceParagraphsForEditor(initialBody)
     return initialBody.split('\n').map((l) => `<p>${l ? l.replace(/&/g, '&amp;').replace(/</g, '&lt;') : '<br>'}</p>`).join('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -201,7 +205,7 @@ export default function ComposeModal({
       cc: cc.map((r) => r.email).join(','),
       bcc: bcc.map((r) => r.email).join(','),
       subject,
-      body: bodyHtml + driveLinksHtml(driveLinks),
+      body: flattenEditorParagraphs(bodyHtml) + driveLinksHtml(driveLinks),
       attachments: preAttachments,
       thread_id: threadId,
       in_reply_to: inReplyTo,
@@ -296,7 +300,7 @@ export default function ComposeModal({
       cc: L.cc.map((r) => r.email).join(','),
       bcc: L.bcc.map((r) => r.email).join(','),
       subject,
-      body: bodyHtml + driveLinksHtml(driveLinks) + (signature ? `<br><br>${signature}` : ''),
+      body: flattenEditorParagraphs(bodyHtml) + driveLinksHtml(driveLinks) + (signature ? `<br><br>${signature}` : ''),
       attachments,
       thread_id: threadId,
       in_reply_to: inReplyTo,

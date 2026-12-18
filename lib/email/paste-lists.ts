@@ -110,16 +110,25 @@ export function plainTextToListHtml(text: string): string | null {
 
   let out = ''
   let run: TextItem[] = []
+  // A blank line between blocks becomes one empty paragraph, since editor
+  // paragraphs have no margin (Return = one line, like Mail and Gmail).
+  let gap = false
   const flush = () => {
     if (run.length === 0) return
     out += buildListHtml(run, (it) => `<p>${it.html}</p>`)
     run = []
   }
+  const emitGap = () => {
+    if (gap && out !== '') out += '<p></p>'
+    gap = false
+  }
   for (const raw of lines) {
-    if (raw.trim() === '') continue // blank lines never break a list (loose Markdown lists)
+    if (raw.trim() === '') { gap = true; continue } // blank lines never break a list (loose Markdown lists)
     const trimmed = raw.trimStart()
     const marker = matchListMarker(trimmed)
     if (marker) {
+      if (run.length === 0) emitGap()
+      else gap = false
       run.push({
         level: indentOf(raw),
         ordered: marker.ordered,
@@ -132,13 +141,30 @@ export function plainTextToListHtml(text: string): string | null {
     if (run.length > 0 && indentOf(raw) > 0) {
       // Indented continuation of the previous item.
       run[run.length - 1].html += `<br>${body}`
+      gap = false
       continue
     }
     flush()
+    emitGap()
     out += `<p>${body}</p>`
   }
   flush()
   return out
+}
+
+/**
+ * Plain text without lists -> one paragraph per line, blank lines kept as
+ * empty paragraphs. ProseMirror's own plain-text paste collapses blank lines,
+ * which loses the gap between paragraphs now that editor paragraphs have no
+ * margin. Leading/trailing blank lines are dropped. Single lines return null
+ * so they paste inline as normal.
+ */
+export function plainTextToParagraphsHtml(text: string): string | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  while (lines.length && lines[0].trim() === '') lines.shift()
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop()
+  if (lines.length < 2) return null
+  return lines.map((l) => (l.trim() === '' ? '<p></p>' : `<p>${escapeHtml(l)}</p>`)).join('')
 }
 
 // --- HTML (browser DOM) -----------------------------------------------------
@@ -375,6 +401,41 @@ function splitPreWrapBlocks(doc: Document) {
   }
 }
 
+const GAP_TAGS = new Set(['P', 'UL', 'OL', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'TABLE'])
+
+function isEmptyBlock(el: Element): boolean {
+  return (el.tagName === 'P' || el.tagName === 'DIV') && (el.textContent ?? '').trim() === '' && !el.querySelector('img')
+}
+
+/**
+ * Editor paragraphs have no margin (Return moves down one line), so the gap
+ * that pasted or seeded HTML got from <p> margins is made explicit: an empty
+ * paragraph between adjacent paragraph-like blocks. Line-per-<div> sources
+ * (Gmail, Apple Mail) already carry their own blank lines and are left alone.
+ */
+function addParagraphGaps(doc: Document) {
+  // Google Docs wraps everything in one <b id="docs-internal-guid...">;
+  // other sources in a single <div>/<span>. Look inside such a wrapper.
+  let root: Element = doc.body
+  for (;;) {
+    const kids = Array.from(root.childNodes).filter((n) => !isIgnorable(n))
+    if (kids.length === 1 && kids[0].nodeType === 1 && !GAP_TAGS.has((kids[0] as Element).tagName) && (kids[0] as Element).tagName !== 'LI' && (kids[0] as Element).querySelector('p, ul, ol')) {
+      root = kids[0] as Element
+    } else break
+  }
+  const blocks = Array.from(root.children)
+  for (let i = 1; i < blocks.length; i += 1) {
+    const prev = blocks[i - 1]
+    const cur = blocks[i]
+    if (!GAP_TAGS.has(prev.tagName) || !GAP_TAGS.has(cur.tagName)) continue
+    if (isEmptyBlock(prev) || isEmptyBlock(cur)) continue
+    // Word / Outlook (MsoNormal) mark each line as a <p> and blank lines as
+    // empty ones, so their lines are lines, not paragraphs.
+    if (/\bMsoNormal\b/.test(prev.className) && /\bMsoNormal\b/.test(cur.className)) continue
+    cur.parentNode?.insertBefore(doc.createElement('p'), cur)
+  }
+}
+
 /** ProseMirror transformPastedHTML hook. Browser only (uses DOMParser). */
 export function normalisePastedHtml(html: string): string {
   if (typeof window === 'undefined' || typeof window.DOMParser === 'undefined') return html
@@ -383,6 +444,24 @@ export function normalisePastedHtml(html: string): string {
   convertWordLists(doc)
   splitBrLineBlocks(doc)
   convertTextMarkerBlocks(doc)
+  addParagraphGaps(doc)
+  return doc.body.innerHTML
+}
+
+/**
+ * HTML handed to the compose editor as its starting body (call invites etc.)
+ * gets the same explicit paragraph gaps as a paste. Browser only; returns the
+ * input unchanged on the server.
+ */
+export function spaceParagraphsForEditor(html: string): string {
+  if (typeof window === 'undefined' || typeof window.DOMParser === 'undefined') return html
+  const doc = new window.DOMParser().parseFromString(html, 'text/html')
+  // Blank lines sent as <p><br></p> (flattenEditorParagraphs, reopened
+  // drafts) go back to empty paragraphs; a kept <br> would be two lines tall.
+  for (const p of Array.from(doc.body.querySelectorAll('p'))) {
+    if (p.childNodes.length === 1 && p.firstElementChild?.tagName === 'BR') p.firstElementChild.remove()
+  }
+  addParagraphGaps(doc)
   return doc.body.innerHTML
 }
 

@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import Link from '@tiptap/extension-link'
 import { DOMParser as PMDOMParser, Slice } from '@tiptap/pm/model'
-import { normalisePastedHtml, plainTextToListHtml, unwrapWholePasteList } from '@/lib/email/paste-lists'
+import { normalisePastedHtml, plainTextToListHtml, plainTextToParagraphsHtml, unwrapWholePasteList } from '@/lib/email/paste-lists'
 
 /**
  * Headless TipTap rich-text editor for ComposeModal. Client-only
@@ -41,7 +41,9 @@ export default function RichTextEditor({
         return content ? Slice.maxOpen(content) : slice
       },
       clipboardTextParser: (text, $context, plain, view) => {
-        const html = plain ? null : plainTextToListHtml(text)
+        // Lists first; otherwise one paragraph per line so blank lines survive
+        // (ProseMirror's default collapses them).
+        const html = (plain ? null : plainTextToListHtml(text)) ?? plainTextToParagraphsHtml(text)
         // Returning nothing falls through to ProseMirror's default plain-text paste.
         if (!html) return null as unknown as Slice
         const dom = document.createElement('div')
@@ -77,7 +79,7 @@ export default function RichTextEditor({
         <button type="button" className={cls(editor.isActive('orderedList'))} onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Numbered list">1. List</button>
         <button type="button" className={cls(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()} title="Quote">❝</button>
       </div>
-      <EditorContent editor={editor} className="tiptap-body px-3 py-2 text-sm text-[var(--text)]" />
+      <EditorContent editor={editor} className="tiptap-body text-sm text-[var(--text)]" />
     </div>
   )
 }
