@@ -319,7 +319,7 @@ export const CONTACT_SELECT = `
   created_at,
   updated_at,
   workstreams(id, slug, label),
-  accounts(id, name)
+  accounts!account_id(id, name)
 `
 
 export const INVOICE_SELECT = `
