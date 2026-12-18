@@ -18,7 +18,11 @@ import { getSiteFixes } from '@/lib/db/seo-fixes'
 import { SearchTerms } from '@/components/os/growth/GrowthGuide'
 import SiteFixes from '@/components/os/growth/SiteFixes'
 import ClientReportCard from '@/components/os/growth/ClientReportCard'
-import { emailClientReportAction } from './actions'
+import SiteGoals from '@/components/os/growth/SiteGoals'
+import { buildGoals, currentGoalValues, normaliseGoals } from '@/lib/growth/goals'
+import { buildVisitorReport } from '@/lib/growth/client-report-visitors'
+import { normaliseDaily } from '@/lib/growth/search-insights'
+import { emailClientReportAction, saveGoalsAction } from './actions'
 
 export const metadata = { title: 'Growth site' }
 
@@ -69,13 +73,25 @@ export default async function GrowthSitePage({
   const site = await getSeoSiteById(siteId, supabase)
   if (!site) notFound()
   const ga4Win = ga4Windows(new Date().toISOString().slice(0, 10))
-  const [data, queryPageRows, fixes, ga4, leads] = await Promise.all([
+  const [data, queryPageRows, fixes, ga4, leads, goalsRes] = await Promise.all([
     getSiteDashboardData(siteId, supabase),
     getQueryPageRows(supabase, siteId, 70).catch(() => []),
     getSiteFixes(supabase, siteId).catch(() => []),
     getSiteGa4(supabase, siteId).catch(() => ({ summary: [], breakdown: [], daily: [] })),
     getLeadsForSite(supabase, site.domain, ga4Win.current, ga4Win.prior).catch(() => null),
+    supabase.from('seo_goals').select('*').eq('site_id', siteId),
   ])
+  // Same sums as the client report, so the page and the PDF agree.
+  const goalRows = normaliseGoals(goalsRes.data ?? [])
+  const goalProgress = buildGoals(
+    goalRows,
+    currentGoalValues({
+      gscDaily: normaliseDaily(data.daily as unknown as Array<Record<string, unknown>>),
+      rows: queryPageRows,
+      contacts: buildVisitorReport(ga4)?.contacts ?? null,
+    })
+  )
+  const saveGoals = saveGoalsAction.bind(null, site.id)
   const syncAction = syncGscNowAction.bind(null, site.id)
   const ga4Action = syncGa4NowAction.bind(null, site.id)
   const sendReportAction = emailClientReportAction.bind(null, site.id)
@@ -148,6 +164,9 @@ export default async function GrowthSitePage({
                 <PendingButton pendingLabel="Fetching from Google…">Refresh Google data</PendingButton>
               </form>
             ) : null}
+            <a href="#goals" className="btn btn-secondary btn-sm">
+              Goals
+            </a>
             <a href="#visitors" className="btn btn-secondary btn-sm">
               Visitors
             </a>
@@ -204,6 +223,8 @@ export default async function GrowthSitePage({
           </div>
         ))}
       </div>
+
+      <SiteGoals progress={goalProgress} goals={goalRows} saveAction={saveGoals} />
 
       <SearchTerms />
 
