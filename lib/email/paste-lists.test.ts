@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchListMarker, plainTextToListHtml } from './paste-lists'
+import { matchListMarker, plainTextToListHtml, plainTextToParagraphsHtml } from './paste-lists'
 
 describe('plainTextToListHtml', () => {
   it('turns dash, star and bullet lines into one bulleted list', () => {
@@ -16,7 +16,7 @@ describe('plainTextToListHtml', () => {
 
   it('handles Markdown from ChatGPT/Claude copy buttons: loose lists and bold', () => {
     expect(plainTextToListHtml("Plan:\n\n1. **Audit** setup\n\n2. Ship\n\nThanks")).toBe(
-      '<p>Plan:</p><ol><li><p><strong>Audit</strong> setup</p></li><li><p>Ship</p></li></ol><p>Thanks</p>'
+      '<p>Plan:</p><p></p><ol><li><p><strong>Audit</strong> setup</p></li><li><p>Ship</p></li></ol><p></p><p>Thanks</p>'
     )
   })
 
@@ -78,5 +78,17 @@ describe('unwrapWholePasteList', () => {
     expect(unwrapWholePasteList(frag(node('bulletList', [node('listItem', [p(text()), node('bulletList', [node('listItem', [p(text())])])])])))).toBeNull()
     expect(unwrapWholePasteList(frag(node('bulletList', [node('listItem', [p(text(), br(), text())])])))).toBeNull()
     expect(unwrapWholePasteList(frag(p(text()), node('orderedList', [node('listItem', [p(text()), p(text())])])))).toBeNull()
+  })
+})
+
+describe('plainTextToParagraphsHtml', () => {
+  it('one paragraph per line, blank lines kept, ends trimmed', () => {
+    expect(plainTextToParagraphsHtml('\nHi Ashish,\n\nThanks <3\nRob\n\n')).toBe(
+      '<p>Hi Ashish,</p><p></p><p>Thanks &lt;3</p><p>Rob</p>'
+    )
+  })
+
+  it('single lines paste inline as normal', () => {
+    expect(plainTextToParagraphsHtml('just this')).toBeNull()
   })
 })

@@ -213,11 +213,14 @@ body {
 }
 
 /* TipTap compose editor — restore list/quote styling stripped by preflight. */
-.tiptap-body .ProseMirror { min-height: 190px; outline: none; }
-.tiptap-body .ProseMirror p { margin: 0 0 0.5rem; }
-.tiptap-body .ProseMirror ul { list-style: disc; padding-left: 1.4rem; margin: 0 0 0.5rem; }
-.tiptap-body .ProseMirror ol { list-style: decimal; padding-left: 1.4rem; margin: 0 0 0.5rem; }
-.tiptap-body .ProseMirror blockquote { border-left: 3px solid var(--border); padding-left: 0.75rem; color: var(--text-2); margin: 0 0 0.5rem; }
+/* Padding sits inside the editable area so the caret at the start of a line
+   isn't drawn under the focus ring. Paragraphs have no margin: Return moves
+   down one line, a blank line is an empty paragraph (as in Mail and Gmail). */
+.tiptap-body .ProseMirror { min-height: 206px; padding: 8px 12px; outline: none; caret-color: var(--text); }
+.tiptap-body .ProseMirror p { margin: 0; }
+.tiptap-body .ProseMirror ul { list-style: disc; padding-left: 1.4rem; margin: 0; }
+.tiptap-body .ProseMirror ol { list-style: decimal; padding-left: 1.4rem; margin: 0; }
+.tiptap-body .ProseMirror blockquote { border-left: 3px solid var(--border); padding-left: 0.75rem; color: var(--text-2); margin: 0; }
 .tiptap-body .ProseMirror a { color: var(--accent-strong); text-decoration: underline; } /* accent-strong: 5.93:1 on white; base --accent was 2.77:1 */
 .tiptap-body .ProseMirror:focus { outline: none; }
 /* The editor is a focusable region with no border of its own, so it needs the
