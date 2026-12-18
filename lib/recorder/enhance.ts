@@ -5,6 +5,15 @@
 
 import { anthropic, ANTHROPIC_MODELS } from '@/lib/anthropic/client'
 
+/** Who recorded the call, when the recording doesn't say. */
+export const DEFAULT_RECORDER_NAME = 'Rob'
+
+/** The rules, with the person who recorded the call named throughout. */
+export function enhanceRules(recorderName: string = DEFAULT_RECORDER_NAME): string {
+  const name = recorderName.trim() || DEFAULT_RECORDER_NAME
+  return ENHANCE_RULES.replaceAll('{{RECORDER}}', name)
+}
+
 export const ENHANCE_RULES = `# Trailhead Notes: enhance rules
 
 Where anything further down this prompt disagrees with these rules, these rules win.
@@ -18,7 +27,7 @@ Where anything further down this prompt disagrees with these rules, these rules 
 
 ## People
 
-- Transcript lines labelled "You" are me. Refer to me as "Me".
+- Transcript lines labelled "You" are {{RECORDER}}, who recorded the call. Refer to them by name as "{{RECORDER}}", never as "Me", "I" or "the user".
 - Transcript lines labelled "Them" are the other side. Refer to them as "Them", unless a real name is given in the meeting context or the conversation, in which case use the name.
 - The transcript is cut into pieces about 30 seconds long, so the order of "You" and "Them" lines is only roughly right. Work out who said what from the content.
 - Never guess who someone is from context.
@@ -43,7 +52,7 @@ Always finish with these two sections, in this order, even if another instructio
 
 - One checkbox per action, in this form: \`- [ ] Action (Owner, due date)\`.
 - List only actions that someone actually stated or agreed to in the transcript. Do not add follow-ups of your own. A point that still needs clarifying is an open question, not an action.
-- Use "Me" or "Them" for the owner unless a name is known. Put in the brackets only what was stated: owner and date, owner alone, or date alone. If neither was stated, leave the brackets out. Never write a placeholder such as "owner not stated" or "TBD".
+- Use "{{RECORDER}}" for {{RECORDER}}'s own actions. For the other side use their name if known, otherwise "Them". Put in the brackets only what was stated: owner and date, owner alone, or date alone. If neither was stated, leave the brackets out. Never write a placeholder such as "owner not stated" or "TBD".
 - If there are no actions, write "- None recorded." as a bullet.`
 
 export const GENERAL_MEETING_TEMPLATE = `A general business meeting or call.
@@ -73,6 +82,8 @@ export interface EnhanceInput {
   durationSeconds: number
   context: string[]
   transcript: string
+  /** First name of whoever recorded the call. Defaults to Rob. */
+  recorderName?: string | null
 }
 
 export interface EnhanceResult {
@@ -110,7 +121,7 @@ export async function enhanceCall(input: EnhanceInput): Promise<EnhanceResult> {
     model: ANTHROPIC_MODELS.SONNET,
     // Thinking counts against max_tokens on the Claude 5 family: leave room.
     max_tokens: 16000,
-    system: `${ENHANCE_RULES}\n\n# Template\n\n${GENERAL_MEETING_TEMPLATE}`,
+    system: `${enhanceRules(input.recorderName ?? undefined)}\n\n# Template\n\n${GENERAL_MEETING_TEMPLATE}`,
     messages: [
       {
         role: 'user',

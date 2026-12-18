@@ -113,7 +113,7 @@ export function parseActions(markdown: string | null | undefined, meetingDate: D
 export interface OwnerCandidate {
   id: string
   full_name: string
-  /** The OS owner (Rob). "Me" maps to this person. */
+  /** The OS owner (Rob). "Me", and the owner's own name, map to this person. */
   isOwner?: boolean
 }
 
@@ -147,6 +147,9 @@ export function matchOwner(owner: string | null | undefined, people: OwnerCandid
   if (/^(me|i|myself|rob \(me\))$/.test(value)) return people.find((p) => p.isOwner)?.id ?? null
   // Several owners ("Me and Vince") stay unassigned.
   if (/[,&/]|\band\b/.test(value)) return null
+  // Notes name the owner ("Rob"): that is the owner even if a namesake exists.
+  const ownerPerson = people.find((p) => p.isOwner)
+  if (ownerPerson && nameKeys(ownerPerson.full_name).includes(value)) return ownerPerson.id
   const hits = people.filter((p) => nameKeys(p.full_name).includes(value))
   return hits.length === 1 ? hits[0].id : null
 }

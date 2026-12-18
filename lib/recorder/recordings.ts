@@ -85,11 +85,19 @@ export async function startRecording(input: StartRecordingInput, userId: string)
   return data as { id: string; title: string }
 }
 
+/** First name of the person who recorded, from their people row. */
+async function recorderFirstName(userId: string | null): Promise<string | null> {
+  if (!userId) return null
+  const { data } = await supabaseService.from('people').select('full_name').eq('auth_user_id', userId).maybeSingle()
+  const first = String((data as { full_name?: string | null } | null)?.full_name ?? '').trim().split(/\s+/)[0]
+  return first || null
+}
+
 async function loadRecording(id: string) {
   if (!UUID_RE.test(id)) throw new CoworkApiError('Recording not found', 404)
   const { data, error } = await supabaseService
     .from('meeting_recordings')
-    .select('id, title, mode, calendar_event_id, call_room_id, account_id, participants, started_at, ended_at, status, meeting_id')
+    .select('id, title, mode, calendar_event_id, call_room_id, account_id, contact_id, created_by, participants, started_at, ended_at, status, meeting_id')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(error.message)
@@ -101,6 +109,8 @@ async function loadRecording(id: string) {
     calendar_event_id: string | null
     call_room_id: string | null
     account_id: string | null
+    contact_id: string | null
+    created_by: string | null
     participants: NotesParticipant[]
     started_at: string
     ended_at: string | null
@@ -234,10 +244,14 @@ export async function finishRecording(recordingId: string, endedAt?: unknown): P
         `Attendees: ${recording.participants.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(', ')}`
       )
     }
-    if (recording.mode === 'mic') context.push('Recorded from my microphone only, so every line is labelled "You".')
+    const recorderName = await recorderFirstName(recording.created_by)
+    if (recording.mode === 'mic') {
+      context.push(`Recorded from ${recorderName ?? 'the recorder'}'s microphone only, so every line is labelled "You".`)
+    }
 
     const needsTitle = PLACEHOLDER_TITLES.has(recording.title.trim().toLowerCase())
     const notes = await enhanceCall({
+      recorderName,
       title: recording.title,
       needsTitle,
       startedAt: recording.started_at,
@@ -270,6 +284,7 @@ export async function finishRecording(recordingId: string, endedAt?: unknown): P
       rawNotesMd: null,
       transcript,
       accountId,
+      contactId: recording.contact_id,
       engagementId,
       projectId,
       productSlug: null,
