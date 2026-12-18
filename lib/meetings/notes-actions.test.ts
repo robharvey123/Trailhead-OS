@@ -65,6 +65,12 @@ describe('matchOwner', () => {
     expect(matchOwner('Rob', people)).toBe('rob')
   })
 
+  it('maps the owner by name even when a namesake exists', () => {
+    const withNamesake = [...people, { id: 'rob-smith', full_name: 'Rob Smith' }]
+    expect(matchOwner('Rob', withNamesake)).toBe('rob')
+    expect(matchOwner('Robert', withNamesake)).toBe('rob')
+  })
+
   it('leaves Them, outsiders and shared owners unassigned', () => {
     expect(matchOwner('Them', people)).toBeNull()
     expect(matchOwner('Vince', people)).toBeNull()
