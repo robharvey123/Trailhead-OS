@@ -3,7 +3,8 @@
 // change. Runs with the service role: the Cowork key is the authorisation.
 //
 // Filing, in order of strength:
-//   1. what the app sent explicitly (account, engagement, project, area),
+//   1. what the app sent explicitly (account, contact, engagement, project,
+//      area). An account picked in the app becomes the meeting's account.
 //   2. participant emails → contacts → their accounts,
 //   3. an OS calendar event overlapping the recording → its contact,
 //      engagement and project.
@@ -35,6 +36,8 @@ export interface NotesMeetingInput {
   rawNotesMd: string | null
   transcript: string | null
   accountId: string | null
+  /** A contact picked (or just created) in the Send to OS dialog. */
+  contactId: string | null
   engagementId: string | null
   projectId: string | null
   productSlug: string | null
@@ -102,6 +105,7 @@ export function parseNotesMeetingBody(body: unknown): NotesMeetingInput {
     rawNotesMd,
     transcript: clip(b.transcript),
     accountId: optionalUuid(b.account_id, 'account_id'),
+    contactId: optionalUuid(b.contact_id, 'contact_id'),
     engagementId: optionalUuid(b.engagement_id, 'engagement_id'),
     projectId: optionalUuid(b.project_id, 'project_id'),
     productSlug: product,
@@ -202,7 +206,7 @@ export async function syncMeetingActions(meetingId: string, markdown: string | n
   return { open: fresh.length }
 }
 
-async function linkContacts(meetingId: string, participants: NotesParticipant[], extraContactId: string | null) {
+async function linkContacts(meetingId: string, participants: NotesParticipant[], extraContactIds: string[]) {
   const emails = participants
     .map((p) => p.email)
     .filter((e) => !OWN_DOMAINS.has(e.split('@').pop() ?? ''))
@@ -221,9 +225,10 @@ async function linkContacts(meetingId: string, participants: NotesParticipant[],
       }
     }
   }
-  if (extraContactId) {
-    const { data } = await supabaseService.from('contacts').select('id, account_id').eq('id', extraContactId).maybeSingle()
-    if (data && !contacts.some((c) => c.id === data.id)) contacts.push(data as { id: string; account_id: string | null })
+  const extra = [...new Set(extraContactIds)].filter((id) => !contacts.some((c) => c.id === id))
+  if (extra.length > 0) {
+    const { data } = await supabaseService.from('contacts').select('id, account_id').in('id', extra)
+    contacts.push(...((data ?? []) as Array<{ id: string; account_id: string | null }>))
   }
   if (contacts.length === 0) return { contactIds: [] as string[], accountIds: [] as string[] }
 
@@ -248,6 +253,8 @@ export interface IngestResult {
 export interface AutoFileInput {
   participants: NotesParticipant[]
   accountId?: string | null
+  /** A contact chosen by hand. Linked, and its account counts as a hint. */
+  contactId?: string | null
   engagementId?: string | null
   projectId?: string | null
   productSlug?: string | null
@@ -291,7 +298,11 @@ export async function autoFileMeeting(row: MeetingRow, input: AutoFileInput): Pr
     if (project?.engagement_id && !row.engagement_id && !next.engagement_id) next.engagement_id = project.engagement_id as string
   }
 
-  const { contactIds, accountIds: contactAccounts } = await linkContacts(row.id, input.participants, event?.contact_id ?? null)
+  const { contactIds, accountIds: contactAccounts } = await linkContacts(
+    row.id,
+    input.participants,
+    [input.contactId, event?.contact_id].filter((id): id is string => !!id)
+  )
 
   const accountIds = new Set(contactAccounts)
   if (input.accountId) accountIds.add(input.accountId)
@@ -311,7 +322,10 @@ export async function autoFileMeeting(row: MeetingRow, input: AutoFileInput): Pr
         onConflict: 'meeting_id,account_id',
         ignoreDuplicates: true,
       })
-    if (!row.account_id) next.account_id = input.accountId ?? [...accountIds][0]
+    // An account picked by hand is the meeting's account, even over one a
+    // previous auto-sync guessed. Guesses only fill an empty slot.
+    if (input.accountId && row.account_id !== input.accountId) next.account_id = input.accountId
+    else if (!row.account_id) next.account_id = [...accountIds][0]
   }
 
   if (Object.keys(next).length > 0) {
@@ -418,6 +432,7 @@ export async function ingestNotesMeeting(input: NotesMeetingInput): Promise<Inge
   const filed = await autoFileMeeting(row, {
     participants: input.participants,
     accountId: input.accountId,
+    contactId: input.contactId,
     engagementId: input.engagementId,
     projectId: input.projectId,
     productSlug: input.productSlug,

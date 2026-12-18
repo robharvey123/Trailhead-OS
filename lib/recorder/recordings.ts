@@ -89,7 +89,7 @@ async function loadRecording(id: string) {
   if (!UUID_RE.test(id)) throw new CoworkApiError('Recording not found', 404)
   const { data, error } = await supabaseService
     .from('meeting_recordings')
-    .select('id, title, mode, calendar_event_id, call_room_id, account_id, participants, started_at, ended_at, status, meeting_id')
+    .select('id, title, mode, calendar_event_id, call_room_id, account_id, contact_id, participants, started_at, ended_at, status, meeting_id')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(error.message)
@@ -101,6 +101,7 @@ async function loadRecording(id: string) {
     calendar_event_id: string | null
     call_room_id: string | null
     account_id: string | null
+    contact_id: string | null
     participants: NotesParticipant[]
     started_at: string
     ended_at: string | null
@@ -270,6 +271,7 @@ export async function finishRecording(recordingId: string, endedAt?: unknown): P
       rawNotesMd: null,
       transcript,
       accountId,
+      contactId: recording.contact_id,
       engagementId,
       projectId,
       productSlug: null,
