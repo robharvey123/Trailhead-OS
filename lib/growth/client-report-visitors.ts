@@ -32,6 +32,8 @@ export interface VisitorBar {
 
 export interface VisitorReport {
   periodLabel: string
+  /** Calls, emails and forms in the window, for the goals. */
+  contacts: number
   /** False when the previous 28 days have no tracking, so changes aren't shown. */
   hasComparison: boolean
   summary: string[]
@@ -295,6 +297,7 @@ export function buildVisitorReport(input: VisitorInput): VisitorReport | null {
         ? `${dateLabel(from)} to ${dateLabel(to)}${!hasComparison && from !== cur.from ? ' (tracking started ' + dateLabel(from) + ')' : ''}`
         : 'last 28 days',
     hasComparison,
+    contacts: keyActions,
     summary,
     tiles,
     split: { newPeople, returning: Math.max(cur.users - newPeople, 0) },

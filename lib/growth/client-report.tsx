@@ -9,7 +9,9 @@ import { normaliseBreakdown, normaliseDaily as normaliseGa4Daily, normaliseSumma
 import { plainFixLines } from '@/lib/growth/client-report-wording'
 import { buildVisitorReport, type VisitorBar, type VisitorReport, type VisitorTile } from '@/lib/growth/client-report-visitors'
 
-export type FullClientReport = ClientReport & { visitors: VisitorReport | null }
+import { buildGoals, currentGoalValues, normaliseGoals, type GoalProgress } from '@/lib/growth/goals'
+
+export type FullClientReport = ClientReport & { visitors: VisitorReport | null; goals: GoalProgress[] }
 
 /**
  * Client-facing website report: the last 28 days from Google Search Console
@@ -24,7 +26,7 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
   if (!site) throw new Error('Site not found')
 
   const since = new Date(Date.now() - 70 * 86400_000).toISOString().slice(0, 10)
-  const [dailyRes, rows, fixesRes, ga4Summary, ga4Breakdown, ga4Daily] = await Promise.all([
+  const [dailyRes, rows, fixesRes, ga4Summary, ga4Breakdown, ga4Daily, goalsRes] = await Promise.all([
     supabase.from('seo_gsc_daily').select('date, clicks, impressions, position').eq('site_id', siteId).gte('date', since).order('date'),
     getQueryPageRows(supabase, siteId, 70).catch(() => []),
     supabase.from('seo_fixes').select('title, detail, status, updated_at').eq('site_id', siteId),
@@ -32,6 +34,8 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
     supabase.from('seo_ga4_summary').select('*').eq('site_id', siteId),
     supabase.from('seo_ga4_breakdown').select('*').eq('site_id', siteId).limit(2000),
     supabase.from('seo_ga4_daily').select('*').eq('site_id', siteId).gte('date', since).order('date'),
+    // Empty until the goals SQL has run.
+    supabase.from('seo_goals').select('*').eq('site_id', siteId),
   ])
   if (dailyRes.error) throw new Error(dailyRes.error.message)
 
@@ -52,7 +56,12 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
   const detailFor = new Map(((fixesRes.data ?? []) as Array<{ title: string; detail: string | null }>).map((f) => [f.title, f.detail]))
   const withDetail = (titles: string[]) => titles.map((title) => ({ title, detail: detailFor.get(title) ?? null }))
   const plain = await plainFixLines(search.siteName, withDetail(search.done), withDetail(search.next))
-  return { ...search, done: plain.done, next: plain.next, visitors }
+  const daily = normaliseDaily(dailyRes.data ?? [])
+  const goals = buildGoals(
+    normaliseGoals(goalsRes.data ?? []),
+    currentGoalValues({ gscDaily: daily, rows, contacts: visitors?.contacts ?? null })
+  )
+  return { ...search, done: plain.done, next: plain.next, visitors, goals }
 }
 
 const GREEN = '#047857'
@@ -191,6 +200,52 @@ function SplitBar({ newPeople, returning }: { newPeople: number; returning: numb
           Came back again: {n(returning)} ({100 - newPct}%)
         </Text>
       </View>
+    </View>
+  )
+}
+
+function GoalBlock({ g }: { g: GoalProgress }) {
+  const colour = g.status === 'behind' ? AMBER : g.status === 'no_data' || g.status === 'not_started' ? BRAND.muted : GREEN
+  const expectedPct =
+    g.target === g.baseline ? 100 : Math.min(Math.max(((g.expectedNow - g.baseline) / (g.target - g.baseline)) * 100, 0), 100)
+  return (
+    <View style={{ marginBottom: 9 }} wrap={false}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <Text style={s.barLabel}>{g.label}</Text>
+        <Text style={{ fontSize: 9, color: BRAND.navy }}>
+          <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 12 }}>{g.current === null ? '-' : n(g.current)}</Text> now · goal {n(g.target)} by{' '}
+          {g.targetLabel}
+        </Text>
+      </View>
+      <View style={{ marginTop: 3, height: 10, backgroundColor: '#EEF2F7', borderRadius: 2 }}>
+        <View style={{ width: `${Math.max(g.pctToTarget, 1.5)}%`, height: 10, backgroundColor: colour, borderRadius: 2 }} />
+        {g.status !== 'not_started' && g.status !== 'no_data' ? (
+          <View style={{ position: 'absolute', left: `${expectedPct}%`, top: -2, width: 1.5, height: 14, backgroundColor: BRAND.navy }} />
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
+        <Text style={{ fontSize: 7.5, color: colour }}>{g.statusText}</Text>
+        <Text style={{ fontSize: 7.5, color: BRAND.muted }}>
+          Started at {n(g.baseline)} on {g.startLabel}
+        </Text>
+      </View>
+      <Text style={{ fontSize: 7.5, color: BRAND.muted, marginTop: 1 }}>{g.explain}</Text>
+    </View>
+  )
+}
+
+function Goals({ goals }: { goals: GoalProgress[] }) {
+  if (goals.length === 0) return null
+  return (
+    <View style={s.section} wrap={false}>
+      <Text style={s.h2}>Your 6-month goals</Text>
+      {goals.map((g) => (
+        <GoalBlock key={g.metric} g={g} />
+      ))}
+      <Explain>
+        Each bar fills up as the number moves from where we started towards the goal. The thin dark line is where it should be by now if progress
+        were steady. Green means on track or ahead, amber means behind. Search work takes time, so the first two months are usually the slowest.
+      </Explain>
     </View>
   )
 }
@@ -343,6 +398,8 @@ export function ClientReportDocument({ report }: { report: FullClientReport }) {
           <Text style={[s.h2, { marginBottom: 5 }]}>The short version</Text>
           <Bullets items={report.summary} empty="No Google data yet." />
         </View>
+
+        <Goals goals={report.goals} />
 
         <View style={s.tiles}>
           {report.headline.map((stat, i) => (
