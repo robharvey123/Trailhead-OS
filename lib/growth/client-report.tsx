@@ -6,6 +6,7 @@ import { getQueryPageRows } from '@/lib/db/search-performance'
 import { normaliseDaily } from '@/lib/growth/search-insights'
 import { buildClientReport, type ClientReport, type HeadlineStat } from '@/lib/growth/client-report-data'
 import { normaliseBreakdown, normaliseDaily as normaliseGa4Daily, normaliseSummary } from '@/lib/growth/ga4-insights'
+import { plainFixLines } from '@/lib/growth/client-report-wording'
 import { buildVisitorReport, type VisitorBar, type VisitorReport, type VisitorTile } from '@/lib/growth/client-report-visitors'
 
 export type FullClientReport = ClientReport & { visitors: VisitorReport | null }
@@ -26,7 +27,7 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
   const [dailyRes, rows, fixesRes, ga4Summary, ga4Breakdown, ga4Daily] = await Promise.all([
     supabase.from('seo_gsc_daily').select('date, clicks, impressions, position').eq('site_id', siteId).gte('date', since).order('date'),
     getQueryPageRows(supabase, siteId, 70).catch(() => []),
-    supabase.from('seo_fixes').select('title, status, updated_at').eq('site_id', siteId),
+    supabase.from('seo_fixes').select('title, detail, status, updated_at').eq('site_id', siteId),
     // Google Analytics tables may be empty (site not linked); the report then leaves that page out.
     supabase.from('seo_ga4_summary').select('*').eq('site_id', siteId),
     supabase.from('seo_ga4_breakdown').select('*').eq('site_id', siteId).limit(2000),
@@ -46,7 +47,12 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
     rows,
     fixes: (fixesRes.data ?? []) as Array<{ title: string; status: string; updated_at: string }>,
   })
-  return { ...search, visitors }
+
+  // Internal fix titles become one plain-English line each for the client.
+  const detailFor = new Map(((fixesRes.data ?? []) as Array<{ title: string; detail: string | null }>).map((f) => [f.title, f.detail]))
+  const withDetail = (titles: string[]) => titles.map((title) => ({ title, detail: detailFor.get(title) ?? null }))
+  const plain = await plainFixLines(search.siteName, withDetail(search.done), withDetail(search.next))
+  return { ...search, done: plain.done, next: plain.next, visitors }
 }
 
 const GREEN = '#047857'
