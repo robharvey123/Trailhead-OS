@@ -80,15 +80,20 @@ export function normaliseParticipants(value: unknown): NotesParticipant[] {
   return out.slice(0, 100)
 }
 
+const MAX_DURATION_SECONDS = 24 * 60 * 60
+
 export function parseNotesMeetingBody(body: unknown): NotesMeetingInput {
   if (!body || typeof body !== 'object') throw new CoworkApiError('Body must be a JSON object', 400)
   const b = body as Record<string, unknown>
   const sourceId = optionalString(b.source_id != null ? String(b.source_id) : null)
   if (!sourceId || sourceId.length > 200) throw new CoworkApiError('source_id is required', 400)
-  const duration = b.duration_seconds == null ? null : Math.round(Number(b.duration_seconds))
-  if (duration != null && (!Number.isFinite(duration) || duration < 0)) {
+  const rawDuration = b.duration_seconds == null ? null : Math.round(Number(b.duration_seconds))
+  if (rawDuration != null && (!Number.isFinite(rawDuration) || rawDuration < 0)) {
     throw new CoworkApiError('duration_seconds must be a positive number', 400)
   }
+  // A length past a day is a timestamp read as a length (some app notes carry
+  // epoch ms). Drop it rather than refuse the meeting or overflow the column.
+  const duration = rawDuration != null && rawDuration > MAX_DURATION_SECONDS ? null : rawDuration
   const enhancedMd = clip(b.enhanced_md)
   const rawNotesMd = clip(b.raw_notes_md)
   if (!enhancedMd && !rawNotesMd) throw new CoworkApiError('enhanced_md or raw_notes_md is required', 400)
