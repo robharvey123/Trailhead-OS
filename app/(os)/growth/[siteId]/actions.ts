@@ -47,9 +47,10 @@ export async function emailClientReportAction(siteId: string, formData: FormData
     const paragraphs = message
       ? message.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
       : ''
-    const highlights = report.summary.length
-      ? `<p><strong>The short version</strong></p><ul>${report.summary.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
-      : ''
+    const list = (title: string, lines: string[]) =>
+      lines.length ? `<p><strong>${title}</strong></p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''
+    const highlights =
+      list('Finding you in Google', report.summary) + list('What visitors did on the site', report.visitors?.summary ?? [])
     const body = `${paragraphs}${highlights}<p>The full report is attached as a PDF.</p>`
 
     await sendEmail({

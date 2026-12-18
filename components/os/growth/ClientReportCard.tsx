@@ -20,7 +20,7 @@ export default function ClientReportCard({
   const pdf = `/api/growth/client-report/${siteId}`
   const defaultMessage = [
     `Hi ${firstName ?? 'there'},`,
-    `Here's how ${siteName} has done in Google over the last 28 days. The headlines are below and the full report is attached.`,
+    `Here's how ${siteName} has done online over the last 28 days, from Google searches to what visitors did on the site. The headlines are below and the full report is attached.`,
     'Happy to talk any of it through.',
     'Best,\nRob Harvey\nTrailhead Holdings Ltd',
   ].join('\n\n')
@@ -31,8 +31,8 @@ export default function ClientReportCard({
         <div>
           <h2 className="text-lg font-semibold text-[color:var(--text)]">Client report</h2>
           <p className="text-xs text-[color:var(--text-3)]">
-            A two-page PDF of the last 28 days in plain English: headline numbers, quick wins, top searches and pages, work done and what&apos;s next.
-            Internal notes and PR links are left out.
+            A PDF of the last 28 days in plain English: Google search results, quick wins, and (when Google Analytics is linked) a visual page on who
+            visited, where they came from and what they did. Every chart has a &quot;how to read it&quot; line. Internal notes and PR links are left out.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -62,7 +62,7 @@ export default function ClientReportCard({
               name="subject"
               required
               maxLength={200}
-              defaultValue={`${siteName}: your Google search report`}
+              defaultValue={`${siteName}: your website report`}
               className="os-input mt-1 w-full"
             />
           </label>
