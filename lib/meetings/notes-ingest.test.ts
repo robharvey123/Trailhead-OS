@@ -19,6 +19,11 @@ describe('parseNotesMeetingBody', () => {
     expect(parseNotesMeetingBody({ ...base, contact_id: id }).contactId).toBe(id)
   })
 
+  it('drops a length that is really a timestamp instead of failing', () => {
+    expect(parseNotesMeetingBody({ ...base, duration_seconds: 1797588088408 }).durationSeconds).toBeNull()
+    expect(parseNotesMeetingBody({ ...base, duration_seconds: 1680 }).durationSeconds).toBe(1680)
+  })
+
   it('rejects a contact id that is not a uuid', () => {
     expect(() => parseNotesMeetingBody({ ...base, contact_id: 'nope' })).toThrow(/contact_id/)
   })
