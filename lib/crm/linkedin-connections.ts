@@ -128,7 +128,7 @@ export interface MatchRunResult {
 export async function matchContactsToConnections(service: SupabaseClient): Promise<MatchRunResult> {
   type ContactRow = { id: string; name: string | null; email: string | null; company: string | null; linkedin_url: string | null; account: { name: string | null } | null }
   const [contacts, people, decided] = await Promise.all([
-    allRows<ContactRow>((a, b) => service.from('contacts').select('id, name, email, company, linkedin_url, account:accounts(name)').is('merged_into', null).order('id').range(a, b)),
+    allRows<ContactRow>((a, b) => service.from('contacts').select('id, name, email, company, linkedin_url, account:accounts!account_id(name)').is('merged_into', null).order('id').range(a, b)),
     allRows<NetworkPerson>((a, b) =>
       service.from('linkedin_connections').select('profile_url, full_name, first_name, last_name, headline, company, position, email').order('profile_url').range(a, b)
     ),
