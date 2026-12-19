@@ -4,6 +4,7 @@ import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
 import { signedReportUrl } from '@/lib/reports/generate'
 import { EMPTY_NARRATIVE, type Narrative } from '@/lib/reports/narrative'
 import ReportReviewClient from '@/components/os/engagements/ReportReviewClient'
+import type { EngagementPeriodSpine } from '@/lib/reports/period-spine'
 
 export const metadata = { title: 'Report' }
 
@@ -57,6 +58,18 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
   const narrative = (report.narrative_edited ?? report.narrative_json ?? EMPTY_NARRATIVE) as Narrative
 
+  // Your own time notes for entries with no client wording yet: shown to you
+  // here as a starting point, never put in the report unless you choose to.
+  const spine = (report.spine_json as EngagementPeriodSpine | null) ?? null
+  const unworded = (spine?.time_log ?? []).filter((t) => !t.description).map((t) => t.key)
+  const notes: Record<string, string> = {}
+  if (unworded.length) {
+    const { data: rows } = await supabase.from('time_entries').select('id, description').in('id', unworded)
+    for (const r of (rows ?? []) as Array<{ id: string; description: string | null }>) {
+      if (r.description?.trim()) notes[r.id] = r.description.trim()
+    }
+  }
+
   return (
     <ReportReviewClient
       engagementId={id}
@@ -68,7 +81,9 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       periodStart={report.period_start as string}
       periodEnd={report.period_end as string}
       narrative={narrative}
-      spine={(report.spine_json as never) ?? null}
+      spine={spine}
+      timeNotes={notes}
+      updatedAt={(report.updated_at as string | null) ?? (report.created_at as string)}
       pdfUrl={pdfUrl}
       xlsxUrl={xlsxUrl}
       recipients={(report.recipient_emails as string[]) ?? []}

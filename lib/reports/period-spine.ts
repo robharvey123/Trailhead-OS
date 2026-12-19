@@ -20,15 +20,42 @@ const COMPLETED_STATUS = 'done'
 const DEAD_STATUSES = new Set(['done', 'cancelled'])
 const DEFAULT_LOOKAHEAD_DAYS = 7
 
-export type SpineCompletedTask = ClientSafeTask & { completed_at: string; reopened: boolean }
-export type SpineInProgressTask = ClientSafeTask & { started_at: string | null }
+/** `key` is the task id: it lets the review screen hide one item. Never rendered. */
+export type SpineTask = ClientSafeTask & { key?: string }
+export type SpineCompletedTask = SpineTask & { completed_at: string; reopened: boolean }
+export type SpineInProgressTask = SpineTask & { started_at: string | null }
+export type SpineAddedTask = SpineTask & { created_at: string }
+
+/** A client interaction in the period: a logged touchpoint or an email thread. */
+export type SpineTouchpoint = {
+  key: string
+  date: string
+  type: 'call' | 'email' | 'message' | 'meeting'
+  subject: string
+  with: string | null
+  /** Emails in the thread within the period (email rows only). */
+  count?: number
+  direction?: 'sent' | 'received' | 'both'
+}
+
+/** One time entry in the period, client-safe. `description` is null when the
+ * entry has no client wording yet; the PDF then labels it by project. */
+export type SpineTimeEntry = {
+  key: string
+  date: string
+  description: string | null
+  project: string | null
+  hours: number
+}
 
 export type EngagementPeriodSpine = {
   engagement: { code: string | null; name: string; period_start: string; period_end: string; includes_pre_start_from?: string | null }
   completed: SpineCompletedTask[]
   in_progress: SpineInProgressTask[]
-  scheduled_next: ClientSafeTask[]
-  slipped: ClientSafeTask[]
+  scheduled_next: SpineTask[]
+  slipped: SpineTask[]
+  /** Tasks added to the plan during the period that are not yet started. */
+  added?: SpineAddedTask[]
   unattributed: { count: number; hours: number }
   hours: {
     used_in_period: number
@@ -43,8 +70,15 @@ export type EngagementPeriodSpine = {
   // Open deals on the tier-1 accounts, grouped by stage. Account + stage only —
   // deal names are internal sales-side labels, never client-safe.
   pipeline: { stage: string; accounts: string[] }[]
-  meetings: { date: string; title: string; attendees_summary: string }[]
+  meetings: { key?: string; date: string; title: string; attendees_summary: string; minutes?: number | null }[]
   risks: { raised_at: string; title: string; status: string; detail: string | null }[]
+  touchpoints?: SpineTouchpoint[]
+  /** Every time entry in the period (hours only, no rates or people). */
+  time_log?: SpineTimeEntry[]
+  /** Everything logged on the engagement up to the period end. */
+  all_time?: { hours: number; first_entry: string | null; by_project: { project: string; hours: number }[] }
+  /** Item keys the reviewer took out of this report. Kept across regenerations. */
+  hidden?: string[]
 }
 
 // ── Pure date helpers (no now(), so the spine is time-invariant) ──────────────
@@ -71,6 +105,21 @@ export type TaskRow = {
   client_description: string | null
   due_date: string | null
   created_at: string
+  /** Current status and completed_at: used ONLY when a task has no recorded
+   * history (tasks made before the activity log, or by a bulk import). */
+  status?: string | null
+  completed_at?: string | null
+}
+
+/** History for a task, or a minimal synthetic one when nothing was recorded.
+ * Without it a task completed through a path that skipped the activity log
+ * (MCP, bulk edit, import) would never appear in any report. */
+function historyFor(task: TaskRow, recorded: StatusTransition[] | undefined): StatusTransition[] {
+  if (recorded && recorded.length) return recorded
+  const status = task.status ?? 'backlog'
+  if (status === 'backlog') return []
+  const at = status === COMPLETED_STATUS && task.completed_at ? task.completed_at : task.created_at
+  return [{ from: 'backlog', to: status, created_at: at }]
 }
 export type StatusTransition = { to: string; from: string | null; created_at: string }
 
@@ -109,8 +158,9 @@ function firstStartedAt(transitions: StatusTransition[]): string | null {
 export type TaskBuckets = {
   completed: SpineCompletedTask[]
   in_progress: SpineInProgressTask[]
-  scheduled_next: ClientSafeTask[]
-  slipped: ClientSafeTask[]
+  scheduled_next: SpineTask[]
+  slipped: SpineTask[]
+  added: SpineAddedTask[]
 }
 
 /**
@@ -128,13 +178,14 @@ export function deriveTaskBuckets(
   const scheduledUntil = addDaysIso(periodEnd, lookaheadDays)
   const completed: SpineCompletedTask[] = []
   const in_progress: SpineInProgressTask[] = []
-  const scheduled_next: ClientSafeTask[] = []
-  const slipped: ClientSafeTask[] = []
+  const scheduled_next: SpineTask[] = []
+  const slipped: SpineTask[] = []
+  const added: SpineAddedTask[] = []
 
   for (const task of tasks) {
     if (dateOf(task.created_at) > periodEnd) continue // did not exist yet
-    const transitions = transitionsByTask.get(task.id) ?? []
-    const safe = toClientSafeTask(task)
+    const transitions = historyFor(task, transitionsByTask.get(task.id))
+    const safe: SpineTask = { ...toClientSafeTask(task), key: task.id }
 
     const completing = completingTransitionInPeriod(transitions, periodStart, periodEnd)
     if (completing) {
@@ -158,16 +209,22 @@ export function deriveTaskBuckets(
     }
     if (state === 'backlog' && task.due_date != null && task.due_date > periodEnd && task.due_date <= scheduledUntil) {
       scheduled_next.push(safe)
+      continue
+    }
+    const createdIn = dateOf(task.created_at) >= periodStart && dateOf(task.created_at) <= periodEnd
+    if (createdIn && state === 'backlog') {
+      added.push({ ...safe, created_at: dateOf(task.created_at) })
     }
   }
 
   // Stable ordering for byte-identical output.
-  const byTitle = (a: ClientSafeTask, b: ClientSafeTask) => a.title.localeCompare(b.title)
+  const byTitle = (a: SpineTask, b: SpineTask) => a.title.localeCompare(b.title)
   completed.sort((a, b) => a.completed_at.localeCompare(b.completed_at) || byTitle(a, b))
   in_progress.sort((a, b) => (a.started_at ?? '').localeCompare(b.started_at ?? '') || byTitle(a, b))
   scheduled_next.sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '') || byTitle(a, b))
   slipped.sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '') || byTitle(a, b))
-  return { completed, in_progress, scheduled_next, slipped }
+  added.sort((a, b) => a.created_at.localeCompare(b.created_at) || byTitle(a, b))
+  return { completed, in_progress, scheduled_next, slipped, added }
 }
 
 // ── The builder ───────────────────────────────────────────────────────────────
@@ -207,13 +264,10 @@ export async function buildEngagementPeriodReport(
   if (!eng) throw new Error(`Engagement not found: ${engagementRef}`)
   const e = eng as EngRow
 
-  // Fetch time entries from the start of the first BILLING month the period touches
-  // through periodEnd. That covers every billing month the period touches, bounded
-  // by periodEnd so the figures stay time-invariant (no hours logged after the
-  // period can move a past report). When that first billing month is the
-  // engagement's month one, there is no lower bound: pre-start work counts there.
+  // Time entries: everything up to periodEnd (no lower bound). The billing-month
+  // rows, the period total and the all-time total all come from this one read,
+  // bounded by periodEnd so nothing logged after the period moves a past report.
   const touchedPeriods = billingPeriodsTouching(periodStart, periodEnd, e)
-  const entriesFrom = touchedPeriods[0]?.isFirst ? null : touchedPeriods[0]?.start ?? periodStart
   // A period containing the start date also absorbs pre-start work into its total.
   const periodFoldsPreStart = entryDateLowerBound(periodStart, periodEnd, e) === null
 
@@ -221,41 +275,76 @@ export async function buildEngagementPeriodReport(
   // no-match sentinel when the engagement has neither account set.
   const clientAccountIds = [e.end_client_account_id, e.billed_via_account_id].filter(Boolean) as string[]
   const granolaAccounts = clientAccountIds.length ? clientAccountIds : ['00000000-0000-0000-0000-000000000000']
+  const periodFrom = `${periodStart}T00:00:00`
+  const periodTo = `${periodEnd}T23:59:59`
 
-  const [tasksRes, entriesRes, tier1Res, calRes, granolaRes, risksRes] = await Promise.all([
-    // Client-visible tasks only — internal rows never enter a client report.
+  // Projects under the engagement and the client's people: meetings, calls and
+  // emails are filed against any of these, not only the engagement itself.
+  const [projectsRes, peopleRes] = await Promise.all([
+    supabase.from('projects').select('id, name').eq('engagement_id', e.id),
+    supabase.from('contacts').select('id, name').in('account_id', granolaAccounts),
+  ])
+  const projectIds = ((projectsRes.data ?? []) as Array<{ id: string }>).map((p) => p.id)
+  const projectsOrSentinel = projectIds.length ? projectIds : ['00000000-0000-0000-0000-000000000000']
+  const contactNames = new Map(((peopleRes.data ?? []) as Array<{ id: string; name: string }>).map((c) => [c.id, c.name]))
+  const contactIds = [...contactNames.keys()]
+  const contactsOrSentinel = contactIds.length ? contactIds : ['00000000-0000-0000-0000-000000000000']
+
+  const [tasksRes, entriesRes, tier1Res, calRes, granolaRes, risksRes, touchRes, emailRes, linkedMeetingsRes] = await Promise.all([
+    // Tasks marked internal (client_visible = false) never enter a client report.
+    // Unmarked tasks are included; the review screen lets the sender hide any item.
     supabase
       .from('engagement_tasks')
-      .select('id, title, description, client_description, due_date, created_at')
+      .select('id, title, description, client_description, due_date, created_at, status, completed_at')
       .eq('engagement_id', e.id)
-      .eq('client_visible', true),
-    (() => {
-      const q = supabase
-        .from('time_entries')
-        .select('entry_date, duration_minutes, client_description, description, task:engagement_tasks(title, client_description)')
-        .eq('engagement_id', e.id)
-        .eq('is_running', false)
-        .lte('entry_date', periodEnd)
-      return entriesFrom ? q.gte('entry_date', entriesFrom) : q
-    })(),
+      .or('client_visible.is.null,client_visible.eq.true'),
+    supabase
+      .from('time_entries')
+      .select('id, entry_date, duration_minutes, client_description, description, project:projects(name), task:engagement_tasks(title, client_description)')
+      .eq('engagement_id', e.id)
+      .eq('is_running', false)
+      .lte('entry_date', periodEnd)
+      .order('entry_date', { ascending: true }),
     supabase
       .from('tier1_milestones')
       .select('account_id, range_review_decided_at, go_live_confirmed_at, first_po_received_at, is_complete, account:accounts(name)')
       .eq('engagement_id', e.id),
     supabase
       .from('calendar_events')
-      .select('title, start_at, contact:contacts(name)')
-      .eq('engagement_id', e.id)
-      .gte('start_at', `${periodStart}T00:00:00`)
-      .lte('start_at', `${periodEnd}T23:59:59`),
+      .select('id, title, start_at, end_at, all_day, contact:contacts(name)')
+      .or(`engagement_id.eq.${e.id},project_id.in.(${projectsOrSentinel.join(',')})`)
+      .gte('start_at', periodFrom)
+      .lte('start_at', periodTo),
     supabase
       .from('meetings')
-      .select('title, meeting_date, attendees, account_id')
-      .in('account_id', granolaAccounts),
+      .select('id, title, meeting_date, attendees, account_id, duration_seconds')
+      .or(`engagement_id.eq.${e.id},account_id.in.(${granolaAccounts.join(',')}),project_id.in.(${projectsOrSentinel.join(',')})`)
+      .gte('meeting_date', periodFrom)
+      .lte('meeting_date', periodTo),
     supabase
       .from('engagement_risks')
       .select('title, detail, status, raised_at, closed_at')
       .eq('engagement_id', e.id),
+    // Logged calls, messages and meetings. Notes are private jottings: never sent.
+    supabase
+      .from('touchpoints')
+      .select('id, type, subject, occurred_at, contact_id, contact:contacts(name)')
+      .or(`engagement_id.eq.${e.id},account_id.in.(${granolaAccounts.join(',')}),contact_id.in.(${contactsOrSentinel.join(',')})`)
+      .neq('type', 'note')
+      .gte('occurred_at', periodFrom)
+      .lte('occurred_at', periodTo),
+    supabase
+      .from('email_logs')
+      .select('id, gmail_thread_id, subject, direction, contact_id, message_at')
+      .or(`account_id.in.(${granolaAccounts.join(',')}),contact_id.in.(${contactsOrSentinel.join(',')})`)
+      .gte('message_at', periodFrom)
+      .lte('message_at', periodTo)
+      .limit(500),
+    // Meetings linked to the client through the link table (multi-account meetings).
+    supabase
+      .from('meeting_accounts')
+      .select('meeting:meetings(id, title, meeting_date, attendees, duration_seconds)')
+      .in('account_id', granolaAccounts),
   ])
   if (tasksRes.error) throw new Error(tasksRes.error.message)
 
@@ -283,6 +372,8 @@ export async function buildEngagementPeriodReport(
   // Hours (no money). One fetch covers used_in_period, the per-month breakdown and
   // the unattributed tally.
   type EntryRow = {
+    id: string
+    project: { name: string } | { name: string }[] | null
     entry_date: string
     duration_minutes: number | null
     client_description: string | null
@@ -296,25 +387,44 @@ export async function buildEngagementPeriodReport(
   let periodMinutes = 0
   let unattributedCount = 0
   let unattributedMinutes = 0
+  let allTimeMinutes = 0
+  let firstEntry: string | null = null
+  const projectMinutes = new Map<string, number>()
+  const time_log: SpineTimeEntry[] = []
   for (const r of entryRows) {
     const mins = r.duration_minutes ?? 0
+    const project = (Array.isArray(r.project) ? r.project[0] : r.project)?.name ?? null
+    allTimeMinutes += mins
+    if (firstEntry === null || r.entry_date < firstEntry) firstEntry = r.entry_date
+    const pKey = project ?? ''
+    projectMinutes.set(pKey, (projectMinutes.get(pKey) ?? 0) + mins)
     const bucket = billingPeriodStartFor(r.entry_date, e)
     monthUsed.set(bucket, (monthUsed.get(bucket) ?? 0) + mins)
     const inPeriod = r.entry_date <= periodEnd && (r.entry_date >= periodStart || periodFoldsPreStart)
     if (inPeriod) {
       periodMinutes += mins
       const task = Array.isArray(r.task) ? r.task[0] : r.task
-      const attributed = resolveTimeEntryDescription({
+      const description = resolveTimeEntryDescription({
         entry_client_description: r.client_description,
         entry_description: r.description,
         task_client_description: task?.client_description ?? null,
         task_title: task?.title ?? null,
-      }) !== null
-      if (!attributed) {
+      })
+      if (description === null) {
         unattributedCount += 1
         unattributedMinutes += mins
       }
+      time_log.push({ key: r.id, date: r.entry_date, description, project, hours: round2(mins / 60) })
     }
+  }
+  time_log.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
+  const all_time: NonNullable<EngagementPeriodSpine['all_time']> = {
+    hours: round2(allTimeMinutes / 60),
+    first_entry: firstEntry,
+    by_project: [...projectMinutes.entries()]
+      .filter(([name]) => name !== '')
+      .map(([project, m]) => ({ project, hours: round2(m / 60) }))
+      .sort((a, b) => b.hours - a.hours || a.project.localeCompare(b.project)),
   }
   const used_in_period = round2(periodMinutes / 60)
   // Every billing month the period touches, in order.
@@ -384,22 +494,79 @@ export async function buildEngagementPeriodReport(
 
   // Meetings — calendar events on this engagement, unioned with Granola meetings
   // on the engagement's client accounts, deduped by (date, title). No fabrication.
-  const meetingMap = new Map<string, { date: string; title: string; attendees_summary: string }>()
-  for (const c of (calRes.data ?? []) as unknown as Array<{ title: string; start_at: string; contact: { name: string } | { name: string }[] | null }>) {
-    const contact = Array.isArray(c.contact) ? c.contact[0] : c.contact
-    const date = dateOf(c.start_at)
-    meetingMap.set(`${date}|${c.title}`, { date, title: c.title, attendees_summary: contact?.name ?? '' })
-  }
-  for (const g of (granolaRes.data ?? []) as unknown as Array<{ title: string; meeting_date: string | null; attendees: Array<{ name?: string }> | null }>) {
+  type MeetingOut = EngagementPeriodSpine['meetings'][number]
+  const meetingMap = new Map<string, MeetingOut>()
+  type MeetingRow = { id: string; title: string; meeting_date: string | null; attendees: Array<{ name?: string }> | null; duration_seconds: number | null }
+  // Recorded meetings first: they carry real attendees and length.
+  const recorded = [
+    ...((granolaRes.data ?? []) as unknown as MeetingRow[]),
+    ...((linkedMeetingsRes.data ?? []) as unknown as Array<{ meeting: MeetingRow | MeetingRow[] | null }>)
+      .map((l) => (Array.isArray(l.meeting) ? l.meeting[0] : l.meeting))
+      .filter((m): m is MeetingRow => Boolean(m)),
+  ]
+  for (const g of recorded) {
     if (!g.meeting_date) continue
     const date = dateOf(g.meeting_date)
     if (date < periodStart || date > periodEnd) continue
     const key = `${date}|${g.title}`
     if (meetingMap.has(key)) continue
     const names = (g.attendees ?? []).map((a) => a?.name).filter(Boolean).join(', ')
-    meetingMap.set(key, { date, title: g.title, attendees_summary: names })
+    // Durations over a day are bad data (some notes carry epoch ms as length).
+    const minutes = g.duration_seconds && g.duration_seconds > 0 && g.duration_seconds < 86400 ? Math.round(g.duration_seconds / 60) : null
+    meetingMap.set(key, { key: `meeting:${g.id}`, date, title: g.title, attendees_summary: names, minutes })
+  }
+  type CalRow = { id: string; title: string; start_at: string; end_at: string | null; all_day: boolean | null; contact: { name: string } | { name: string }[] | null }
+  for (const c of (calRes.data ?? []) as unknown as CalRow[]) {
+    const contact = Array.isArray(c.contact) ? c.contact[0] : c.contact
+    const date = dateOf(c.start_at)
+    const key = `${date}|${c.title}`
+    if (meetingMap.has(key)) continue
+    const minutes = !c.all_day && c.end_at ? Math.max(0, Math.round((Date.parse(c.end_at) - Date.parse(c.start_at)) / 60000)) || null : null
+    meetingMap.set(key, { key: `event:${c.id}`, date, title: c.title, attendees_summary: contact?.name ?? '', minutes })
   }
   const meetings = [...meetingMap.values()].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title))
+
+  // Touchpoints: logged calls/messages/meetings, plus email threads with the
+  // client's people (one row per thread, not per email).
+  const touchpoints: SpineTouchpoint[] = []
+  type TouchRow = { id: string; type: string; subject: string; occurred_at: string; contact_id: string | null; contact: { name: string } | { name: string }[] | null }
+  for (const t of (touchRes.data ?? []) as unknown as TouchRow[]) {
+    const contact = Array.isArray(t.contact) ? t.contact[0] : t.contact
+    const type = (['call', 'email', 'message', 'meeting'].includes(t.type) ? t.type : 'call') as SpineTouchpoint['type']
+    // A logged meeting that matches a recorded one is the same event.
+    if (type === 'meeting' && meetingMap.has(`${dateOf(t.occurred_at)}|${t.subject}`)) continue
+    touchpoints.push({ key: `touch:${t.id}`, date: dateOf(t.occurred_at), type, subject: t.subject, with: contact?.name ?? null })
+  }
+  type EmailRow = { id: string; gmail_thread_id: string | null; subject: string | null; direction: string | null; contact_id: string | null; message_at: string }
+  const threads = new Map<string, { first: EmailRow; last: string; count: number; sent: boolean; received: boolean; contact: string | null }>()
+  for (const m of (emailRes.data ?? []) as unknown as EmailRow[]) {
+    const id = m.gmail_thread_id ?? m.id
+    const cur = threads.get(id)
+    const sent = m.direction === 'outbound' || m.direction === 'sent'
+    const who = m.contact_id ? contactNames.get(m.contact_id) ?? null : null
+    if (!cur) threads.set(id, { first: m, last: m.message_at, count: 1, sent, received: !sent, contact: who })
+    else {
+      cur.count += 1
+      if (m.message_at > cur.last) cur.last = m.message_at
+      if (m.message_at < cur.first.message_at) cur.first = m
+      cur.sent ||= sent
+      cur.received ||= !sent
+      cur.contact ||= who
+    }
+  }
+  for (const [id, t] of threads) {
+    const subject = (t.first.subject ?? '').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').trim() || '(no subject)'
+    touchpoints.push({
+      key: `email:${id}`,
+      date: dateOf(t.last),
+      type: 'email',
+      subject,
+      with: t.contact,
+      count: t.count,
+      direction: t.sent && t.received ? 'both' : t.sent ? 'sent' : 'received',
+    })
+  }
+  touchpoints.sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject))
 
   // Risks: open at any point during the period, or closed within it.
   const risks = ((risksRes.data ?? []) as Array<{ title: string; detail: string | null; status: string; raised_at: string; closed_at: string | null }>)
@@ -423,6 +590,7 @@ export async function buildEngagementPeriodReport(
     in_progress: buckets.in_progress,
     scheduled_next: buckets.scheduled_next,
     slipped: buckets.slipped,
+    added: buckets.added,
     unattributed: { count: unattributedCount, hours: round2(unattributedMinutes / 60) },
     hours: { used_in_period, months },
     tier1_movements,
@@ -430,5 +598,26 @@ export async function buildEngagementPeriodReport(
     pipeline,
     meetings,
     risks,
+    touchpoints,
+    time_log,
+    all_time,
+    hidden: [],
+  }
+}
+
+/** The spine with every item the reviewer hid taken out. Render and narrate from this. */
+export function visibleSpine(spine: EngagementPeriodSpine): EngagementPeriodSpine {
+  const hidden = new Set(spine.hidden ?? [])
+  if (!hidden.size) return spine
+  const keep = <T extends { key?: string }>(xs: T[] | undefined): T[] => (xs ?? []).filter((x) => !x.key || !hidden.has(x.key))
+  return {
+    ...spine,
+    completed: keep(spine.completed),
+    in_progress: keep(spine.in_progress),
+    scheduled_next: keep(spine.scheduled_next),
+    slipped: keep(spine.slipped),
+    added: keep(spine.added),
+    meetings: keep(spine.meetings),
+    touchpoints: keep(spine.touchpoints),
   }
 }
