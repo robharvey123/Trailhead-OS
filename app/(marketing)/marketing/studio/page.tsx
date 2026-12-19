@@ -16,15 +16,17 @@ import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { absoluteUrl, buildMetadata } from '@/lib/seo'
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Bespoke Software & App Development UK',
+  title: 'Bespoke Business Software & App Development UK',
   description:
-    'Bespoke software and app development for UK businesses that have outgrown spreadsheets. Written scope, fixed price, live in week one, you own the code.',
+    'Bespoke business software and app development for UK small businesses. Written scope, fixed price, live in week one, you own the code.',
   path: '/studio',
   // This page owns the software keyword pool; /consulting owns the consulting
   // pool and the homepage carries brand terms only.
   keywords: [
     'bespoke software development',
     'bespoke software development UK',
+    'bespoke business software',
+    'bespoke software solutions',
     'bespoke app development',
     'custom software development UK',
     'bespoke software development Essex',
@@ -441,13 +443,14 @@ export default async function StudioPage() {
                   page's core search term without changing the display line. */}
               <h1 className="plan-display rack">
                 <span className="plan-data mb-4 block text-[var(--ink-3)]">
-                  Bespoke software and app development
+                  Bespoke business software and app development
                 </span>
                 Websites and apps designed to do a job, not just look good.
               </h1>
               <p className="plan-lede mt-7">
-                We design and build digital products for businesses that have
-                outgrown off-the-shelf software. Marketing sites, internal
+                We design and build digital products for small businesses that
+                have outgrown off-the-shelf software, so the software fits how
+                you already work. Marketing sites, internal
                 tools, client portals, mobile-first apps, and full web
                 platforms. Every one of them built in-house, from the first
                 discovery conversation through to deployment and beyond.
@@ -498,7 +501,12 @@ export default async function StudioPage() {
             <p className="plan-note mt-1 text-[var(--ink-3)]">6 facings</p>
           </div>
           <div className="min-w-0">
+            {/* Same pattern as the H1: the eyebrow carries the search term
+                inside the heading without changing the display line. */}
             <h2 className="plan-h2 rack-target max-w-[22ch]">
+              <span className="plan-data mb-4 block text-[var(--ink-3)]">
+                Bespoke software solutions we build
+              </span>
               Six things, done properly, rather than everything done thinly.
             </h2>
 
