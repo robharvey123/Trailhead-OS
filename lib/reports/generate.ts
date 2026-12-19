@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth/roles'
 import { gatherReportData, londonWeekRange, londonMonthRange, type ReportData } from './data'
 import { buildEngagementPeriodReport, type EngagementPeriodSpine } from './period-spine'
-import { previousBillingPeriod, type BillingPeriodBasis } from '@/lib/engagements/periods'
+import { currentBillingPeriod, londonTodayIso, previousBillingPeriod, type BillingPeriodBasis } from '@/lib/engagements/periods'
 import { generateNarrative, EMPTY_NARRATIVE, type Narrative } from './narrative'
 import { renderReportPdf } from './pdf'
 import { buildReportXlsx } from './xlsx'
@@ -27,6 +27,34 @@ export function defaultPeriod(kind: ReportKind, basis?: BillingPeriodBasis): { s
     return londonMonthRange(-1)
   }
   return londonWeekRange(0) // current week
+}
+
+export type ReportPreset = {
+  id: 'this_week' | 'last_week' | 'this_month' | 'last_month'
+  kind: ReportKind
+  label: string
+  start: string
+  end: string
+}
+
+/**
+ * The four one-click periods. Weeks run Monday to Sunday (London). Months follow
+ * the engagement's billing month when it has one (e.g. 15th to 14th), else the
+ * calendar month. "This month" runs to today, so a mid-month update is honest.
+ */
+export function reportPresets(basis?: BillingPeriodBasis | null): ReportPreset[] {
+  const today = londonTodayIso()
+  const thisWeek = londonWeekRange(0)
+  const lastWeek = londonWeekRange(-1)
+  const hasBasis = Boolean(basis?.start_date || basis?.billing_month_start_day)
+  const thisMonth = hasBasis && basis ? currentBillingPeriod(basis) : londonMonthRange(0)
+  const lastMonth = hasBasis && basis ? previousBillingPeriod(basis) : londonMonthRange(-1)
+  return [
+    { id: 'this_week', kind: 'weekly_client', label: 'This week', start: thisWeek.start, end: thisWeek.end },
+    { id: 'last_week', kind: 'weekly_client', label: 'Last week', start: lastWeek.start, end: lastWeek.end },
+    { id: 'this_month', kind: 'monthly_client', label: 'This month so far', start: thisMonth.start, end: today < thisMonth.end ? today : thisMonth.end },
+    { id: 'last_month', kind: 'monthly_client', label: 'Last month', start: lastMonth.start, end: lastMonth.end },
+  ]
 }
 
 function pdfPath(engagementId: string, reportId: string) {
@@ -99,6 +127,20 @@ export async function generateEngagementReport(
   const data = await gatherReportData(input.engagementId, period.start, period.end, supabase)
   const spine = await buildEngagementPeriodReport(input.engagementId, period.start, period.end, {}, supabase)
 
+  // Idempotent per (engagement, kind, period_start): reuse an existing draft and
+  // keep what the reviewer already took out of it.
+  const { data: existing } = await supabase
+    .from('engagement_reports')
+    .select('id, status, spine_json')
+    .eq('engagement_id', input.engagementId)
+    .eq('kind', input.kind)
+    .eq('period_start', period.start)
+    .maybeSingle()
+  if (existing?.status === 'sent') {
+    throw new Error('A report for this period has already been sent. Open it from the list instead.')
+  }
+  spine.hidden = ((existing?.spine_json as EngagementPeriodSpine | null)?.hidden ?? []).slice()
+
   let narrative: Narrative
   let narrativeError: string | null = null
   try {
@@ -119,15 +161,6 @@ export async function generateEngagementReport(
     narrative_error: narrativeError,
     spine_json: spine,
   }
-
-  // Idempotent per (engagement, kind, period_start): reuse an existing draft.
-  const { data: existing } = await supabase
-    .from('engagement_reports')
-    .select('id, status')
-    .eq('engagement_id', input.engagementId)
-    .eq('kind', input.kind)
-    .eq('period_start', period.start)
-    .maybeSingle()
 
   let reportId: string
   if (existing) {
@@ -186,6 +219,33 @@ export async function rerenderReportPdf(reportId: string, client?: SupabaseClien
   const pdf = await renderReportPdf(data, narrative, spine, report.kind as ReportKind)
   const up = await supabase.storage.from(BUCKET).upload(pdfPath(report.engagement_id as string, reportId), pdf, { contentType: 'application/pdf', upsert: true })
   if (up.error) throw new Error(up.error.message || 'Failed to re-render PDF')
+}
+
+/**
+ * Change the stored spine of a draft (hide or show an item, reword a time entry)
+ * and re-render the PDF from it. The spine is the report's snapshot, so this is
+ * the edit: numbers and narrative are untouched.
+ */
+export async function updateReportSpine(
+  reportId: string,
+  mutate: (spine: EngagementPeriodSpine) => void,
+  client?: SupabaseClient
+): Promise<void> {
+  const supabase = client ?? (await createClient())
+  await requireAdmin(supabase)
+  const { data: report, error } = await supabase
+    .from('engagement_reports')
+    .select('id, status, spine_json')
+    .eq('id', reportId)
+    .maybeSingle()
+  if (error || !report) throw new Error('Report not found')
+  if (report.status === 'sent') throw new Error('This report has been sent and can no longer be edited.')
+  const spine = report.spine_json as EngagementPeriodSpine | null
+  if (!spine) throw new Error('This report was made before editing was possible. Regenerate it first.')
+  mutate(spine)
+  const { error: upErr } = await supabase.from('engagement_reports').update({ spine_json: spine }).eq('id', reportId)
+  if (upErr) throw new Error(upErr.message || 'Failed to save the report')
+  await rerenderReportPdf(reportId, supabase)
 }
 
 /** Mint a fresh 1-hour signed URL for an artifact path (preview/download). */

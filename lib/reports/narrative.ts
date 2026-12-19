@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { anthropic, ANTHROPIC_MODELS } from '@/lib/anthropic/client'
-import type { EngagementPeriodSpine } from './period-spine'
+import { visibleSpine, type EngagementPeriodSpine } from './period-spine'
 
 /**
  * Stage C — the AI writes PROSE around a fixed factual spine and cannot change
@@ -25,7 +25,7 @@ export const EMPTY_NARRATIVE: Narrative = {
 
 const SYSTEM_PROMPT = `You are writing the prose around a factual weekly/monthly consulting status report for a client.
 
-The FACTS — work completed, work in progress, work scheduled next, slipped items, hours, meetings and risks — are fixed and are rendered separately from your prose, as lists. You are writing commentary only.
+The FACTS (work completed, work in progress, work added to the plan, work scheduled next, slipped items, hours, meetings, calls and emails, and risks) are fixed and are rendered separately from your prose, as lists. You are writing commentary only.
 
 Audience: the end client's decision-maker. Wants to know value delivered.
 
@@ -36,17 +36,18 @@ You MAY write:
 - risks_commentary: a short paragraph framing risks, only if there are real risks.
 
 You MUST NOT:
-- add, remove, merge, rename or restate any work item. Do NOT list tasks — they are rendered from the data.
+- add, remove, merge, rename or restate any work item. Do NOT list tasks. They are rendered from the data.
 - state any number that is not in the facts provided. If you mention a count, hours or a date, use only the exact figures given. Prefer words ("two conversations") over digits where you can.
 - use filler ("synergy", "leverage", "robust", "journey"). Never use em dashes.
 
-If a field has nothing real to say, return an empty string for it. A short report backed by facts is correct — do not pad.
+If a field has nothing real to say, return an empty string for it. A short report backed by facts is correct. Do not pad.
 
 Return strict JSON and nothing else:
 { "executive_summary": string, "hours_commentary": string, "outlook": string, "risks_commentary": string }`
 
 /** Compact, grounded facts for the model — descriptions are already client-safe. */
-function buildPayload(spine: EngagementPeriodSpine) {
+function buildPayload(full: EngagementPeriodSpine) {
+  const spine = visibleSpine(full)
   const label = (t: { title: string; description: string | null }) => t.description || t.title
   return {
     engagement: spine.engagement.name,
@@ -62,7 +63,13 @@ function buildPayload(spine: EngagementPeriodSpine) {
       slipped: spine.slipped.length,
       meetings: spine.meetings.length,
       risks: spine.risks.length,
+      added_to_plan: (spine.added ?? []).length,
+      touchpoints: (spine.touchpoints ?? []).length,
+      time_entries: (spine.time_log ?? []).length,
     },
+    added_to_plan: (spine.added ?? []).map(label),
+    touchpoints: (spine.touchpoints ?? []).map((t) => ({ date: t.date, type: t.type, subject: t.subject })),
+    hours_to_date: spine.all_time?.hours ?? null,
     hours: spine.hours,
     tier1_movements: spine.tier1_movements,
     pipeline: spine.pipeline,
@@ -77,16 +84,27 @@ function buildPayload(spine: EngagementPeriodSpine) {
 // flag numbers that CLAIM a quantity — "<n> tasks/meetings/…", "<n> hours", "<n>%".
 // Those are the invention risk (e.g. "4 completed tasks" when the spine has 2).
 
-const COUNT_NOUN = /\b(\d+)\s+(tasks?|items?|deliverables?|workstreams?|meetings?|calls?|risks?|accounts?|retailers?|listings?|conversations?|milestones?|reports?|distributors?)\b/gi
+const COUNT_NOUN = /\b(\d+)\s+(tasks?|items?|deliverables?|workstreams?|meetings?|calls?|emails?|touchpoints?|risks?|accounts?|retailers?|listings?|conversations?|milestones?|reports?|distributors?)\b/gi
 const HOURS_RE = /\b(\d+(?:\.\d+)?)\s*(?:h\b|hours?\b|hrs?\b)/gi
 const PCT_RE = /\b(\d+)\s*%/g
 
 /** Returns a rejection reason, or null if every quantity the narrative claims is in the spine. */
-export function validateNarrative(narrative: Narrative, spine: EngagementPeriodSpine): string | null {
+export function validateNarrative(narrative: Narrative, full: EngagementPeriodSpine): string | null {
+  const spine = visibleSpine(full)
   // Work-item counts (any bucket) vs the specific meeting/risk counts, so
   // "4 meetings" is checked against the meeting count, not any coincidental figure.
-  const taskCounts = new Set([spine.completed.length, spine.in_progress.length, spine.scheduled_next.length, spine.slipped.length].map(String))
+  const taskCounts = new Set([spine.completed.length, spine.in_progress.length, spine.scheduled_next.length, spine.slipped.length, (spine.added ?? []).length].map(String))
   const meetingCount = String(spine.meetings.length)
+  // Calls, emails and conversations: any of the touchpoint tallies, or with meetings.
+  const touch = spine.touchpoints ?? []
+  const contactCounts = new Set([
+    touch.length,
+    touch.length + spine.meetings.length,
+    touch.filter((t) => t.type === 'call').length,
+    touch.filter((t) => t.type === 'email').length,
+    touch.filter((t) => t.type === 'email').reduce((n, t) => n + (t.count ?? 1), 0),
+    spine.meetings.length,
+  ].map(String))
   const riskCount = String(spine.risks.length)
   // Pipeline: distinct accounts total + per stage — validates "N accounts at X stage".
   const accountCounts = new Set<string>()
@@ -101,6 +119,8 @@ export function validateNarrative(narrative: Narrative, spine: EngagementPeriodS
     hours.add(String(n)); hours.add(Number(n).toFixed(1))
   }
   addHours(spine.hours.used_in_period)
+  addHours(spine.all_time?.hours)
+  for (const p of spine.all_time?.by_project ?? []) addHours(p.hours)
   for (const m of spine.hours.months) {
     addHours(m.used); addHours(m.included); addHours(m.over)
     if (m.included && m.included > 0) pct.add(String(Math.round((m.used / m.included) * 100)))
@@ -112,6 +132,7 @@ export function validateNarrative(narrative: Narrative, spine: EngagementPeriodS
   while ((m = COUNT_NOUN.exec(text))) {
     const noun = m[2].toLowerCase()
     const allowed = /meeting/.test(noun) ? new Set([meetingCount])
+      : /call|email|touchpoint|conversation/.test(noun) ? contactCounts
       : /risk/.test(noun) ? new Set([riskCount])
       : /account|retailer/.test(noun) ? accountCounts
       : taskCounts

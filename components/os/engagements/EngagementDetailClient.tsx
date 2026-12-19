@@ -35,6 +35,8 @@ import LogTimeButton from '@/components/time/LogTimeButton'
 import WhatsAppTimeline from '@/components/os/WhatsAppTimeline'
 import LinkedRfis from '@/components/rfi/admin/LinkedRfis'
 import EngagementTasksClient from '@/app/(os)/engagements/[id]/tasks/EngagementTasksClient'
+import { ReportPresetMenu } from '@/components/os/engagements/ReportPresetButtons'
+import type { ReportPreset } from '@/lib/reports/generate'
 import {
   APPROVAL_TYPE_LABELS,
   ENGAGEMENT_STATUSES,
@@ -139,6 +141,7 @@ export default function EngagementDetailClient({
   detailsPanel,
   meetingsPanel = null,
   meetingCount = 0,
+  reportPresets = [],
 }: {
   detail: EngagementDetail
   today: string
@@ -163,6 +166,8 @@ export default function EngagementDetailClient({
   /** Server-rendered list of meetings filed on this engagement or its projects. */
   meetingsPanel?: ReactNode
   meetingCount?: number
+  /** One-click client report periods; empty for non-admins. */
+  reportPresets?: ReportPreset[]
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -474,7 +479,6 @@ export default function EngagementDetailClient({
   const lastPaid = invoices.filter((r) => r.stage === 'paid').sort((a, b) => b.sortKey.localeCompare(a.sortKey))[0]
   const openTasks = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length
   const showTier1 = milestones.length > 0 || e.performance_fee_default != null
-  const weekly = documents.filter((d) => d.type === 'weekly_update')
   // Files kept in Drive are listed by the Drive panel (straight from the folder).
   const localDocs = driveEnabled ? documents.filter((d) => !d.drive_file_id) : documents
   const attention = attentionFor(
@@ -529,6 +533,7 @@ export default function EngagementDetailClient({
           <>
             {!ended ? <StartTimerButton engagementId={e.id} accountId={e.end_client_account_id} label="Start timer" /> : null}
             <LogTimeButton engagementId={e.id} label="Log time" />
+            {reportPresets.length ? <ReportPresetMenu engagementId={e.id} presets={reportPresets} /> : null}
             <div className="relative" ref={menuRef}>
               <button className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menuOpen} aria-label="More actions" onClick={() => setMenuOpen((v) => !v)}>
                 ⋯
@@ -853,16 +858,14 @@ export default function EngagementDetailClient({
                   )}
                 </Card>
 
-                <Card title="Reports">
+                <Card title="Client reports">
                   <p className="text-sm text-[color:var(--text-2)]">
-                    {weekly.length ? `Last weekly update ${shortDate(weekly[0].week_start ?? weekly[0].created_at)}.` : 'No weekly updates yet.'}
+                    Tasks, meetings, calls, emails and every hour logged for a week or month, as a PDF ready to send.
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Link className="btn btn-ghost btn-sm" href={`/engagements/${e.id}/reports`}>
-                      Open reports
-                    </Link>
-                    <Link className="btn btn-ghost btn-sm" href={`/engagements/${e.id}/weekly-update/new`}>
-                      Weekly update
+                    {reportPresets.length ? <ReportPresetMenu engagementId={e.id} presets={reportPresets} label="Create report" /> : null}
+                    <Link className="btn btn-text btn-sm" href={`/engagements/${e.id}/reports`}>
+                      All reports
                     </Link>
                   </div>
                 </Card>

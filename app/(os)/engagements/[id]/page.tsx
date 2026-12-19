@@ -17,6 +17,8 @@ import type { Invoice } from '@/lib/types'
 import EngagementDetailClient, { type EngagementProjectRow } from '@/components/os/engagements/EngagementDetailClient'
 import EngagementDetailsPanel from '@/components/os/engagements/EngagementDetailsPanel'
 import MeetingsTimeline from '@/components/os/MeetingsTimeline'
+import { getCurrentProfile, roleIsAdmin } from '@/lib/auth/roles'
+import { reportPresets } from '@/lib/reports/generate'
 import { listMeetingsForEngagement } from '@/lib/db/meetings'
 import { driveConfigured } from '@/lib/google/drive'
 import { listRetainerLinks } from '@/lib/retainers/link-list'
@@ -123,6 +125,11 @@ export default async function EngagementDetailPage({ params }: { params: Promise
   })
 
   const accountOptions = accounts.map((a) => ({ id: a.id, name: a.name }))
+  // One-click client reports are admin-only (generation needs an admin).
+  const profile = await getCurrentProfile(supabase).catch(() => null)
+  const presets = profile && roleIsAdmin(profile.role)
+    ? reportPresets({ start_date: detail.engagement.start_date ?? null, billing_month_start_day: detail.engagement.billing_month_start_day ?? null })
+    : []
 
   return (
     <div className={`thmock ${mockupFontVars}`}>
@@ -146,6 +153,7 @@ export default async function EngagementDetailPage({ params }: { params: Promise
         retainers={retainers}
         detailsPanel={<EngagementDetailsPanel engagement={detail.engagement} accounts={accountOptions} />}
         meetingCount={meetings.length}
+        reportPresets={presets}
         meetingsPanel={
           <MeetingsTimeline
             meetings={meetings}
