@@ -14,6 +14,7 @@ type LiveStatus = 'connecting' | 'live' | 'offline'
 import ComposeModal, { type ComposePayload } from './ComposeModal'
 import SafeEmailHtml from '../SafeEmailHtml'
 import EmailOpenBadge, { ThreadOpenMark } from '@/components/os/inbox/EmailOpenBadge'
+import MessageAttachments, { otherParties } from './MessageAttachments'
 import InviteCard, { looksLikeInvite } from './InviteCard'
 import EntityCombobox from '../EntityCombobox'
 import CallInviteDialog from '../calls/CallInviteDialog'
@@ -151,13 +152,6 @@ const SHORTCUTS: Array<{ keys: string; desc: string }> = [
   { keys: '?', desc: 'This help' },
 ]
 
-function formatSize(bytes: number) {
-  if (!bytes) return ''
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
 function arrayBufferToBase64(buf: ArrayBuffer) {
   const bytes = new Uint8Array(buf)
   let binary = ''
@@ -211,6 +205,7 @@ export default function InboxClient({
     : FOLDER_GROUPS
   const settingsHref = seat ? '/sales/settings' : '/calendar/integrations'
   const [composeConfig, setComposeConfig] = useState<ComposeConfig | null>(null)
+  const selfSet = useMemo(() => new Set([selfEmail, ...selfEmails].filter((e): e is string => !!e).map((e) => e.toLowerCase())), [selfEmail, selfEmails])
   const [undoPayload, setUndoPayload] = useState<ComposePayload | null>(null)
   const [drafts, setDrafts] = useState<DraftSummary[]>([])
   const [scheduled, setScheduled] = useState<ScheduledRow[]>([])
@@ -1592,6 +1587,7 @@ export default function InboxClient({
                       <button type="button" className="message message-folded" key={m.id} onClick={() => setExpandedMsgs((s) => new Set(s).add(m.id))}>
                         <span className="msg-from">{m.from_name || m.from_address}</span>
                         <span className="msg-fold-snippet">{m.snippet}</span>
+                        {(m.attachments ?? []).length ? <span className="msg-fold-clip" title={`${m.attachments!.length} attachment${m.attachments!.length === 1 ? '' : 's'}`}>📎 {m.attachments!.length}</span> : null}
                         <span className="msg-time">{m.received_at || m.sent_at ? timeLabel((m.received_at || m.sent_at)!) : ''}</span>
                       </button>
                     )
@@ -1607,6 +1603,14 @@ export default function InboxClient({
                       <div className="msg-time">{m.received_at || m.sent_at ? timeLabel((m.received_at || m.sent_at)!) : ''}</div>
                     </div>
                     <div className="msg-body">
+                      {m.gmail_message_id && (m.attachments ?? []).length ? (
+                        <MessageAttachments
+                          messageId={m.gmail_message_id}
+                          attachments={m.attachments!}
+                          emails={otherParties(m, selfSet)}
+                          accountId={m.account_id ?? active.account_id ?? null}
+                        />
+                      ) : null}
                       {m.gmail_message_id && looksLikeInvite(m) ? <InviteCard messageId={m.gmail_message_id} /> : null}
                       {m.body_html
                         ? <SafeEmailHtml html={m.body_html} />
@@ -1615,20 +1619,6 @@ export default function InboxClient({
                           : <span className="text-[color:var(--text-3)]">{m.snippet || '(no content)'}</span>}
                     </div>
                     <EmailOpenBadge message={m} />
-                    {(m.attachments ?? []).length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {m.attachments!.map((a) => (
-                          <a
-                            key={a.attachment_id}
-                            className="tag-chip grey"
-                            href={`/api/gmail/attachments/${m.gmail_message_id}/${a.attachment_id}`}
-                            download={a.filename}
-                          >
-                            📎 {a.filename}{a.size_bytes ? ` · ${formatSize(a.size_bytes)}` : ''}
-                          </a>
-                        ))}
-                      </div>
-                    ) : null}
                   </div>
                   )
                 })}

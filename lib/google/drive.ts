@@ -506,6 +506,15 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
   return out
 }
 
+/** A named folder inside parentId: the existing one with that name, else a new one. */
+export async function ensureSubfolder(parentId: string, name: string): Promise<DriveFile> {
+  if (!name.trim()) throw new Error('Give the folder a name')
+  const clean = cleanFolderName(name)
+  const id = (await findChildFolder(parentId, clean)) ?? (await createFolder(parentId, clean))
+  const { data } = await getDrive().files.get({ fileId: id, fields: FILE_FIELDS, supportsAllDrives: true })
+  return toDriveFile(data)
+}
+
 export async function uploadToFolder(folderId: string, name: string, mimeType: string, bytes: Buffer): Promise<DriveFile> {
   const { data } = await getDrive().files.create({
     requestBody: { name: name.slice(0, 250) || 'file', parents: [folderId] },
