@@ -45,7 +45,7 @@ export default function InternalWeeklyClient({
     <div className="space-y-6">
       <PageHeader
         eyebrow="Reports"
-        title="Weekly report"
+        title="Weekly hours"
         description={`${fmtRange(data.weekStart, data.weekEnd)} · time by engagement`}
         actions={
           <>
