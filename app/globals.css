@@ -1100,6 +1100,7 @@ body {
 .thmock .message-folded { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 12px 0; text-align: left; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; font-family: inherit; }
 .thmock .message-folded:hover .msg-from { color: var(--accent-strong); }
 .thmock .msg-fold-snippet { flex: 1; min-width: 0; font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thmock .msg-fold-clip { flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--text-2); }
 .thmock .reply-from { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thmock .reader-body { flex: 1; overflow-y: auto; padding: 0 24px; }
 .thmock .message { padding: 18px 0; border-bottom: 1px solid var(--border); }

@@ -3,7 +3,7 @@ import { createClient as createServiceClient } from '@/lib/supabase/service'
 import type { DriveTarget } from '@/lib/drive/files'
 
 /** A record's Drive folder offered in the email Drive picker. */
-export type ComposeDriveScope = { target: DriveTarget; id: string; label: string; kind: string }
+export type ComposeDriveScope = { target: DriveTarget; id: string; label: string; kind: string; hasFolder?: boolean }
 
 const KIND: Record<DriveTarget, string> = { contact: 'Person', account: 'Account', engagement: 'Engagement', project: 'Project' }
 const CLOSED_ENGAGEMENT = ['Completed', 'Terminated']
@@ -16,12 +16,15 @@ const CLOSED_PROJECT = ['completed', 'cancelled']
  *
  * Records are read with the caller's own client, so RLS decides what a seat
  * sees. Only records that already have a Drive folder are returned: opening
- * the picker never makes folders.
+ * the picker never makes folders. Saving an email attachment passes
+ * includeWithoutFolder, since the folder is made on save (sorted after the
+ * ones that already exist).
  */
 export async function composeDriveScopes(
   supabase: SupabaseClient,
   emails: string[],
-  accountId: string | null
+  accountId: string | null,
+  opts: { includeWithoutFolder?: boolean } = {}
 ): Promise<ComposeDriveScope[]> {
   const cleanEmails = Array.from(new Set(emails.map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@')))).slice(0, 20)
 
@@ -84,10 +87,17 @@ export async function composeDriveScopes(
     .in('entity_id', Array.from(new Set(candidates.map((c) => c.id))))
   const has = new Set(((folders ?? []) as Array<{ entity_type: string; entity_id: string }>).map((f) => `${f.entity_type}:${f.entity_id}`))
   const seen = new Set<string>()
-  return candidates.filter((c) => {
+  const kept = candidates.filter((c) => {
     const key = `${c.target}:${c.id}`
-    if (!has.has(key) || seen.has(key)) return false
+    if (seen.has(key)) return false
+    if (!has.has(key) && !opts.includeWithoutFolder) return false
     seen.add(key)
     return true
   })
+  if (!opts.includeWithoutFolder) return kept
+  // Stable sort: records with a folder first, each group keeping its order.
+  return kept
+    .map((c, i) => ({ c, i, rank: has.has(`${c.target}:${c.id}`) ? 0 : 1 }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map(({ c }) => ({ ...c, hasFolder: has.has(`${c.target}:${c.id}`) }))
 }
