@@ -1,7 +1,7 @@
 import { getInternalWeeklyReport } from '@/lib/reports/data'
 import InternalWeeklyClient from './InternalWeeklyClient'
 
-export const metadata = { title: 'Weekly report' }
+export const metadata = { title: 'Weekly hours' }
 
 export const dynamic = 'force-dynamic'
 

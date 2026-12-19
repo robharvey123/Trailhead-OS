@@ -219,7 +219,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     header: 'Work',
     items: [
-      { href: '/engagements', label: 'Engagements', icon: <IconEngagements className={ICON_CLASS} />, match: (p) => p.startsWith('/engagements') },
+      { href: '/engagements', label: 'Engagements', icon: <IconEngagements className={ICON_CLASS} />, match: (p) => p.startsWith('/engagements') && !/^\/engagements\/[^/]+\/reports/.test(p) },
       { href: '/projects', label: 'Projects', icon: <IconProjects className={ICON_CLASS} />, match: (p) => p === '/projects' || p.startsWith('/projects/') },
       { href: '/rfi', label: 'Information Requests', icon: <IconRfi className={ICON_CLASS} />, match: (p) => p === '/rfi' || p.startsWith('/rfi/') },
       { href: '/tasks', label: 'Tasks', icon: <IconTasks className={ICON_CLASS} />, match: (p) => p === '/tasks' || p.startsWith('/my-work/'), badgeKey: 'tasks' },
@@ -241,7 +241,8 @@ const NAV_GROUPS: NavGroup[] = [
     header: 'Reports',
     items: [
       { href: '/books', label: 'Books', icon: <IconExpenses className={ICON_CLASS} />, match: (p) => p.startsWith('/books') },
-      { href: '/reports/weekly', label: 'Weekly report', icon: <IconReport className={ICON_CLASS} />, match: (p) => p.startsWith('/reports') },
+      { href: '/reports/clients', label: 'Client reports', icon: <IconReport className={ICON_CLASS} />, match: (p) => p.startsWith('/reports/clients') || /^\/engagements\/[^/]+\/reports/.test(p) },
+      { href: '/reports/weekly', label: 'Weekly hours', icon: <IconTimesheet className={ICON_CLASS} />, match: (p) => p.startsWith('/reports') && !p.startsWith('/reports/clients') },
       { href: '/growth/search', label: 'Growth', icon: <IconGrowth className={ICON_CLASS} />, match: (p) => p.startsWith('/growth') },
     ],
   },
