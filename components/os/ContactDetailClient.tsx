@@ -18,6 +18,8 @@ import {
   MobileTabs,
   MoreMenu,
   ACTION_ROW,
+  HEADER_IDENTITY,
+  HEADER_ROW,
   ACTION_BTN,
   focusPanel,
   RailCard,
@@ -254,8 +256,8 @@ export default function ContactDetailClient({
 
       {/* Identity and the ways to reach them */}
       <header className="os-card p-4 sm:p-5">
-        <div className="flex flex-col gap-4 @min-[700px]:flex-row @min-[700px]:items-start @min-[700px]:justify-between">
-          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+        <div className={HEADER_ROW}>
+          <div className={HEADER_IDENTITY}>
             <Avatar name={contact.name} />
             <div className="min-w-0">
               <h1 className="os-page-title break-words">{contact.name}</h1>
@@ -282,7 +284,7 @@ export default function ContactDetailClient({
             </div>
           </div>
 
-          <div className={`${ACTION_ROW} @min-[700px]:shrink-0`}>
+          <div className={`${ACTION_ROW} @min-[1100px]:max-w-[60%]`}>
             {phoneHere ? (
               <PhoneCallButton phone={contact.phone!} label={contact.name} contactId={contact.id} salesScope={phonePolicy.salesScope} className={`${ACTION_BTN} btn-primary`}>
                 {Icons.phone}<span className="truncate">Phone</span>

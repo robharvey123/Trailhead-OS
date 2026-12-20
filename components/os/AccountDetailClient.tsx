@@ -17,6 +17,8 @@ import {
   MobileTabs,
   MoreMenu,
   ACTION_ROW,
+  HEADER_IDENTITY,
+  HEADER_ROW,
   ACTION_BTN,
   focusPanel,
   RailCard,
@@ -224,8 +226,8 @@ export default function AccountDetailClient({
       </Link>
 
       <header className="os-card p-4 sm:p-5">
-        <div className="flex flex-col gap-4 @min-[700px]:flex-row @min-[700px]:items-start @min-[700px]:justify-between">
-          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+        <div className={HEADER_ROW}>
+          <div className={HEADER_IDENTITY}>
             <Avatar name={account.name} square />
             <div className="min-w-0">
               <h1 className="os-page-title break-words">{account.name}</h1>
@@ -241,7 +243,7 @@ export default function AccountDetailClient({
             </div>
           </div>
 
-          <div className={`${ACTION_ROW} @min-[700px]:shrink-0`}>
+          <div className={`${ACTION_ROW} @min-[1100px]:max-w-[60%]`}>
             <StartCallButton input={{ accountId: account.id }} label="Video" icon={Icons.video} className={`${ACTION_BTN} btn-primary`} />
             <button type="button" className={`${ACTION_BTN} btn-secondary`} onClick={() => setComposeOpen(true)}>
               {Icons.mail}<span className="truncate">Email</span>
