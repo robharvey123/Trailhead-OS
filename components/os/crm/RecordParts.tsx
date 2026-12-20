@@ -85,11 +85,22 @@ export const Icons = {
 }
 
 /**
+ * Record header: identity on top, actions underneath, until the card is wide
+ * enough (1100px) for the full button row to sit beside the name without
+ * squeezing it. Between 700px and 1100px (an unfolded phone, a tablet) the
+ * actions run as one wrapping row under the name.
+ */
+export const HEADER_ROW = 'flex flex-col gap-4 @min-[1100px]:flex-row @min-[1100px]:items-start @min-[1100px]:justify-between'
+/** The name side of HEADER_ROW: never narrower than a readable name. */
+export const HEADER_IDENTITY = 'flex min-w-0 items-start gap-3 sm:gap-4 @min-[1100px]:min-w-[16rem] @min-[1100px]:flex-1'
+
+/**
  * Header action buttons: squared, compact, icon + label. On a phone they sit
  * in a four-up grid so every action is one tap away (icons drop on a folded
- * phone so the labels fit); from 700px they run in a row beside the name.
+ * phone so the labels fit); from 700px they run in a wrapping row, under the
+ * name until 1100px and beside it after.
  */
-export const ACTION_ROW = 'grid grid-cols-4 gap-1.5 @min-[700px]:flex @min-[700px]:flex-wrap @min-[700px]:justify-end'
+export const ACTION_ROW = 'grid grid-cols-4 gap-1.5 @min-[700px]:flex @min-[700px]:flex-wrap @min-[1100px]:justify-end'
 export const ACTION_BTN = 'btn btn-sm min-w-0 px-1.5! @min-[700px]:px-2.5! [&>svg]:hidden @min-[480px]:[&>svg]:block'
 
 /** Move to a rail panel on a phone, then focus the first field inside it. */
