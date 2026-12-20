@@ -7,6 +7,7 @@ import {
   METRIC_UNITS,
   PERMISSION_LEVELS,
   PRODUCTS,
+  RUN_REQUEST_STATUSES,
   RUN_TRIGGERS,
 } from '@/lib/agents/types'
 
@@ -62,6 +63,8 @@ export const startRunInput = z
     engagement_id: uuid.nullable().optional(),
     idempotency_key: z.string().trim().min(1).max(200).nullable().optional(),
     metadata: jsonObject.optional(),
+    /** Claim a queued run request. The run starts as trigger manual with the request's note in metadata. */
+    request_id: uuid.optional(),
   })
   .strict()
 
@@ -116,6 +119,19 @@ export const recordMetricInput = z
   })
   .strict()
 
+export const pauseAllInput = z
+  .object({ reason: optionalText(500) })
+  .strict()
+
+export const runRequestInput = z
+  .object({ note: optionalText(500) })
+  .strict()
+
+export const listRunRequestsFilters = z.object({
+  agent: agentRef.optional(),
+  status: z.enum(RUN_REQUEST_STATUSES).optional(),
+})
+
 export type CreateAgentInput = z.infer<typeof createAgentInput>
 export type UpdateAgentInput = z.infer<typeof updateAgentInput>
 export type StartRunInput = z.infer<typeof startRunInput>
@@ -124,3 +140,5 @@ export type ProposeActionInput = z.infer<typeof proposeActionInput>
 export type MarkExecutedInput = z.infer<typeof markExecutedInput>
 export type DefineMetricInput = z.infer<typeof defineMetricInput>
 export type RecordMetricInput = z.infer<typeof recordMetricInput>
+export type PauseAllInput = z.infer<typeof pauseAllInput>
+export type RunRequestInput = z.infer<typeof runRequestInput>

@@ -4,21 +4,28 @@ import {
   agentRef,
   finishRunInput,
   listAgentsFilters,
+  pauseAllInput,
   proposeActionInput,
   recordMetricInput,
+  runRequestInput,
   startRunInput,
 } from '@/lib/agents/schemas'
 import {
+  createRunRequest,
   finishRun,
+  getAgentStatus,
   getScorecard,
   listActions,
   listAgents,
+  listRunRequests,
   markExecuted,
+  pauseAll,
   proposeAction,
   recordMetricValue,
   startRun,
   type Db,
 } from '@/lib/agents/service'
+import { CoworkApiError } from '@/lib/cowork-api'
 import { supabaseService } from '@/lib/supabase/service'
 import type { McpTool } from './tools'
 
@@ -30,6 +37,11 @@ import type { McpTool } from './tools'
  * Trailhead OS UI (/agents/approvals). Proceed with an action only when its
  * approval_status is approved or auto_approved, then report it with
  * agent_action_executed.
+ *
+ * Run controls: agents_pause_all stops every agent; there is deliberately no
+ * resume tool and no cancel tool (a person does both in the UI). Call
+ * agent_status at the start of a run and before each batch, and stop when
+ * runnable is false.
  */
 
 const db = supabaseService as unknown as Db
@@ -58,7 +70,9 @@ const agentsList = tool({
 const agentRunStart = tool({
   name: 'agent_run_start',
   description:
-    'Start a run for an agent (slug or uuid). Fails with agent_paused if a person paused it. A repeated idempotency_key returns the existing run with existing: true.',
+    'Start a run for an agent (slug or uuid). Fails with agents_paused_globally, agent_paused or agent_retired when the agent may not run. ' +
+    'A repeated idempotency_key returns the existing run with existing: true. Pass request_id (from agent_run_requests_pending) to claim a queued request: ' +
+    "the run records the request's note in metadata.request_note, so treat that note as the focus of this run.",
   inputSchema: startRunInput.omit({ metadata: true }).extend({ agent: agentRef }).strict(),
   handler: async ({ agent, ...input }) => dup(await startRun(db, agent, input)),
 })
@@ -121,6 +135,51 @@ const agentScorecard = tool({
   handler: async ({ week }) => getScorecard(db, week),
 })
 
+const agentStatus = tool({
+  name: 'agent_status',
+  description:
+    'Cheap check: may this agent work right now? Returns runnable, reasons (agents_paused_globally, agent_paused, agent_retired), all_paused, agent_status, permission_level and any queued_request. ' +
+    'Call at the start of a run and before each batch. If runnable is false, finish the run as cancelled with a one-line summary and stop.',
+  inputSchema: z.object({ agent: agentRef }).strict(),
+  handler: async ({ agent }) => getAgentStatus(db, agent),
+})
+
+const agentRunRequestsPending = tool({
+  name: 'agent_run_requests_pending',
+  description:
+    'Queued "please run now" requests that have not expired, oldest first. Optionally for one agent. Claim one with agent_run_start and its request_id.',
+  inputSchema: z.object({ agent: agentRef.optional() }).strict(),
+  handler: async ({ agent }) => ({ requests: await listRunRequests(db, { agent, status: 'queued' }) }),
+})
+
+const agentRunRequest = tool({
+  name: 'agent_run_request',
+  description:
+    "Queue a run for an agent on Rob's behalf, with an optional note on what to focus on (500 characters). This does not start the agent: " +
+    'its scheduled task picks the request up at its next check. One open request per agent: a second call returns the existing one with already_queued: true. ' +
+    'Queueing while paused works but comes back with a warning.',
+  inputSchema: runRequestInput.extend({ agent: agentRef }).strict(),
+  handler: async ({ agent, note }) => {
+    try {
+      return { already_queued: false, ...(await createRunRequest(db, agent, { note, via: 'api' })) }
+    } catch (error) {
+      if (error instanceof CoworkApiError && error.message === 'request_already_queued') {
+        return { already_queued: true, request: error.details?.request ?? null, warning: null }
+      }
+      throw error
+    }
+  },
+})
+
+const agentsPauseAll = tool({
+  name: 'agents_pause_all',
+  description:
+    'Pause every agent: no new runs or proposed actions until a person resumes them in Trailhead OS. Runs in flight stop at their next check. ' +
+    'Optional reason (500 characters). Idempotent. There is no resume tool.',
+  inputSchema: pauseAllInput,
+  handler: async ({ reason }) => pauseAll(db, { reason, via: 'api' }),
+})
+
 export const agentTools: McpTool[] = [
   agentsList,
   agentRunStart,
@@ -131,4 +190,8 @@ export const agentTools: McpTool[] = [
   agentActionExecuted,
   agentMetricRecord,
   agentScorecard,
+  agentStatus,
+  agentRunRequestsPending,
+  agentRunRequest,
+  agentsPauseAll,
 ]

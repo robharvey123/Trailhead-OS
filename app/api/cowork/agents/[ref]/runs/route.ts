@@ -3,8 +3,10 @@ import { agentDb, agentError, guard, readBody, unauthorised } from '@/lib/agents
 import { startRunInput } from '@/lib/agents/schemas'
 import { startRun } from '@/lib/agents/service'
 
-// POST /api/cowork/agents/{ref}/runs. 409 agent_paused when not active; a
-// repeated idempotency_key is a 409 with the existing run.
+// POST /api/cowork/agents/{ref}/runs. 409 agents_paused_globally, agent_paused
+// or agent_retired when the agent may not run; a repeated idempotency_key is a
+// 409 with the existing run. Optional request_id claims a queued run request
+// (409 request_not_available if it was claimed, cancelled or expired).
 export async function POST(request: NextRequest, { params }: { params: Promise<{ ref: string }> }) {
   if (!guard(request)) return unauthorised()
   try {

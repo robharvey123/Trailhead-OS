@@ -52,3 +52,17 @@ export function agentError(error: unknown, fallback: string) {
 export function guard(request: NextRequest): boolean {
   return validateCoworkToken(request)
 }
+
+/** Like readBody, but an empty body counts as {} (for endpoints whose fields are all optional). */
+export async function readOptionalBody<T>(request: NextRequest, schema: ZodType<T>): Promise<T> {
+  const text = await request.text()
+  if (!text.trim()) return schema.parse({})
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    throw new CoworkApiError('Body must be JSON', 400)
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new CoworkApiError('Body must be a JSON object', 400)
+  return schema.parse(raw)
+}
