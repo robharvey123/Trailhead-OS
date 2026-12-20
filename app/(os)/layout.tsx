@@ -49,6 +49,7 @@ export default async function OsLayout({
     enquiryResult,
     quoteResult,
     leadResult,
+    agentApprovalResult,
   ] = await Promise.allSettled([
     (async () => {
       const profile = await profilePromise
@@ -82,6 +83,16 @@ export default async function OsLayout({
       if (error) return 0
       return count ?? 0
     })(),
+    (async () => {
+      // Pending agent approvals. Fresh on every navigation (never older than
+      // the page). Shows nothing until the agent control plane SQL has run.
+      const { count, error } = await supabase
+        .from('agent_actions')
+        .select('id', { count: 'exact', head: true })
+        .eq('approval_status', 'pending')
+      if (error) return 0
+      return count ?? 0
+    })(),
   ])
 
   const isOwner = (await profilePromise.catch(() => null))?.role === 'owner'
@@ -90,6 +101,7 @@ export default async function OsLayout({
   const newEnquiryCount = settled(enquiryResult)
   const activeQuoteCount = settled(quoteResult)
   const newLeadCount = settled(leadResult)
+  const pendingAgentApprovals = settled(agentApprovalResult)
 
   return (
     <OsShell
@@ -98,6 +110,7 @@ export default async function OsLayout({
       unreadTaskCount={unreadTaskCount}
       unreadMailCount={unreadMailCount}
       newLeadCount={newLeadCount}
+      pendingAgentApprovals={pendingAgentApprovals}
       userId={user.id}
       isOwner={isOwner}
     >

@@ -10,7 +10,7 @@ import {
   IconOutreach, IconEnquiries, IconQuotes, IconRfi,
   IconInvoicing, IconExpenses, IconGrowth, IconReport,
   IconSettings, IconSignOut, IconBuild, IconPersonal,
-  IconMeetings, IconMyDay,
+  IconMeetings, IconMyDay, IconAgents,
 } from '@/components/os/nav-icons'
 import TrailheadLogo from '@/components/brand/TrailheadLogo'
 import { MAIL_UNREAD_EVENT, type MailUnreadEventDetail } from '@/lib/mail/unread-count'
@@ -23,6 +23,7 @@ interface SidebarProps {
   unreadTaskCount?: number | null
   unreadMailCount?: number | null
   newLeadCount?: number | null
+  pendingAgentApprovals?: number | null
   isOwner?: boolean
   collapsed?: boolean
   onToggle?: () => void
@@ -182,7 +183,7 @@ function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   )
 }
 
-type BadgeKey = 'enquiries' | 'quotes' | 'tasks' | 'mail' | 'leads'
+type BadgeKey = 'enquiries' | 'quotes' | 'tasks' | 'mail' | 'leads' | 'agents'
 type NavItem = {
   href: string
   label: string
@@ -224,6 +225,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/rfi', label: 'Information Requests', icon: <IconRfi className={ICON_CLASS} />, match: (p) => p === '/rfi' || p.startsWith('/rfi/') },
       { href: '/tasks', label: 'Tasks', icon: <IconTasks className={ICON_CLASS} />, match: (p) => p === '/tasks' || p.startsWith('/my-work/'), badgeKey: 'tasks' },
       { href: '/crm/meetings', label: 'Meetings', icon: <IconMeetings className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/meetings') },
+      { href: '/agents', label: 'Agents', icon: <IconAgents className={ICON_CLASS} />, match: (p) => p === '/agents' || p.startsWith('/agents/'), badgeKey: 'agents' },
     ],
   },
   {
@@ -305,6 +307,7 @@ export default function Sidebar({
   unreadTaskCount = 0,
   unreadMailCount = 0,
   newLeadCount = 0,
+  pendingAgentApprovals = 0,
   isOwner = false,
   collapsed = false,
   onToggle,
@@ -317,6 +320,7 @@ export default function Sidebar({
     tasks: unreadTaskCount,
     mail: liveMail,
     leads: newLeadCount,
+    agents: pendingAgentApprovals,
   }
   const router = useRouter()
   const supabase = createClient()
