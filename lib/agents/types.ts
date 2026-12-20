@@ -63,6 +63,9 @@ export type AgentOverview = {
   failed_7d: number
   cost_gbp_7d: number
   pending_approvals: number
+  queued_request_id: string | null
+  queued_request_at: string | null
+  queued_request_note: string | null
 }
 
 export type AgentWithOverview = Agent & {
@@ -71,6 +74,9 @@ export type AgentWithOverview = Agent & {
   failed_7d: number
   cost_gbp_7d: number
   pending_approvals: number
+  queued_request_id: string | null
+  queued_request_at: string | null
+  queued_request_note: string | null
 }
 
 export type AgentRun = {
@@ -174,4 +180,63 @@ export type BriefingBlock = {
   failed_runs_24h: number
   cost_gbp_month_to_date: number
   paused_agents: string[]
+  all_paused: boolean
+  queued_requests: number
+  oldest_queued_request_hours: number | null
+}
+
+// ---------------------------------------------------------------------------
+// Run controls: global pause and queued run requests
+// (supabase/migrations/20261220210000_agent_run_controls.sql)
+// ---------------------------------------------------------------------------
+
+export const RUN_REQUEST_STATUSES = ['queued', 'claimed', 'completed', 'cancelled', 'expired'] as const
+export type RunRequestStatus = (typeof RUN_REQUEST_STATUSES)[number]
+
+export type ControlVia = 'ui' | 'api'
+
+/** Error codes returned (HTTP 409) when an agent may not start work. */
+export const RUNNABLE_BLOCKERS = ['agents_paused_globally', 'agent_paused', 'agent_retired'] as const
+export type RunnableBlocker = (typeof RUNNABLE_BLOCKERS)[number]
+
+export type AgentControls = {
+  all_paused: boolean
+  paused_at: string | null
+  paused_via: ControlVia | null
+  reason: string | null
+}
+
+/** The full row, for the UI banner (who paused, who resumed). */
+export type AgentControlsRow = AgentControls & {
+  paused_by: string | null
+  resumed_at: string | null
+  resumed_by: string | null
+  updated_at: string
+}
+
+export type AgentRunRequest = {
+  id: string
+  agent_id: string
+  requested_by: string | null
+  requested_via: ControlVia
+  note: string | null
+  status: RunRequestStatus
+  requested_at: string
+  expires_at: string
+  claimed_at: string | null
+  claimed_run_id: string | null
+  completed_at: string | null
+  cancelled_at: string | null
+  cancelled_by: string | null
+}
+
+export type QueuedRequestSummary = Pick<AgentRunRequest, 'id' | 'requested_at' | 'note' | 'expires_at'>
+
+export type AgentStatusReport = {
+  runnable: boolean
+  reasons: RunnableBlocker[]
+  all_paused: boolean
+  agent_status: AgentStatus
+  permission_level: PermissionLevel
+  queued_request: QueuedRequestSummary | null
 }

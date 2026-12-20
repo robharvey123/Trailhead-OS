@@ -14,6 +14,7 @@ import type {
   DefineMetricInput,
   FinishRunInput,
   MarkExecutedInput,
+  PauseAllInput,
   ProposeActionInput,
   RecordMetricInput,
   StartRunInput,
@@ -22,16 +23,23 @@ import type {
 import type {
   Agent,
   AgentAction,
+  AgentControls,
+  AgentControlsRow,
   AgentMetric,
   AgentOverview,
   AgentRun,
+  AgentRunRequest,
   AgentStatus,
+  AgentStatusReport,
+  ControlVia,
   AgentWithOverview,
   ApprovalStatus,
   BriefingBlock,
   Department,
   AgentProduct,
+  RunRequestStatus,
   RunStatus,
+  RunnableBlocker,
   Scorecard,
   ScorecardAgent,
 } from '@/lib/agents/types'
@@ -66,12 +74,18 @@ const RUN_COLUMNS =
 const ACTION_COLUMNS =
   'id, run_id, agent_id, action_type, risk, title, target_table, target_id, payload, edited_payload, dedupe_key, approval_status, decided_by, decided_at, decision_note, executed_at, execution_result, created_at, expires_at'
 
+const CONTROLS_COLUMNS = 'all_paused, paused_at, paused_by, paused_via, reason, resumed_at, resumed_by, updated_at'
+const REQUEST_COLUMNS =
+  'id, agent_id, requested_by, requested_via, note, status, requested_at, expires_at, claimed_at, claimed_run_id, completed_at, cancelled_at, cancelled_by'
+
 const UNIQUE_VIOLATION = '23505'
 const RAISED = 'P0001'
 
 /** Turn a database error into an API error without echoing anything sent. */
 function dbError(error: PostgrestError, fallback: string): CoworkApiError {
   if (error.code === RAISED) {
+    const code = BLOCKER_FROM_DB[error.message]
+    if (code) return blockerError(code)
     // Our own guard triggers: the message is ours and safe to show.
     return new CoworkApiError(error.message.replace(/^[a-z_]+: /, ''), 409)
   }
@@ -79,6 +93,27 @@ function dbError(error: PostgrestError, fallback: string): CoworkApiError {
   if (error.code === '23514') return new CoworkApiError(`${fallback}: a value is out of range`, 400)
   if (error.code === '23503') return new CoworkApiError(`${fallback}: a linked record does not exist`, 400)
   return new CoworkApiError(fallback, 500)
+}
+
+// ---------------------------------------------------------------------------
+// Runnable check: one place for the pause rules
+// ---------------------------------------------------------------------------
+
+const BLOCKER_MESSAGE: Record<RunnableBlocker, string> = {
+  agents_paused_globally: 'All agents are paused. A person must resume them in Trailhead OS under Agents. Finish your run and stop.',
+  agent_paused: 'This agent is paused. A person must resume it in Trailhead OS under Agents.',
+  agent_retired: 'This agent is retired and cannot run.',
+}
+
+const BLOCKER_FROM_DB: Record<string, RunnableBlocker> = {
+  agents_paused_globally: 'agents_paused_globally',
+  agent_paused: 'agent_paused',
+  agent_retired: 'agent_retired',
+}
+
+/** A typed 409: `error` is the code, `message` says what to do. */
+export function blockerError(code: RunnableBlocker): CoworkApiError {
+  return new CoworkApiError(code, 409, { message: BLOCKER_MESSAGE[code] })
 }
 
 function num(value: unknown): number {
@@ -135,6 +170,9 @@ export async function listAgents(db: Db, filters: AgentFilters = {}): Promise<Ag
       failed_7d: o?.failed_7d ?? 0,
       cost_gbp_7d: o?.cost_gbp_7d ?? 0,
       pending_approvals: o?.pending_approvals ?? 0,
+      queued_request_id: o?.queued_request_id ?? null,
+      queued_request_at: o?.queued_request_at ?? null,
+      queued_request_note: o?.queued_request_note ?? null,
     }
   })
 }
@@ -230,12 +268,20 @@ export async function getRun(db: Db, id: string): Promise<AgentRun> {
   return normaliseRun(data as Record<string, unknown>)
 }
 
-/** 409 agent_paused when the agent is not active; 409 with the existing row on a repeated idempotency_key. */
+/**
+ * 409 agents_paused_globally, agent_paused or agent_retired when the agent may
+ * not run; 409 with the existing row on a repeated idempotency_key. With
+ * request_id, claims that queued request instead (idempotency_key is ignored).
+ */
 export async function startRun(db: Db, ref: string, input: StartRunInput): Promise<{ existing: boolean; run: AgentRun }> {
   const agent = await getAgent(db, ref)
-  if (agent.status !== 'active') {
-    throw new CoworkApiError('agent_paused', 409, { message: `${agent.name} is ${agent.status}. A person must resume it in Trailhead OS.` })
+  if (input.request_id) {
+    const request = await getRunRequest(db, input.request_id)
+    if (request.agent_id !== agent.id) throw new CoworkApiError('request_id belongs to another agent', 400)
+    const run = await startRunFromRequest(db, input.request_id, { summary: input.summary ?? null, metadata: input.metadata })
+    return { existing: false, run }
   }
+  await assertRunnable(db, agent)
   const key = input.idempotency_key ?? null
   if (key) {
     const { data: prior, error } = await db
@@ -369,9 +415,7 @@ export async function proposeAction(
   if (agent.permission_level === 'read_only') {
     throw new CoworkApiError(`${agent.name} is read only and cannot propose actions`, 403)
   }
-  if (agent.status !== 'active') {
-    throw new CoworkApiError('agent_paused', 409, { message: `${agent.name} is ${agent.status}.` })
-  }
+  await assertRunnable(db, agent)
   if (run.status !== 'running' && run.status !== 'needs_approval') {
     throw new CoworkApiError(`Run already finished (${run.status}). Start a new run.`, 409)
   }
@@ -675,14 +719,18 @@ export async function getScorecard(db: Db, week?: string | null, options: { agen
 export async function getBriefingBlock(db: Db): Promise<BriefingBlock> {
   const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
   const monthStart = londonMidnightUtc(currentMonthStart())
-  const [pendingRes, oldestRes, failedRes, costRes, pausedRes] = await Promise.all([
+  const nowIso = new Date().toISOString()
+  const [pendingRes, oldestRes, failedRes, costRes, pausedRes, controlsRes, queuedRes, oldestQueuedRes] = await Promise.all([
     db.from('agent_actions').select('id', { count: 'exact', head: true }).eq('approval_status', 'pending'),
     db.from('agent_actions').select('created_at').eq('approval_status', 'pending').order('created_at').limit(1),
     db.from('agent_runs').select('id', { count: 'exact', head: true }).eq('status', 'failed').gte('started_at', dayAgo),
     db.from('agent_runs').select('cost_gbp').gte('started_at', monthStart),
     db.from('agents').select('slug').eq('status', 'paused').order('slug'),
+    db.from('agent_controls').select('all_paused').eq('id', true).maybeSingle(),
+    db.from('agent_run_requests').select('id', { count: 'exact', head: true }).eq('status', 'queued').gt('expires_at', nowIso),
+    db.from('agent_run_requests').select('requested_at').eq('status', 'queued').gt('expires_at', nowIso).order('requested_at').limit(1),
   ])
-  for (const res of [pendingRes, oldestRes, failedRes, costRes, pausedRes]) {
+  for (const res of [pendingRes, oldestRes, failedRes, costRes, pausedRes, controlsRes, queuedRes, oldestQueuedRes]) {
     if (res.error) throw dbError(res.error, 'Failed to load agent briefing')
   }
   const oldest = (oldestRes.data?.[0] as { created_at: string } | undefined)?.created_at
@@ -693,7 +741,14 @@ export async function getBriefingBlock(db: Db): Promise<BriefingBlock> {
     failed_runs_24h: failedRes.count ?? 0,
     cost_gbp_month_to_date: Math.round(cost * 100) / 100,
     paused_agents: ((pausedRes.data ?? []) as Array<{ slug: string }>).map((r) => r.slug),
+    all_paused: !!(controlsRes.data as { all_paused: boolean } | null)?.all_paused,
+    queued_requests: queuedRes.count ?? 0,
+    oldest_queued_request_hours: hoursSince((oldestQueuedRes.data?.[0] as { requested_at: string } | undefined)?.requested_at),
   }
+}
+
+function hoursSince(iso: string | undefined | null): number | null {
+  return iso ? Math.round(((Date.now() - new Date(iso).getTime()) / 3600000) * 10) / 10 : null
 }
 
 /** Reported cost and tokens for one agent over the last `days` days. */
@@ -706,4 +761,303 @@ export async function agentCostSince(db: Db, agentId: string, days: number): Pro
     cost_gbp: Math.round(rows.reduce((s, r) => s + num(r.cost_gbp), 0) * 10000) / 10000,
     tokens: rows.reduce((s, r) => s + num(r.tokens_in) + num(r.tokens_out), 0),
   }
+}
+
+// ---------------------------------------------------------------------------
+// Run controls: Pause all, and queued run requests
+// ---------------------------------------------------------------------------
+
+/** The single agent_controls row. Missing table or row reads as not paused only if the read itself succeeds. */
+export async function getControlsRow(db: Db): Promise<AgentControlsRow> {
+  const { data, error } = await db.from('agent_controls').select(CONTROLS_COLUMNS).eq('id', true).maybeSingle()
+  if (error) throw dbError(error, 'Failed to load agent controls')
+  if (!data) throw new CoworkApiError('Agent controls are not set up yet', 500)
+  return data as AgentControlsRow
+}
+
+/** Public shape: pause details only while paused. */
+export async function getControls(db: Db): Promise<AgentControls> {
+  const row = await getControlsRow(db)
+  return row.all_paused
+    ? { all_paused: true, paused_at: row.paused_at, paused_via: row.paused_via, reason: row.reason }
+    : { all_paused: false, paused_at: null, paused_via: null, reason: null }
+}
+
+/**
+ * Pause every agent. Idempotent: already paused returns the current state and
+ * keeps the original reason. `via: 'api'` is the Cowork API and MCP (service
+ * role, no user); `via: 'ui'` passes the signed-in user's id and session client.
+ * There is deliberately no API path back: resumeAll is UI only.
+ */
+export async function pauseAll(
+  db: Db,
+  input: PauseAllInput & { via: ControlVia; userId?: string | null }
+): Promise<AgentControls> {
+  const current = await getControls(db)
+  if (current.all_paused) return current
+  const reason = input.reason?.trim() ? input.reason.trim().slice(0, 500) : null
+  const { data, error } = await db
+    .from('agent_controls')
+    .update({
+      all_paused: true,
+      paused_at: new Date().toISOString(),
+      paused_by: input.via === 'ui' ? input.userId ?? null : null,
+      paused_via: input.via,
+      reason,
+    })
+    .eq('id', true)
+    .eq('all_paused', false)
+    .select(CONTROLS_COLUMNS)
+    .maybeSingle()
+  if (error) throw dbError(error, 'Failed to pause agents')
+  if (!data) {
+    const again = await getControls(db)
+    if (again.all_paused) return again
+    throw new CoworkApiError('Not allowed to pause agents', 403)
+  }
+  return getControls(db)
+}
+
+/**
+ * UI ONLY. Resume all agents. `userDb` must be the session client: the
+ * database refuses a resume from anything but a signed-in person. Each agent's
+ * own status is untouched, so an agent that was paused on its own stays paused.
+ */
+export async function resumeAll(userDb: Db): Promise<AgentControls> {
+  const { data: auth } = await userDb.auth.getUser()
+  const userId = auth.user?.id
+  if (!userId) throw new CoworkApiError('Please sign in again', 401)
+  const { data, error } = await userDb
+    .from('agent_controls')
+    .update({ all_paused: false, resumed_at: new Date().toISOString(), resumed_by: userId })
+    .eq('id', true)
+    .eq('all_paused', true)
+    .select(CONTROLS_COLUMNS)
+    .maybeSingle()
+  if (error) throw dbError(error, 'Failed to resume agents')
+  if (!data) {
+    const again = await getControls(userDb)
+    if (!again.all_paused) return again
+    throw new CoworkApiError('Only an approver can resume agents', 403)
+  }
+  return getControls(userDb)
+}
+
+/** Every reason the agent may not start work right now. Empty means runnable. */
+function blockersFor(agent: Agent, allPaused: boolean): RunnableBlocker[] {
+  const reasons: RunnableBlocker[] = []
+  if (allPaused) reasons.push('agents_paused_globally')
+  if (agent.status === 'paused') reasons.push('agent_paused')
+  if (agent.status === 'retired') reasons.push('agent_retired')
+  return reasons
+}
+
+/**
+ * The one place for the pause rules. Throws a typed 409 (agents_paused_globally,
+ * agent_paused, agent_retired). Called before starting runs and proposing
+ * actions. Finishing runs, recording metrics and marking actions executed are
+ * never blocked, so an agent can close out cleanly.
+ */
+export async function assertRunnable(db: Db, agentRef: Agent | string): Promise<Agent> {
+  const agent = typeof agentRef === 'string' ? await getAgent(db, agentRef) : agentRef
+  const controls = await getControls(db)
+  const [first] = blockersFor(agent, controls.all_paused)
+  if (first) throw blockerError(first)
+  return agent
+}
+
+/** Cheap check for agents at the start of a run and between batches. */
+export async function getAgentStatus(db: Db, ref: string): Promise<AgentStatusReport> {
+  const agent = await getAgent(db, ref)
+  const [controls, queued] = await Promise.all([getControls(db), queuedRequestFor(db, agent.id)])
+  const reasons = blockersFor(agent, controls.all_paused)
+  return {
+    runnable: reasons.length === 0,
+    reasons,
+    all_paused: controls.all_paused,
+    agent_status: agent.status,
+    permission_level: agent.permission_level,
+    queued_request: queued
+      ? { id: queued.id, requested_at: queued.requested_at, note: queued.note, expires_at: queued.expires_at }
+      : null,
+  }
+}
+
+/** The agent's queued request, including one past expiry the cron has not reached yet. */
+async function openRequestRow(db: Db, agentId: string): Promise<AgentRunRequest | null> {
+  const { data, error } = await db
+    .from('agent_run_requests')
+    .select(REQUEST_COLUMNS)
+    .eq('agent_id', agentId)
+    .eq('status', 'queued')
+    .maybeSingle()
+  if (error) throw dbError(error, 'Failed to load run request')
+  return (data as AgentRunRequest | null) ?? null
+}
+
+function isLive(request: AgentRunRequest, now = Date.now()): boolean {
+  return new Date(request.expires_at).getTime() > now
+}
+
+async function queuedRequestFor(db: Db, agentId: string): Promise<AgentRunRequest | null> {
+  const row = await openRequestRow(db, agentId)
+  return row && isLive(row) ? row : null
+}
+
+export async function getRunRequest(db: Db, id: string): Promise<AgentRunRequest> {
+  if (!isUuid(id)) throw new CoworkApiError('request_not_found', 404)
+  const { data, error } = await db.from('agent_run_requests').select(REQUEST_COLUMNS).eq('id', id).maybeSingle()
+  if (error) throw dbError(error, 'Failed to load run request')
+  if (!data) throw new CoworkApiError('request_not_found', 404)
+  return data as AgentRunRequest
+}
+
+/**
+ * Queue a "please run now" request. Not an instant start: the agent's
+ * scheduled task claims it at its next check. One open request per agent: a
+ * second call is a 409 request_already_queued carrying the existing request.
+ * Queueing while paused is allowed and comes back with a `warning`.
+ *
+ * `via: 'api'` uses the service role. `via: 'ui'` must pass the session client
+ * and the signed-in user's id: RLS only lets approvers insert as themselves.
+ */
+export async function createRunRequest(
+  db: Db,
+  ref: string,
+  input: { note?: string | null; via: ControlVia; userId?: string | null }
+): Promise<{ request: AgentRunRequest; warning: string | null }> {
+  const agent = await getAgent(db, ref)
+  if (input.via === 'ui' && !input.userId) throw new CoworkApiError('Please sign in again', 401)
+
+  const open = await openRequestRow(db, agent.id)
+  if (open && isLive(open)) {
+    throw new CoworkApiError('request_already_queued', 409, { request: open })
+  }
+  if (open) {
+    // Past expiry but the hourly cron has not marked it yet. Close it so the
+    // one-queued-per-agent index lets the new one in. People may only cancel.
+    const patch = input.via === 'api' ? { status: 'expired' } : { status: 'cancelled', cancelled_by: input.userId }
+    const { error } = await db.from('agent_run_requests').update(patch).eq('id', open.id).eq('status', 'queued')
+    if (error) throw dbError(error, 'Failed to close an expired request')
+  }
+
+  const note = input.note?.trim() ? input.note.trim().slice(0, 500) : null
+  const { data, error } = await db
+    .from('agent_run_requests')
+    .insert({ agent_id: agent.id, requested_by: input.via === 'ui' ? input.userId : null, requested_via: input.via, note })
+    .select(REQUEST_COLUMNS)
+    .single()
+  if (error) {
+    if (error.code === UNIQUE_VIOLATION) {
+      const existing = await openRequestRow(db, agent.id)
+      throw new CoworkApiError('request_already_queued', 409, { request: existing })
+    }
+    if (error.code === '42501') throw new CoworkApiError('Only an approver for this agent can queue a run', 403)
+    throw dbError(error, 'Failed to queue run')
+  }
+
+  const controls = await getControls(db)
+  const blockers = blockersFor(agent, controls.all_paused)
+  const warning = blockers.length
+    ? `Queued, but it will not be picked up until ${blockers.includes('agents_paused_globally') ? 'all agents are resumed' : `${agent.name} is resumed`}: ${blockers.join(', ')}.`
+    : null
+  return { request: data as AgentRunRequest, warning }
+}
+
+export type RunRequestFilters = {
+  /** agent slug or uuid */
+  agent?: string
+  agentId?: string
+  /** Default queued (unexpired only). 'any' lists every status, newest first. */
+  status?: RunRequestStatus | 'any'
+  limit?: number
+}
+
+export async function listRunRequests(db: Db, filters: RunRequestFilters = {}): Promise<AgentRunRequest[]> {
+  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200)
+  const status = filters.status ?? 'queued'
+  let query = db
+    .from('agent_run_requests')
+    .select(REQUEST_COLUMNS)
+    .order('requested_at', { ascending: status === 'queued' })
+    .limit(limit)
+  const agentId = filters.agentId ?? (filters.agent ? (await getAgent(db, filters.agent)).id : undefined)
+  if (agentId) query = query.eq('agent_id', agentId)
+  if (status !== 'any') query = query.eq('status', status)
+  if (status === 'queued') query = query.gt('expires_at', new Date().toISOString())
+  const { data, error } = await query
+  if (error) throw dbError(error, 'Failed to load run requests')
+  return (data ?? []) as AgentRunRequest[]
+}
+
+const CLAIM_ERRORS: Record<string, CoworkApiError> = {
+  request_not_found: new CoworkApiError('request_not_found', 404),
+  request_not_available: new CoworkApiError('request_not_available', 409, {
+    message: 'This request was already claimed, cancelled or has expired. Start a normal run instead.',
+  }),
+}
+
+/**
+ * Claim a queued request and start its run, atomically in the database
+ * (agent_start_run_from_request: pause check, claim, insert). Service role only.
+ * The run is trigger manual with metadata.request_id and metadata.request_note.
+ */
+export async function startRunFromRequest(
+  db: Db,
+  requestId: string,
+  input: { summary?: string | null; metadata?: Record<string, unknown> } = {}
+): Promise<AgentRun> {
+  if (!isUuid(requestId)) throw new CoworkApiError('request_not_found', 404)
+  const request = await getRunRequest(db, requestId)
+  await assertRunnable(db, request.agent_id)
+  const { data, error } = await db.rpc('agent_start_run_from_request', {
+    p_request_id: requestId,
+    p_summary: input.summary ?? null,
+    p_metadata: stripSecrets(input.metadata ?? {}),
+  })
+  if (error) {
+    if (error.code === RAISED && CLAIM_ERRORS[error.message]) throw CLAIM_ERRORS[error.message]
+    throw dbError(error, 'Failed to start run from request')
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null
+  if (!row) throw new CoworkApiError('Failed to start run from request', 500)
+  return normaliseRun(row)
+}
+
+/** UI ONLY. Cancel a queued request. `userDb` is the session client; cancelled_by is the signed-in user. */
+export async function cancelRunRequest(userDb: Db, id: string): Promise<AgentRunRequest> {
+  const { data: auth } = await userDb.auth.getUser()
+  const userId = auth.user?.id
+  if (!userId) throw new CoworkApiError('Please sign in again', 401)
+  const request = await getRunRequest(userDb, id)
+  if (request.status !== 'queued') throw new CoworkApiError(`This request is already ${request.status}`, 409)
+  const { data, error } = await userDb
+    .from('agent_run_requests')
+    .update({ status: 'cancelled', cancelled_by: userId })
+    .eq('id', request.id)
+    .eq('status', 'queued')
+    .select(REQUEST_COLUMNS)
+    .maybeSingle()
+  if (error) throw dbError(error, 'Failed to cancel request')
+  if (!data) throw new CoworkApiError('Not cancelled: it was picked up already or you are not an approver for this agent', 409)
+  return data as AgentRunRequest
+}
+
+/** Cron: queued requests past expires_at become expired. Service role only. */
+export async function expireRunRequests(db: Db): Promise<number> {
+  const { data, error } = await db
+    .from('agent_run_requests')
+    .update({ status: 'expired' })
+    .eq('status', 'queued')
+    .lte('expires_at', new Date().toISOString())
+    .select('id')
+  if (error) throw dbError(error, 'Failed to expire run requests')
+  return (data ?? []).length
+}
+
+/** Agent ids the user approves for. Used by the UI to enable Queue run and Pause all. */
+export async function approverAgentIds(db: Db, userId: string): Promise<Set<string>> {
+  const { data, error } = await db.from('agent_approvers').select('agent_id').eq('user_id', userId)
+  if (error) throw dbError(error, 'Failed to load approvers')
+  return new Set((data ?? []).map((r) => (r as { agent_id: string }).agent_id))
 }

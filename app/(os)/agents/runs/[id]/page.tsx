@@ -58,6 +58,17 @@ export default async function AgentRunPage({ params }: { params: Promise<{ id: s
         ) : null}
       </section>
 
+      {typeof run.metadata?.request_id === 'string' ? (
+        <section className="os-card space-y-1 p-4">
+          <h2 className="os-label">Started from a queued request</h2>
+          {typeof run.metadata.request_note === 'string' && run.metadata.request_note ? (
+            <p className="whitespace-pre-wrap break-words text-sm text-[var(--text)]">{run.metadata.request_note}</p>
+          ) : (
+            <p className="text-sm text-[var(--text-3)]">No focus note was given.</p>
+          )}
+        </section>
+      ) : null}
+
       {run.summary ? (
         <section className="space-y-2">
           <h2 className="os-label">Summary</h2>

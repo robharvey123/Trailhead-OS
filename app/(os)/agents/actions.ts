@@ -4,7 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { getCurrentProfile, roleIsAdmin, roleIsEmployee } from '@/lib/auth/roles'
 import { CoworkApiError } from '@/lib/cowork-api'
 import { PERMISSION_LEVELS, type PermissionLevel } from '@/lib/agents/types'
-import { decideAction, getAction, updateAgent, type Db } from '@/lib/agents/service'
+import {
+  cancelRunRequest,
+  createRunRequest,
+  decideAction,
+  getAction,
+  pauseAll,
+  resumeAll,
+  updateAgent,
+  type Db,
+} from '@/lib/agents/service'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -118,6 +127,79 @@ export async function setAgentPermission(agentId: string, level: PermissionLevel
     if (!roleIsAdmin(profile.role)) return { ok: false, error: 'Only an admin can change permissions' }
     const agent = await updateAgent(db, agentId, { permission_level: level }, 'human')
     return done(`${agent.name} is now ${level.replace(/_/g, ' ')}`)
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Run controls. Approvers only; RLS and the guard triggers check again.
+// ---------------------------------------------------------------------------
+
+const MAX_TEXT = 500
+
+function optionalText(value: unknown): string | null | 'too_long' {
+  if (typeof value !== 'string' || !value.trim()) return null
+  return value.trim().length > MAX_TEXT ? 'too_long' : value.trim()
+}
+
+async function signedInUserId(db: Db): Promise<string> {
+  const { data } = await db.auth.getUser()
+  if (!data.user?.id) throw new CoworkApiError('Please sign in again', 401)
+  return data.user.id
+}
+
+/** Pause every agent. Any approver. */
+export async function pauseAllAction(reason?: string | null): Promise<ActionResult> {
+  try {
+    const text = optionalText(reason)
+    if (text === 'too_long') return { ok: false, error: `Keep the reason under ${MAX_TEXT} characters` }
+    const { db } = await session()
+    const userId = await signedInUserId(db)
+    await pauseAll(db, { reason: text, via: 'ui', userId })
+    return done('All agents paused')
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/** Resume all agents. Any approver, signed in. Each agent keeps its own status. */
+export async function resumeAllAction(): Promise<ActionResult> {
+  try {
+    const { db } = await session()
+    await resumeAll(db)
+    return done('All agents resumed')
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/** Queue a run for one agent. Approvers of that agent only. */
+export async function queueRunAction(agentId: string, note?: string | null): Promise<ActionResult> {
+  try {
+    if (!isUuid(agentId)) return { ok: false, error: 'Unknown agent' }
+    const text = optionalText(note)
+    if (text === 'too_long') return { ok: false, error: `Keep the note under ${MAX_TEXT} characters` }
+    const { db } = await session()
+    const userId = await signedInUserId(db)
+    const { warning } = await createRunRequest(db, agentId, { note: text, via: 'ui', userId })
+    return done(warning ? 'Queued. It will be picked up once the agent is resumed.' : 'Queued for the next scheduled check')
+  } catch (error) {
+    if (error instanceof CoworkApiError && error.message === 'request_already_queued') {
+      revalidatePath('/agents', 'layout')
+      return { ok: false, error: 'A run is already queued for this agent' }
+    }
+    return fail(error)
+  }
+}
+
+/** Cancel a queued request. Approvers of that agent only. */
+export async function cancelRunRequestAction(requestId: string): Promise<ActionResult> {
+  try {
+    if (!isUuid(requestId)) return { ok: false, error: 'Unknown request' }
+    const { db } = await session()
+    await cancelRunRequest(db, requestId)
+    return done('Queued run cancelled')
   } catch (error) {
     return fail(error)
   }

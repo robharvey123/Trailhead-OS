@@ -3,8 +3,10 @@ import PageHeader from '@/components/ui/PageHeader'
 import AgentsTabs from '@/components/agents/AgentsTabs'
 import AgentControls from '@/components/agents/AgentControls'
 import NotReady from '@/components/agents/NotReady'
+import PauseAllBar from '@/components/agents/PauseAllBar'
+import RunControlCell from '@/components/agents/RunControlCell'
 import { DEPARTMENT_LABEL, PERMISSION_LABEL, PRODUCT_LABEL, STATUS_TONE, gbp, relativeTime } from '@/lib/agents/format'
-import { agentsPageContext } from '@/lib/agents/page'
+import { agentsPageContext, runControlsContext } from '@/lib/agents/page'
 import { getBriefingBlock, listAgents } from '@/lib/agents/service'
 
 export const metadata = { title: 'Agents' }
@@ -34,8 +36,12 @@ function Tile({ label, value, tone, href }: { label: string; value: string; tone
 
 /** Every agent working for Trailhead: status, last run, failures, reported cost and what is waiting on a person. */
 export default async function AgentsPage() {
-  const { db, isAdmin } = await agentsPageContext()
-  const [agents, brief] = await Promise.all([listAgents(db).catch(() => null), getBriefingBlock(db).catch(() => null)])
+  const { db, isAdmin, profile } = await agentsPageContext()
+  const [agents, brief, controls] = await Promise.all([
+    listAgents(db).catch(() => null),
+    getBriefingBlock(db).catch(() => null),
+    runControlsContext(db, profile.id),
+  ])
 
   return (
     <div className="space-y-6">
@@ -51,6 +57,16 @@ export default async function AgentsPage() {
         <NotReady />
       ) : (
         <>
+          {controls.ready ? (
+            <PauseAllBar
+              allPaused={controls.allPaused}
+              pausedBy={controls.pausedBy}
+              pausedAt={controls.pausedAt}
+              reason={controls.reason}
+              canControl={controls.canControl}
+            />
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Tile label="Pending approvals" value={String(brief.pending_approvals)} tone={brief.pending_approvals ? 'amber' : undefined} href="/agents/approvals" />
             <Tile label="Failed runs, 24h" value={String(brief.failed_runs_24h)} tone={brief.failed_runs_24h ? 'red' : undefined} href="/agents/runs?status=failed" />
@@ -78,6 +94,7 @@ export default async function AgentsPage() {
                     <th className="text-right!">Failed 7d</th>
                     <th className="text-right!">Reported cost 7d</th>
                     <th className="text-right!">Pending</th>
+                    <th className="text-right!">Run</th>
                     <th className="text-right!"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
@@ -109,6 +126,13 @@ export default async function AgentsPage() {
                         ) : (
                           <span className="td-num">0</span>
                         )}
+                      </td>
+                      <td className="text-right">
+                        <RunControlCell
+                          agent={a}
+                          queued={a.queued_request_id && a.queued_request_at ? { id: a.queued_request_id, requested_at: a.queued_request_at, note: a.queued_request_note } : null}
+                          ctx={controls}
+                        />
                       </td>
                       <td className="text-right">
                         <AgentControls agentId={a.id} status={a.status} permissionLevel={a.permission_level} isAdmin={isAdmin} />
