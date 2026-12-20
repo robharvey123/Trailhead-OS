@@ -3,6 +3,7 @@ import { supabaseService } from '@/lib/supabase/service'
 import { listEngagements, engagementHoursThisMonth } from '@/lib/db/engagements'
 import { daysLeftInPeriod } from '@/lib/engagements/periods'
 import { calculateTotals, type LineItem } from '@/lib/types'
+import { getBriefingBlock, type Db as AgentDb } from '@/lib/agents/service'
 
 type ServerClient = Parameters<typeof listEngagements>[1]
 const svc = supabaseService as unknown as ServerClient
@@ -233,6 +234,8 @@ export async function getCoworkBriefing() {
   }
 
   const engagements = await activeEngagementBriefs().then((r) => r.rows).catch(() => [])
+  // Agent control plane summary. null (not an error) until its SQL is applied.
+  const agents = await getBriefingBlock(supabaseService as unknown as AgentDb).catch(() => null)
 
   return {
     date: today,
@@ -258,5 +261,6 @@ export async function getCoworkBriefing() {
       sent_count: sentInvoicesResult.data?.length ?? 0,
       sent_total: sumInvoiceTotals((sentInvoicesResult.data ?? []) as InvoiceSummaryRow[]),
     },
+    agents,
   }
 }

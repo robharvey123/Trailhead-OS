@@ -101,6 +101,11 @@ export const IconBuild = (p: IconProps) => (
   <Base {...p}><path d="M12 3.5 3.5 8 12 12.5 20.5 8z" /><path d="m3.5 12 8.5 4.5 8.5-4.5" /><path d="m3.5 16 8.5 4.5 8.5-4.5" /></Base>
 )
 
+/** A small robot head: the Agents control plane. */
+export const IconAgents = (p: IconProps) => (
+  <Base {...p}><rect x="5" y="8" width="14" height="11" rx="2.5" /><path d="M12 8V5" /><circle cx="12" cy="4" r="1" /><circle cx="9.5" cy="13" r="0.9" fill="currentColor" /><circle cx="14.5" cy="13" r="0.9" fill="currentColor" /><path d="M9.5 16.5h5M3 12.5v2M21 12.5v2" /></Base>
+)
+
 /** A wallet: the owner-only Personal finance area. */
 export const IconPersonal = (p: IconProps) => (
   <Base {...p}><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" /><rect x="3.5" y="8" width="17" height="11" rx="2" /><path d="M16 13.5h2" /></Base>

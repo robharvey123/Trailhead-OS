@@ -18,6 +18,8 @@ interface OsShellProps {
   unreadTaskCount?: number | null
   unreadMailCount?: number | null
   newLeadCount?: number | null
+  /** Pending agent approvals. */
+  pendingAgentApprovals?: number | null
   userId?: string
   /** Shows the owner-only Build link. */
   isOwner?: boolean
@@ -30,6 +32,7 @@ export default function OsShell({
   unreadTaskCount = 0,
   unreadMailCount = 0,
   newLeadCount = 0,
+  pendingAgentApprovals = 0,
   userId,
   isOwner = false,
   children,
@@ -106,6 +109,7 @@ export default function OsShell({
         unreadTaskCount={unreadTaskCount}
         unreadMailCount={unreadMailCount}
         newLeadCount={newLeadCount}
+        pendingAgentApprovals={pendingAgentApprovals}
         isOwner={isOwner}
         collapsed={collapsed}
         onToggle={toggle}

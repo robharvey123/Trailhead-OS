@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { booksTools } from '@/lib/mcp/books-tools'
+import { agentTools } from '@/lib/mcp/agent-tools'
 import { getCoworkBriefing } from '@/lib/cowork-briefing'
 import {
   bulkCreateEngagementTasks,
@@ -408,7 +409,7 @@ export const addNoteTool = defineTool({
 export const briefing = defineTool({
   name: 'briefing',
   description:
-    "Today's brief: engagement tasks owned by you or unassigned (due today / overdue, newest 25 plus overdue_count / due this week), calendar events, new enquiries, and invoice totals.",
+    "Today's brief: engagement tasks owned by you or unassigned (due today / overdue, newest 25 plus overdue_count / due this week), calendar events, new enquiries, invoice totals, and agents (pending approvals, failed runs, reported spend, paused agents).",
   inputSchema: z.object({}),
   handler: async () => getCoworkBriefing(),
 })
@@ -1955,4 +1956,5 @@ export const tools: McpTool[] = [
   salesDashboardTool,
   listQueueTool,
   ...booksTools,
+  ...agentTools,
 ]
