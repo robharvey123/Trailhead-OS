@@ -18,11 +18,12 @@ import { absoluteUrl, buildMetadata } from '@/lib/seo'
 export const metadata: Metadata = buildMetadata({
   title: 'Bespoke Business Software & App Development UK',
   description:
-    'Bespoke business software and app development for UK small businesses. Written scope, fixed price, live in week one, you own the code.',
+    'Trailhead Studio builds bespoke business software and apps for UK small businesses. Written scope, fixed price, live in week one, you own the code.',
   path: '/studio',
   // This page owns the software keyword pool; /consulting owns the consulting
   // pool and the homepage carries brand terms only.
   keywords: [
+    'Trailhead Studio',
     'bespoke software development',
     'bespoke software development UK',
     'bespoke business software',
@@ -415,7 +416,7 @@ export default async function StudioPage() {
 
   return (
     <div>
-      <BreadcrumbJsonLd items={[{ name: 'Studio', path: '/studio' }]} />
+      <BreadcrumbJsonLd items={[{ name: 'Trailhead Studio', path: '/studio' }]} />
       <FaqPageJsonLd items={faqs} />
       <ProfessionalServiceJsonLd
         name="Trailhead Studio"
@@ -448,9 +449,9 @@ export default async function StudioPage() {
                 Websites and apps designed to do a job, not just look good.
               </h1>
               <p className="plan-lede mt-7">
-                We design and build digital products for small businesses that
-                have outgrown off-the-shelf software, so the software fits how
-                you already work. Marketing sites, internal
+                Trailhead Studio designs and builds digital products for small
+                businesses that have outgrown off-the-shelf software, so the
+                software fits how you already work. Marketing sites, internal
                 tools, client portals, mobile-first apps, and full web
                 platforms. Every one of them built in-house, from the first
                 discovery conversation through to deployment and beyond.
