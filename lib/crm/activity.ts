@@ -10,9 +10,9 @@ import type {
 /**
  * One activity feed for contact and account pages.
  *
- * Touchpoints, legacy activities, meetings (Trailhead Notes, Granola, Google
- * Meet, in-OS calls), Gemini meeting notes, email threads and WhatsApp chats
- * used to be six separate blocks. They are normalised here into one list,
+ * Touchpoints, legacy activities, meetings (Trailhead Notes, Google Meet,
+ * in-OS calls), Gemini meeting notes, email threads and WhatsApp chats used
+ * to be six separate blocks. They are normalised here into one list,
  * newest first, so the page reads as a single history.
  */
 

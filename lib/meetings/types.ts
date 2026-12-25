@@ -1,9 +1,9 @@
 // Source-agnostic meeting shape. The Google Meet fetcher (lib/google/meet.ts)
-// produces this, but a future Granola (or any) source can produce the same shape
+// produces this, but any future source can produce the same shape
 // and feed the identical matcher + persistence pipeline. Keep this file free of
 // any provider-specific imports.
 
-export type MeetingSource = 'google-meet' | 'granola'
+export type MeetingSource = 'google-meet'
 
 /** Structured meeting summary (persisted as the `summary` jsonb column). */
 export interface MeetingSummary {

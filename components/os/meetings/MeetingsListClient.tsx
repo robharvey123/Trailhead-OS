@@ -74,7 +74,7 @@ export default function MeetingsListClient({
     { value: 'trailhead_notes', label: 'Trailhead Notes' },
     { value: 'trailhead_call', label: 'Trailhead calls' },
     { value: 'google_meet', label: 'Google Meet' },
-    { value: 'granola', label: 'Granola' },
+    { value: 'granola', label: MEETING_SOURCE_LABELS.granola },
   ]
 
   return (

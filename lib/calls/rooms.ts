@@ -123,8 +123,8 @@ export async function joinCallRoom(supabase: SupabaseClient, roomId: string, use
 export type FinaliseOutcome = 'ongoing' | 'logged' | 'linked' | 'no-call' | 'waiting'
 
 /**
- * Write a finished call to Meetings. If Trailhead Notes or Granola already
- * has the same call, link to that meeting instead of adding a second.
+ * Write a finished call to Meetings. If Trailhead Notes (or an older import)
+ * already has the same call, link to that meeting instead of adding a second.
  * Service role: runs from the cron and after the user leaves the call.
  */
 export async function finaliseCallRoom(roomId: string): Promise<FinaliseOutcome> {

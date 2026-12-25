@@ -2,7 +2,7 @@ import { mockupFontVars } from '@/lib/fonts'
 import { createClient } from '@/lib/supabase/server'
 import { listMeetings } from '@/lib/db/meetings'
 import { toMeetingListRows } from '@/lib/meetings/list-rows'
-import SyncGranolaButton from '@/components/os/SyncGranolaButton'
+import SyncMeetingsButton from '@/components/os/SyncMeetingsButton'
 import MeetingsListClient from '@/components/os/meetings/MeetingsListClient'
 import PageHeader from '@/components/ui/PageHeader'
 
@@ -23,8 +23,8 @@ export default async function MeetingsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Meetings"
-          description="Calls from Google Meet, notes from Trailhead Notes and Granola, filed to accounts, contacts, engagements and projects."
-          actions={<SyncGranolaButton />}
+          description="Calls from Google Meet, notes from Trailhead Notes, filed to accounts, contacts, engagements and projects."
+          actions={<SyncMeetingsButton />}
         />
 
         {meetings.length === 0 ? (

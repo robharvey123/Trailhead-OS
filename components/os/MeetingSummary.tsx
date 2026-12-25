@@ -3,9 +3,9 @@
 import ReactMarkdown from 'react-markdown'
 
 /**
- * Renders a Granola summary (markdown) in the OS theme. Uses explicit list/
+ * Renders a meeting summary (markdown) in the OS theme. Uses explicit list/
  * heading classes so bullets and headings survive Tailwind's preflight reset.
- * Guards the empty-summary edge case Granola can return.
+ * Guards the empty-summary case.
  */
 export default function MeetingSummary({ markdown }: { markdown: string | null }) {
   if (!markdown || !markdown.trim()) {

@@ -1,5 +1,5 @@
 // Source-agnostic meeting → CRM matcher. Deliberately free of any Google imports:
-// it takes plain attendee emails plus the CRM rows it needs, so a Granola (or any)
+// it takes plain attendee emails plus the CRM rows it needs, so any
 // normaliser can feed the exact same function. Surfaces unmatched/ambiguous cases
 // via `confidence` + `needsReview` rather than silently mis-filing.
 
