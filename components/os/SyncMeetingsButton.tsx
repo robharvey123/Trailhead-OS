@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { syncMeetingsNow } from '@/app/(os)/crm/actions'
 
-/** "Sync now" on the Meetings page: Granola and Google Meet. */
-export default function SyncGranolaButton() {
+/** Pulls Google Meet calls. Trailhead Notes meetings are pushed by the Mac app, so they need no button. */
+export default function SyncMeetingsButton() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -21,9 +21,7 @@ export default function SyncGranolaButton() {
       setError(res.error)
       return
     }
-    const parts = [`${res.meet ?? 0} new from Meet`, `${res.granola ?? 0} from Granola`]
-    if (res.rateLimited) parts.push('Granola rate limited, try again shortly')
-    setMessage(parts.join(' · '))
+    setMessage(`${res.meet ?? 0} new from Meet`)
     router.refresh()
   }
 
@@ -37,7 +35,7 @@ export default function SyncGranolaButton() {
         disabled={busy}
         className="btn btn-ghost"
       >
-        {busy ? 'Syncing…' : 'Sync now'}
+        {busy ? 'Checking…' : 'Check Google Meet'}
       </button>
     </div>
   )

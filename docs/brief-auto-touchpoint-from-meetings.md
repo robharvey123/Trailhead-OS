@@ -1,5 +1,9 @@
 # Brief: auto-create touchpoints from meetings (and later, Gmail threads)
 
+> Out of date: the Granola sync this brief hooks into was removed in December 2026.
+> Meetings now arrive through `lib/meetings/notes-ingest.ts` and
+> `lib/meetings/meet-ingest.ts`; hook in there if this is picked up.
+
 ## Goal
 
 When a synced meeting is matched to an account that belongs to an engagement,

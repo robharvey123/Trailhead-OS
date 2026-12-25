@@ -3,14 +3,14 @@
 // 1. Every Google Calendar event with a Meet link that has ended becomes a
 //    meeting (source google_meet, keyed on the calendar event), with its
 //    attendees and the event's filing. If the call was also recorded in
-//    Trailhead Notes or Granola, the Meet links go on that meeting instead.
+//    Trailhead Notes (or an older import), the Meet links go on that meeting instead.
 // 2. Ad hoc Meet calls (no calendar event) become meetings from the Meet
 //    conference record, with participant names.
 // 3. For each Meet meeting, Google is asked for the recording, transcript and
 //    Gemini notes until they all turn up or three days pass. Gemini's
 //    "Next steps" become open actions, like Trailhead Notes' actions.
 //
-// Runs with the service role from the meet-sync cron and the Sync now button.
+// Runs with the service role from the meet-sync cron and the Check Google Meet button.
 
 import { supabaseService } from '@/lib/supabase/service'
 import { getAllGoogleTokens, tokenHasScope } from '@/lib/google/oauth'
@@ -159,7 +159,7 @@ async function ingestCalendarEvents(tokens: Tokens, sinceIso: string, result: Me
 
   for (const event of todo) {
     try {
-      // Already here from Trailhead Notes or Granola? Put the Meet link on that one.
+      // Already here from Trailhead Notes or an older import? Put the Meet link on that one.
       const start = new Date(event.start_at).getTime()
       const { data: notes } = await supabaseService
         .from('meetings')

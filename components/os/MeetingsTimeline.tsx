@@ -7,7 +7,7 @@ import { MEETING_SOURCE_LABELS, fmtDuration, fmtMeetingDate } from '@/lib/meetin
 
 export default function MeetingsTimeline({
   meetings,
-  description = 'Meeting notes from Trailhead Notes and Granola.',
+  description = 'Meeting notes from Trailhead Notes, Google Meet and Trailhead calls.',
   emptyText = 'No meetings yet. They appear here once a meeting is filed here.',
   hrefBase = '/crm/meetings',
   bare = false,

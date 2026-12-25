@@ -17,7 +17,6 @@ export interface MeetingAttendee {
 
 export interface Meeting {
   id: string
-  granola_note_id: string | null
   source: MeetingSourceKind
   source_id: string | null
   title: string
@@ -41,6 +40,7 @@ export interface Meeting {
   artifacts_checked_at: string | null
   artifacts_final: boolean
   recorded_by: string | null
+  source_updated_at: string | null
   created_at: string
   updated_at: string
 }
@@ -73,7 +73,7 @@ export interface MeetingAction {
 // (primary) embed must name its FK column or PostgREST errors on the ambiguity.
 // The list leaves out transcript and raw notes, which can be large.
 const LIST_COLUMNS =
-  'id, granola_note_id, source, source_id, title, summary_md, meeting_date, duration_seconds, attendees, account_id, engagement_id, project_id, product_slug, filed_at, calendar_event_id, meet_link, recording_url, notes_doc_url, transcript_doc_url, artifacts_final, created_at, updated_at'
+  'id, source, source_id, title, summary_md, meeting_date, duration_seconds, attendees, account_id, engagement_id, project_id, product_slug, filed_at, calendar_event_id, meet_link, recording_url, notes_doc_url, transcript_doc_url, artifacts_final, source_updated_at, created_at, updated_at'
 const RELATIONS =
   'account:accounts!account_id(id,name), meeting_contacts(contact_id), meeting_accounts(account:accounts(id,name)), engagement:engagements(id,name,code), project:projects(id,name,title), meeting_actions(id,status)'
 const LIST_SELECT = `${LIST_COLUMNS}, ${RELATIONS}`

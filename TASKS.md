@@ -288,7 +288,7 @@ create policy "authenticated full access" on invoices
 - [x] Calendar — work-only (personal iCloud feeds removed), week-first + Schedule view, themed to the app, working-location "Home" noise filtered
 - [x] Touchpoints linked to engagements — Timeline tab, "via account" surfacing, `/api/cowork/touchpoints`; timeline restyled to thmock
 - [x] Cowork skill doc (`docs/cowork-skill.md`) brought current with the v2 surface
-- [ ] Auto-create a touchpoint when a Granola meeting matches an engagement's account — briefed in `docs/brief-auto-touchpoint-from-meetings.md`
+- [ ] Auto-create a touchpoint when a synced meeting matches an engagement's account — briefed in `docs/brief-auto-touchpoint-from-meetings.md`
 - [ ] Gmail threads → touchpoints (needs its own matching/throttling design — see the same brief's follow-up)
 
 > User actions still outstanding (cannot be done server-side): reconnect `rob@` Google (refresh token dead — sync is down until then); connect `info@` Google; add Supabase build vars to the Vercel Preview scope so preview deploys build; rotate is done (key rotated + live).

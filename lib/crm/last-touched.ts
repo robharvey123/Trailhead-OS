@@ -8,7 +8,7 @@ type SupabaseClient = Awaited<ReturnType<typeof createClient>>
  * (lib/crm/activity.ts buildFeed), so the list matches the "Last contact" line
  * on the record header:
  *   - touchpoints (logged calls, emails, messages, meetings, notes)
- *   - meetings (Trailhead Notes, Granola, Google Meet, in-OS calls)
+ *   - meetings (Trailhead Notes, Google Meet, in-OS calls)
  *   - Gemini meeting notes
  *   - email (synced Gmail, either direction)
  *   - WhatsApp and LinkedIn conversations

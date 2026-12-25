@@ -354,7 +354,6 @@ export const ENV_GROUPS: { group: string; items: EnvItem[] }[] = [
       { name: 'GOOGLE_DRIVE_SERVICE_ACCOUNT', purpose: 'Engagement and project folders', required: false },
       { name: 'REVOLUT_API_KEY', purpose: 'Business bank feed', required: false },
       { name: 'GOCARDLESS_ACCESS_TOKEN', purpose: 'Retainer Direct Debits', required: false },
-      { name: 'GRANOLA_API_KEY', purpose: 'Meeting notes sync', required: false },
       { name: 'STRIPE_SECRET_KEY', purpose: 'Card payments on invoices', required: false },
     ],
   },

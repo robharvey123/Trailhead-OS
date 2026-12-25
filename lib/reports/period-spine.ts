@@ -271,10 +271,10 @@ export async function buildEngagementPeriodReport(
   // A period containing the start date also absorbs pre-start work into its total.
   const periodFoldsPreStart = entryDateLowerBound(periodStart, periodEnd, e) === null
 
-  // Client accounts for the Granola join. Empty in.() is a 400, so fall back to a
+  // Client accounts for the meetings join. Empty in.() is a 400, so fall back to a
   // no-match sentinel when the engagement has neither account set.
   const clientAccountIds = [e.end_client_account_id, e.billed_via_account_id].filter(Boolean) as string[]
-  const granolaAccounts = clientAccountIds.length ? clientAccountIds : ['00000000-0000-0000-0000-000000000000']
+  const meetingAccounts = clientAccountIds.length ? clientAccountIds : ['00000000-0000-0000-0000-000000000000']
   const periodFrom = `${periodStart}T00:00:00`
   const periodTo = `${periodEnd}T23:59:59`
 
@@ -282,7 +282,7 @@ export async function buildEngagementPeriodReport(
   // emails are filed against any of these, not only the engagement itself.
   const [projectsRes, peopleRes] = await Promise.all([
     supabase.from('projects').select('id, name').eq('engagement_id', e.id),
-    supabase.from('contacts').select('id, name').in('account_id', granolaAccounts),
+    supabase.from('contacts').select('id, name').in('account_id', meetingAccounts),
   ])
   const projectIds = ((projectsRes.data ?? []) as Array<{ id: string }>).map((p) => p.id)
   const projectsOrSentinel = projectIds.length ? projectIds : ['00000000-0000-0000-0000-000000000000']
@@ -290,7 +290,7 @@ export async function buildEngagementPeriodReport(
   const contactIds = [...contactNames.keys()]
   const contactsOrSentinel = contactIds.length ? contactIds : ['00000000-0000-0000-0000-000000000000']
 
-  const [tasksRes, entriesRes, tier1Res, calRes, granolaRes, risksRes, touchRes, emailRes, linkedMeetingsRes] = await Promise.all([
+  const [tasksRes, entriesRes, tier1Res, calRes, accountMeetingsRes, risksRes, touchRes, emailRes, linkedMeetingsRes] = await Promise.all([
     // Tasks marked internal (client_visible = false) never enter a client report.
     // Unmarked tasks are included; the review screen lets the sender hide any item.
     supabase
@@ -318,7 +318,7 @@ export async function buildEngagementPeriodReport(
     supabase
       .from('meetings')
       .select('id, title, meeting_date, attendees, account_id, duration_seconds')
-      .or(`engagement_id.eq.${e.id},account_id.in.(${granolaAccounts.join(',')}),project_id.in.(${projectsOrSentinel.join(',')})`)
+      .or(`engagement_id.eq.${e.id},account_id.in.(${meetingAccounts.join(',')}),project_id.in.(${projectsOrSentinel.join(',')})`)
       .gte('meeting_date', periodFrom)
       .lte('meeting_date', periodTo),
     supabase
@@ -329,14 +329,14 @@ export async function buildEngagementPeriodReport(
     supabase
       .from('touchpoints')
       .select('id, type, subject, occurred_at, contact_id, contact:contacts(name)')
-      .or(`engagement_id.eq.${e.id},account_id.in.(${granolaAccounts.join(',')}),contact_id.in.(${contactsOrSentinel.join(',')})`)
+      .or(`engagement_id.eq.${e.id},account_id.in.(${meetingAccounts.join(',')}),contact_id.in.(${contactsOrSentinel.join(',')})`)
       .neq('type', 'note')
       .gte('occurred_at', periodFrom)
       .lte('occurred_at', periodTo),
     supabase
       .from('email_logs')
       .select('id, gmail_thread_id, subject, direction, contact_id, message_at')
-      .or(`account_id.in.(${granolaAccounts.join(',')}),contact_id.in.(${contactsOrSentinel.join(',')})`)
+      .or(`account_id.in.(${meetingAccounts.join(',')}),contact_id.in.(${contactsOrSentinel.join(',')})`)
       .gte('message_at', periodFrom)
       .lte('message_at', periodTo)
       .limit(500),
@@ -344,7 +344,7 @@ export async function buildEngagementPeriodReport(
     supabase
       .from('meeting_accounts')
       .select('meeting:meetings(id, title, meeting_date, attendees, duration_seconds)')
-      .in('account_id', granolaAccounts),
+      .in('account_id', meetingAccounts),
   ])
   if (tasksRes.error) throw new Error(tasksRes.error.message)
 
@@ -474,7 +474,7 @@ export async function buildEngagementPeriodReport(
 
   // Pipeline — open deals on the tier-1 accounts, grouped by stage. Account + stage
   // only; deal names are internal sales labels and never rendered. Empty in.() is a
-  // 400, so fall back to the same no-match sentinel the Granola query uses.
+  // 400, so fall back to the same no-match sentinel the meetings query uses.
   const tier1AccountIds = ((tier1Res.data ?? []) as unknown as Tier1[]).map((m) => m.account_id).filter(Boolean)
   const dealAccounts = tier1AccountIds.length ? tier1AccountIds : ['00000000-0000-0000-0000-000000000000']
   const { data: dealsData } = await supabase
@@ -492,14 +492,14 @@ export async function buildEngagementPeriodReport(
     .map(([stage, accounts]) => ({ stage, accounts: [...accounts].sort((a, b) => a.localeCompare(b)) }))
     .sort((a, b) => a.stage.localeCompare(b.stage))
 
-  // Meetings — calendar events on this engagement, unioned with Granola meetings
+  // Meetings — calendar events on this engagement, unioned with recorded meetings
   // on the engagement's client accounts, deduped by (date, title). No fabrication.
   type MeetingOut = EngagementPeriodSpine['meetings'][number]
   const meetingMap = new Map<string, MeetingOut>()
   type MeetingRow = { id: string; title: string; meeting_date: string | null; attendees: Array<{ name?: string }> | null; duration_seconds: number | null }
   // Recorded meetings first: they carry real attendees and length.
   const recorded = [
-    ...((granolaRes.data ?? []) as unknown as MeetingRow[]),
+    ...((accountMeetingsRes.data ?? []) as unknown as MeetingRow[]),
     ...((linkedMeetingsRes.data ?? []) as unknown as Array<{ meeting: MeetingRow | MeetingRow[] | null }>)
       .map((l) => (Array.isArray(l.meeting) ? l.meeting[0] : l.meeting))
       .filter((m): m is MeetingRow => Boolean(m)),

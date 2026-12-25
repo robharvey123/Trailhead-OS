@@ -1,9 +1,11 @@
 // Client-safe meeting helpers (no Supabase imports).
 
+// 'granola' is the stored source of meetings imported before that sync was
+// removed (December 2026). Nothing writes it now; the rows stay readable.
 export type MeetingSourceKind = 'granola' | 'trailhead_notes' | 'google_meet' | 'trailhead_call'
 
 export const MEETING_SOURCE_LABELS: Record<MeetingSourceKind, string> = {
-  granola: 'Granola',
+  granola: 'Imported notes',
   trailhead_notes: 'Trailhead Notes',
   google_meet: 'Google Meet',
   trailhead_call: 'Trailhead call',
