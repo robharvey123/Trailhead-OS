@@ -39,7 +39,7 @@ export async function rematchMeetingNote(noteId: string): Promise<{ error?: stri
 }
 
 /**
- * "Sync now" on the Meetings page: pulls Google Meet calls. Looks back 30 days
+ * "Check Google Meet" on the Meetings page: pulls Meet calls. Looks back 30 days
  * so a first run picks up the past month.
  */
 export async function syncMeetingsNow(): Promise<{

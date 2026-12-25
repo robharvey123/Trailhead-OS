@@ -39,7 +39,8 @@ export default function MeetingsListClient({
   showReview?: boolean
 }) {
   const needs = useMemo(() => meetings.filter((m) => meetingNeedsFiling(m)), [meetings])
-  const [tab, setTab] = useState<Tab>(showReview && needs.length > 0 ? 'review' : 'all')
+  // Trailhead Notes records every meeting now, so the list opens there.
+  const [tab, setTab] = useState<Tab>(meetings.some((m) => m.source === 'trailhead_notes') ? 'trailhead_notes' : 'all')
   const [query, setQuery] = useState('')
 
   const rows = useMemo(() => {
@@ -69,9 +70,9 @@ export default function MeetingsListClient({
     trailhead_call: meetings.filter((m) => m.source === 'trailhead_call').length,
   }
   const tabs: Array<{ value: Tab; label: string }> = [
+    { value: 'trailhead_notes', label: 'Trailhead Notes' },
     ...(showReview ? [{ value: 'review' as Tab, label: 'Needs filing' }] : []),
     { value: 'all', label: 'All' },
-    { value: 'trailhead_notes', label: 'Trailhead Notes' },
     { value: 'trailhead_call', label: 'Trailhead calls' },
     { value: 'google_meet', label: 'Google Meet' },
     { value: 'granola', label: MEETING_SOURCE_LABELS.granola },

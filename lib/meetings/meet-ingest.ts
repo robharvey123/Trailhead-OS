@@ -10,7 +10,7 @@
 //    Gemini notes until they all turn up or three days pass. Gemini's
 //    "Next steps" become open actions, like Trailhead Notes' actions.
 //
-// Runs with the service role from the meet-sync cron and the Sync now button.
+// Runs with the service role from the meet-sync cron and the Check Google Meet button.
 
 import { supabaseService } from '@/lib/supabase/service'
 import { getAllGoogleTokens, tokenHasScope } from '@/lib/google/oauth'

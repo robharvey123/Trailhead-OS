@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { syncMeetingsNow } from '@/app/(os)/crm/actions'
 
-/** "Sync now" on the Meetings page: pulls Google Meet calls. */
+/** Pulls Google Meet calls. Trailhead Notes meetings are pushed by the Mac app, so they need no button. */
 export default function SyncMeetingsButton() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -35,7 +35,7 @@ export default function SyncMeetingsButton() {
         disabled={busy}
         className="btn btn-ghost"
       >
-        {busy ? 'Syncing…' : 'Sync now'}
+        {busy ? 'Checking…' : 'Check Google Meet'}
       </button>
     </div>
   )
