@@ -13,13 +13,17 @@ export function PendingButton({
   pendingLabel,
   variant = 'secondary',
   className = '',
+  formAction,
 }: {
   children: React.ReactNode
   pendingLabel: string
   variant?: 'primary' | 'secondary'
   className?: string
+  /** For a form with more than one button: what this one does. Only the pressed button shows its progress. */
+  formAction?: (form: FormData) => void | Promise<void>
 }) {
-  const { pending } = useFormStatus()
+  const { pending, action } = useFormStatus()
+  const working = pending && (!formAction || action === formAction)
 
   // The look comes from the shared `.btn` classes; `className` is for layout and `btn-sm`.
   const base = variant === 'primary' ? 'btn btn-primary' : 'btn btn-ghost'
@@ -27,11 +31,12 @@ export function PendingButton({
   return (
     <button
       type="submit"
+      formAction={formAction}
       disabled={pending}
-      aria-busy={pending}
+      aria-busy={working}
       className={`${base} ${className}`.trim()}
     >
-      {pending ? (
+      {working ? (
         <>
           <Spinner />
           {pendingLabel}

@@ -29,7 +29,7 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
   const [dailyRes, rows, fixesRes, ga4Summary, ga4Breakdown, ga4Daily, goalsRes] = await Promise.all([
     supabase.from('seo_gsc_daily').select('date, clicks, impressions, position').eq('site_id', siteId).gte('date', since).order('date'),
     getQueryPageRows(supabase, siteId, 70).catch(() => []),
-    supabase.from('seo_fixes').select('title, detail, status, updated_at').eq('site_id', siteId),
+    supabase.from('seo_fixes').select('title, detail, status, updated_at, live_at').eq('site_id', siteId),
     // Google Analytics tables may be empty (site not linked); the report then leaves that page out.
     supabase.from('seo_ga4_summary').select('*').eq('site_id', siteId),
     supabase.from('seo_ga4_breakdown').select('*').eq('site_id', siteId).limit(2000),
@@ -49,7 +49,7 @@ export async function loadClientReport(supabase: SupabaseClient, siteId: string)
     site: { name: site.name as string, domain: site.domain as string },
     daily: normaliseDaily(dailyRes.data ?? []),
     rows,
-    fixes: (fixesRes.data ?? []) as Array<{ title: string; status: string; updated_at: string }>,
+    fixes: (fixesRes.data ?? []) as Array<{ title: string; status: string; updated_at: string; live_at: string | null }>,
   })
 
   // Internal fix titles become one plain-English line each for the client.

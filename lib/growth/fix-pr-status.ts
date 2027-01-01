@@ -80,6 +80,11 @@ export async function applyPrState(
   if (ids.length === 0) return 0
   const { error: upErr } = await db.from('seo_fixes').update({ status: next }).in('id', ids)
   if (upErr) throw new Error(upErr.message)
+  if (next === 'merged') {
+    // The date its results are measured from. Kept if it is already set.
+    const now = new Date().toISOString()
+    await db.from('seo_fixes').update({ live_at: now, merged_at: now }).in('id', ids).is('live_at', null)
+  }
   return ids.length
 }
 

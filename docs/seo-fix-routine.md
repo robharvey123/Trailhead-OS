@@ -7,7 +7,8 @@ The "SEO fix PRs" Claude Code routine (trig_01GvDYh5hRb9fAy6dv5AnbV3) builds que
 - **Build now** on one fix, **Build N now (one per site)** in the header, and **Build N ticked** on the tick bar all send the same text: `BUILD NOW`, the rules in `BUILD_NOW_RULES`, then one `fix <uuid>` line per fix.
 - Those rules lift the one-PR-per-site limit for that run: every ticked fix gets its own branch (`claude/seo-fix-<first 8 of id>`) from the latest default branch and its own PR, even when one site has several. Up to `MAX_FIXES_PER_RUN` (10) per press.
 - The 08:52 scheduled run keeps one open fix PR per site.
-- Nothing is ever merged automatically. Merging is Rob's approval.
+- The routine never merges. On a site with automatic SEO off, merging is Rob's approval. With it on, Trailhead OS merges under the rules in [seo-autopilot.md](seo-autopilot.md), and starts the routine itself with `AUTO_RULES` in place of `BUILD_NOW_RULES`.
+- Every build records its test results and the live page to check on the `seo_fixes` row (`RECORD_RULES`).
 
 ## Stored prompt
 

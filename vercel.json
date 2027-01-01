@@ -107,6 +107,10 @@
     {
       "path": "/api/cron/agents-expire",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/growth-autopilot",
+      "schedule": "*/10 * * * *"
     }
   ],
   "redirects": [

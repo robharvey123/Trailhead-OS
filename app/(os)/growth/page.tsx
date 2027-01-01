@@ -82,6 +82,9 @@ export default async function GrowthPage({
               <div>
                 <p className="font-medium text-[color:var(--text)]">{site.name}</p>
                 <p className="mt-1 text-sm text-[color:var(--text-2)]">{site.domain}</p>
+                <p className={`mt-1 text-xs font-medium ${site.auto_seo ? 'text-[var(--emerald-strong)]' : 'text-[color:var(--text-3)]'}`}>
+                  Automatic SEO {site.auto_seo ? 'on' : 'off'}
+                </p>
               </div>
               {site.is_client ? (
                 <span className="rounded-chip border border-[color:var(--accent)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[color:var(--accent-strong)]">

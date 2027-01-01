@@ -2,8 +2,9 @@ import { parsePrUrl, type PrRef } from '@/lib/growth/fix-pr-status'
 
 /**
  * Merging a fix PR from /growth/fixes. Rob presses Merge, confirms, and the
- * PR is squash-merged through the GitHub API with GITHUB_PUBLISH_TOKEN. Never
- * automatic: the only caller is the Merge button's server action.
+ * PR is squash-merged through the GitHub API with GITHUB_PUBLISH_TOKEN. The
+ * other caller is automatic SEO (lib/growth/autopilot), which only merges on a
+ * site whose switch is on, after its own rules pass.
  *
  * Before the button shows, the page asks GitHub about each PR waiting for
  * review (prReviewInfo) so it can link the Vercel preview and say plainly why
@@ -16,6 +17,7 @@ export interface PrSnapshot {
   draft?: boolean
   mergeable: boolean | null
   mergeable_state?: string
+  merge_commit_sha?: string | null
   head: { sha: string }
   base: { ref: string }
 }
@@ -59,7 +61,7 @@ export function previewFromStatuses(statuses: Array<{ state: string; environment
   return ok ? (ok.environment_url || ok.target_url) ?? null : null
 }
 
-function gh(token: string, path: string, init?: RequestInit) {
+export function gh(token: string, path: string, init?: RequestInit) {
   return fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
@@ -120,7 +122,7 @@ export async function prReviewInfo(prUrl: string | null): Promise<PrReviewInfo |
   }
 }
 
-export type MergeResult = { ok: true } | { ok: false; message: string }
+export type MergeResult = { ok: true; mergeSha: string | null } | { ok: false; message: string }
 
 /**
  * Squash-merges one PR, but only if its head is still the commit Rob saw
@@ -135,7 +137,7 @@ export async function mergeFixPr(prUrl: string, sha: string | null, title: strin
   const pre = await gh(token, `/repos/${ref.repo}/pulls/${ref.number}`)
   if (!pre.ok) return { ok: false, message: mergeErrorMessage(pre.status, '') }
   const pr = (await pre.json()) as PrSnapshot
-  if (pr.merged) return { ok: true }
+  if (pr.merged) return { ok: true, mergeSha: pr.merge_commit_sha ?? null }
   const blocked = mergeBlocker(pr)
   if (blocked) return { ok: false, message: blocked }
   if (sha && pr.head.sha !== sha) return { ok: false, message: mergeErrorMessage(409, '') }
@@ -144,7 +146,7 @@ export async function mergeFixPr(prUrl: string, sha: string | null, title: strin
     method: 'PUT',
     body: JSON.stringify({ merge_method: 'squash', sha: pr.head.sha, commit_title: `${title} (#${ref.number})` }),
   })
-  if (res.ok) return { ok: true }
-  const body = (await res.json().catch(() => ({}))) as { message?: string }
+  const body = (await res.json().catch(() => ({}))) as { message?: string; sha?: string }
+  if (res.ok) return { ok: true, mergeSha: body.sha ?? null }
   return { ok: false, message: mergeErrorMessage(res.status, body.message ?? '') }
 }

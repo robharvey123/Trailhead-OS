@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
+import type { Outcome } from '@/lib/growth/autopilot/outcome'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
-export const SEO_FIX_STATUSES = ['open', 'building', 'pr_open', 'needs_rob', 'merged', 'closed', 'skipped'] as const
+export const SEO_FIX_STATUSES = ['open', 'building', 'pr_open', 'needs_rob', 'merged', 'closed', 'skipped', 'reverted'] as const
 export type SeoFixStatus = (typeof SEO_FIX_STATUSES)[number]
 
 export interface SeoFix {
@@ -22,13 +23,27 @@ export interface SeoFix {
   run_url: string | null
   created_at: string
   updated_at: string
-  site: { name: string; domain: string; repo: string | null } | null
+  not_before?: string | null
+  hold_reason?: string | null
+  auto_state?: 'merging' | 'deploying' | 'live' | 'reverting' | 'reverted' | null
+  content_change?: unknown
+  live_at?: string | null
+  outcome?: Outcome | null
+  outcome_detail?: string | null
+  outcome_final?: boolean
+  site: { name: string; domain: string; repo: string | null; auto_seo?: boolean } | null
+}
+
+/** True when this fix needs Rob. On a site with automatic SEO on, a PR only does when it was held back. */
+export function waitsOnRob(f: Pick<SeoFix, 'status' | 'hold_reason' | 'site'>): boolean {
+  if (f.status === 'needs_rob') return true
+  return f.status === 'pr_open' && (!f.site?.auto_seo || Boolean(f.hold_reason))
 }
 
 export async function getSeoFixes(supabase: SupabaseClient): Promise<SeoFix[]> {
   const { data, error } = await supabase
     .from('seo_fixes')
-    .select('*, site:site_id(name, domain, repo)')
+    .select('*, site:site_id(name, domain, repo, auto_seo)')
     .order('report_date', { ascending: false })
     .order('rank', { ascending: true })
     .limit(300)
@@ -112,18 +127,18 @@ export function pickSelectedFixes(fixes: SeoFix[], ids: string[]): FixSelection 
 
 /** Fixes waiting on Rob (a PR to review, or a manual step), for the Growth tab badge. */
 export async function countWaitingFixes(supabase: SupabaseClient): Promise<number> {
-  const { count } = await supabase
+  const { data } = await supabase
     .from('seo_fixes')
-    .select('id', { count: 'exact', head: true })
+    .select('status, hold_reason, site:site_id(auto_seo)')
     .in('status', ['pr_open', 'needs_rob'])
-  return count ?? 0
+  return ((data ?? []) as unknown as SeoFix[]).filter(waitsOnRob).length
 }
 
 /** Live fixes for one site (not done), for the site page. */
 export async function getSiteFixes(supabase: SupabaseClient, siteId: string): Promise<SeoFix[]> {
   const { data, error } = await supabase
     .from('seo_fixes')
-    .select('*, site:site_id(name, domain, repo)')
+    .select('*, site:site_id(name, domain, repo, auto_seo)')
     .eq('site_id', siteId)
     .in('status', ['pr_open', 'needs_rob', 'building', 'open'])
     .order('report_date', { ascending: true })
@@ -138,12 +153,12 @@ export async function getFixCountsBySite(
 ): Promise<Map<string, { waiting: number; queued: number }>> {
   const { data } = await supabase
     .from('seo_fixes')
-    .select('site_id, status')
+    .select('site_id, status, hold_reason, site:site_id(auto_seo)')
     .in('status', ['pr_open', 'needs_rob', 'open', 'building'])
   const out = new Map<string, { waiting: number; queued: number }>()
-  for (const row of (data ?? []) as Array<{ site_id: string; status: SeoFixStatus }>) {
+  for (const row of (data ?? []) as unknown as SeoFix[]) {
     const c = out.get(row.site_id) ?? { waiting: 0, queued: 0 }
-    if (row.status === 'pr_open' || row.status === 'needs_rob') c.waiting++
+    if (waitsOnRob(row)) c.waiting++
     else c.queued++
     out.set(row.site_id, c)
   }

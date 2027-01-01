@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { SeoFix, SeoFixStatus } from '@/lib/db/seo-fixes'
+import { waitsOnRob, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
 
 const BADGE: Partial<Record<SeoFixStatus, { label: string; className: string }>> = {
   pr_open: { label: 'Ready to review', className: 'border-[color:var(--accent)] bg-[var(--accent-dim)] text-[color:var(--accent-strong)]' },
@@ -16,7 +16,7 @@ export default function SiteFixes({ fixes }: { fixes: SeoFix[] }) {
         <div>
           <h2 className="text-lg font-semibold text-[color:var(--text)]">What to fix next</h2>
           <p className="text-xs text-[color:var(--text-3)]">
-            Picked from this site&apos;s Google numbers by the daily report. Claude Code builds each one for you to approve.
+            Picked from this site&apos;s Google numbers by the daily report. {fixes[0]?.site?.auto_seo ? 'Automatic SEO is on, so they go live once their tests pass.' : 'Claude Code builds each one for you to approve.'}
           </p>
         </div>
         <Link href="/growth/fixes" className="btn btn-secondary btn-sm">
@@ -28,7 +28,7 @@ export default function SiteFixes({ fixes }: { fixes: SeoFix[] }) {
       ) : (
         <ol className="mt-4 space-y-3">
           {fixes.slice(0, 5).map((fix) => {
-            const badge = BADGE[fix.status]
+            const badge = fix.status === 'pr_open' && !waitsOnRob(fix) ? { ...BADGE.pr_open!, label: 'Going live' } : BADGE[fix.status]
             return (
               <li key={fix.id} className="flex flex-wrap items-start justify-between gap-3 border-t border-[color:var(--border)] pt-3 first:border-t-0 first:pt-0">
                 <div className="min-w-0">

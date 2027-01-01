@@ -18,24 +18,25 @@ export function appUrl(): string {
 export async function sendAlertEmail(
   subject: string,
   lines: string[],
-  options: { attachments?: { filename: string; content: Buffer }[]; to?: string } = {}
+  options: { attachments?: { filename: string; content: Buffer }[]; to?: string; footer?: { label: string; url: string } } = {}
 ): Promise<boolean> {
   const to = options.to ?? alertRecipient()
   const attachments = options.attachments
+  const footer = options.footer ?? { label: 'Settings > System health', url: `${appUrl()}/settings/health` }
   if (!resend || !to) {
     console.error('[monitoring] alert not sent (Resend or ALERT_EMAIL/NOTIFICATION_EMAIL not set):', subject)
     return false
   }
   const html = `<div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;line-height:1.5;color:#111">${lines
     .map((l) => `<p style="margin:0 0 10px">${escapeHtml(l)}</p>`)
-    .join('')}<p style="margin:16px 0 0;color:#666;font-size:12px">Settings &gt; System health: ${escapeHtml(appUrl())}/settings/health</p></div>`
+    .join('')}<p style="margin:16px 0 0;color:#666;font-size:12px">${escapeHtml(footer.label)}: ${escapeHtml(footer.url)}</p></div>`
   try {
     const { error } = await resend.emails.send({
       from: DEFAULT_RESEND_FROM,
       to,
       subject: `[Trailhead OS] ${subject}`,
       html,
-      text: [...lines, '', `Settings > System health: ${appUrl()}/settings/health`].join('\n'),
+      text: [...lines, '', `${footer.label}: ${footer.url}`].join('\n'),
       attachments,
     })
     if (error) {
