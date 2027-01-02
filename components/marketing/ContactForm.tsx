@@ -1,6 +1,7 @@
 'use client'
 
 import PlanIcon from '@/components/marketing/PlanIcon'
+import { AI_AUTOMATION_INTEREST } from '@/lib/marketing/ai-automation-offer'
 
 import { useState, type FormEvent } from 'react'
 
@@ -13,12 +14,14 @@ const fieldClassName =
 const labelClassName = 'plan-label mb-2 block text-[var(--ink-2)]'
 
 export type ContactTrack = 'commercial' | 'studio' | 'labs'
+export type ContactOffer = 'ai-review'
 
 // The interest dropdown mirrors the three tracks so an enquiry arrives
 // already sorted, and the referring page preselects it, so the visitor never
 // has to translate their problem into our org chart.
 const interestOptions = [
   'Consulting, Trailhead Commercial',
+  AI_AUTOMATION_INTEREST,
   'Software build, Trailhead Studio',
   'Products, Trailhead Labs',
   'Other',
@@ -26,16 +29,26 @@ const interestOptions = [
 
 const trackToInterest: Record<ContactTrack, string> = {
   commercial: interestOptions[0],
-  studio: interestOptions[1],
-  labs: interestOptions[2],
+  studio: interestOptions[2],
+  labs: interestOptions[3],
 }
 
-export default function ContactForm({ track }: { track?: ContactTrack }) {
+export default function ContactForm({
+  track,
+  offer,
+}: {
+  track?: ContactTrack
+  offer?: ContactOffer
+}) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [company, setCompany] = useState('')
   const [interest, setInterest] = useState(
-    track ? trackToInterest[track] : interestOptions[0]
+    offer === 'ai-review'
+      ? AI_AUTOMATION_INTEREST
+      : track
+        ? trackToInterest[track]
+        : interestOptions[0]
   )
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -77,7 +90,7 @@ export default function ContactForm({ track }: { track?: ContactTrack }) {
       // GA4 key event for Growth > Visitors. Only on a successful submit, and
       // only where the marketing layout loaded the GA4 tag.
       const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag
-      gtag?.('event', 'generate_lead', { form: 'contact', interest, track })
+      gtag?.('event', 'generate_lead', { form: 'contact', interest, track, offer })
     } catch (submitError) {
       setError(
         submitError instanceof Error

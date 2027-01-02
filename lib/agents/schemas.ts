@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { agentBriefInput } from '@/lib/agents/brief'
 import { RISKS } from '@/lib/agents/risk-policy'
 import {
   AGENT_STATUSES,
@@ -79,6 +80,8 @@ export const finishRunInput = z
     cost_gbp: z.number().min(0).max(100000).optional(),
     error: optionalText(4000),
     metadata: jsonObject.optional(),
+    /** The morning brief shown on /agents/command. Chief of Staff runs only. */
+    brief: agentBriefInput.optional(),
   })
   .strict()
 

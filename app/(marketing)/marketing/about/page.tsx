@@ -49,7 +49,7 @@ const tracks = [
   {
     code: '02',
     name: 'Trailhead Studio',
-    line: 'Bespoke software for businesses that have outgrown spreadsheets, WhatsApp and memory. Built in-house; you own the code.',
+    line: 'Automates admin for UK small businesses and builds the apps they run on. Built in-house; you own the code.',
     href: '/studio',
   },
   {
@@ -347,7 +347,7 @@ export default async function AboutPage() {
             <p className="plan-lede mt-6">
               Whether it is a market you are trying to get into or a process
               that has outgrown its spreadsheet, the first conversation costs
-              nothing and ends with a written scope.
+              nothing.
             </p>
             <div className="ticket mt-9 max-w-md">
               <p className="plan-data text-[var(--ink-3)]">

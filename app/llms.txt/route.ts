@@ -2,6 +2,14 @@
 // Served at /llms.txt as plain text. Standard for LLM-crawler discoverability.
 
 import { SITE_URL } from '@/lib/seo'
+import {
+  AI_AUTOMATION_PATH,
+  AI_OFFER,
+  CUSTOM_PLATFORM_FROM,
+  EXTRA_PROCESS_PRICE,
+  offerPrice,
+  pounds,
+} from '@/lib/marketing/ai-automation-offer'
 
 export const dynamic = 'force-static'
 
@@ -18,6 +26,15 @@ Currently engaged: Qola, UK and EU commercial for a nicotine pouch brand enterin
 ## Trailhead Studio: bespoke software
 Internal tools, client portals, offline-capable field apps, marketing sites and full web app builds for UK businesses. Built in-house by the person who scoped them.
 - ${SITE_URL}/studio
+
+### AI automation for UK small businesses
+Rob Harvey comes into the business, finds the repetitive admin and automates it with AI: quotes, invoice chasing, job reports, inbox sorting. Fixed prices, first automation live in two weeks.
+- AI process review: ${offerPrice(AI_OFFER.review)}, half a day, credited if the client goes ahead
+- First automation: ${offerPrice(AI_OFFER.firstAutomation)}, one process
+- Business app: ${offerPrice(AI_OFFER.businessApp)}, up to three automated processes
+- Full rollout: ${offerPrice(AI_OFFER.fullRollout)}, up to eight automated processes
+- Extra process: ${pounds(EXTRA_PROCESS_PRICE)}. Custom platforms from ${pounds(CUSTOM_PLATFORM_FROM)}
+- ${SITE_URL}${AI_AUTOMATION_PATH}
 
 ## Trailhead Labs: products
 - Engineer OS (job management for UK field service teams, from £15 per engineer/month): https://engineeros.uk

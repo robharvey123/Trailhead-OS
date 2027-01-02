@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { resend } from '@/lib/email/resend'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 import { BRAND, EMAIL_FONT } from '@/lib/brand'
+import { AI_AUTOMATION_INTEREST } from '@/lib/marketing/ai-automation-offer'
 
 // Reject anything larger than this before parsing.
 const MAX_BODY_BYTES = 50_000
@@ -42,6 +43,7 @@ const TRACK_WORKSTREAMS: Record<string, string | null> = {
 // unattributed, which is most of them.
 const INTEREST_TRACKS: Record<string, string> = {
   'Consulting, Trailhead Commercial': 'commercial',
+  [AI_AUTOMATION_INTEREST]: 'studio',
   'Software build, Trailhead Studio': 'studio',
   'Products, Trailhead Labs': 'labs',
 }
