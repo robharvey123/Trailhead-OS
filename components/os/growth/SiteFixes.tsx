@@ -28,7 +28,12 @@ export default function SiteFixes({ fixes }: { fixes: SeoFix[] }) {
       ) : (
         <ol className="mt-4 space-y-3">
           {fixes.slice(0, 5).map((fix) => {
-            const badge = fix.status === 'pr_open' && !waitsOnRob(fix) ? { ...BADGE.pr_open!, label: 'Going live' } : BADGE[fix.status]
+            const badge =
+              fix.status === 'pr_open' && !waitsOnRob(fix)
+                ? { ...BADGE.pr_open!, label: 'Going live' }
+                : fix.status === 'needs_rob' && !waitsOnRob(fix)
+                  ? { ...BADGE.open!, label: 'Checking by itself' }
+                  : BADGE[fix.status]
             return (
               <li key={fix.id} className="flex flex-wrap items-start justify-between gap-3 border-t border-[color:var(--border)] pt-3 first:border-t-0 first:pt-0">
                 <div className="min-w-0">

@@ -8,6 +8,7 @@ import { getSeoFixes, markSeoFixesRequested, nextFixPerSite, pickSelectedFixes, 
 import { fireFixRoutine } from '@/lib/growth/fix-routine'
 import { mergeFixPr } from '@/lib/growth/fix-merge'
 import { applyPrState } from '@/lib/growth/fix-pr-status'
+import { parseJob } from '@/lib/growth/autopilot/jobs'
 import { publishBlogChange, type AutoFix } from '@/lib/growth/autopilot/run'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -30,6 +31,23 @@ export async function markSeoFixDoneAction(id: string) {
   await requireAdmin()
   await setSeoFixStatus(await createClient(), id, 'merged')
   revalidatePath('/growth/fixes')
+}
+
+/** Rob asked Google to index the pages on the list: wait another two weeks for all of them. */
+export async function askedGoogleAction() {
+  await requireAdmin()
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('seo_fixes').select('id, auto_job').eq('status', 'needs_rob').not('auto_job', 'is', null)
+  if (error) back('error', error.message)
+  const today = new Date().toISOString().slice(0, 10)
+  for (const row of data ?? []) {
+    const job = parseJob(row.auto_job)
+    if (job?.kind !== 'index' || !job.stuck) continue
+    const { error: uErr } = await supabase.from('seo_fixes').update({ auto_job: { kind: job.kind, paths: job.paths, indexed: job.indexed, host: job.host, since: today }, hold_reason: null }).eq('id', row.id)
+    if (uErr) back('error', uErr.message)
+  }
+  revalidatePath('/growth/fixes')
+  back('notice', 'Noted. Trailhead OS checks those pages with Google every day and closes them once they are listed.')
 }
 
 export async function reopenSeoFixAction(id: string) {

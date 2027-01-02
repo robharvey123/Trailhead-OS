@@ -5,6 +5,7 @@ import { syncFixPrStatuses } from '@/lib/growth/fix-pr-status'
 import { normaliseDaily, normaliseQueryPage, type DailyPoint, type QueryPageRow } from '@/lib/growth/search-insights'
 import { appUrl, sendAlertEmail } from '@/lib/monitoring/alert'
 import { deployState, mergePr, openRevertPr, readPr } from './github'
+import { runJobs } from './jobs-run'
 import { fetchLivePage } from './live-page'
 import { addDays, judgeOutcome, outcomeAction, pageAddresses, reworkQueries } from './outcome'
 import { applyBlogChange, blogProblem, decideMerge, judgeLive, pageHealth, parseBlogChange, parseChecks, parseLiveTarget, type BlogText } from './rules'
@@ -14,7 +15,7 @@ import { buildable, londonNow, MAX_ATTEMPTS, weeklyEmail, type AutoEvent } from 
  * Automatic SEO. Runs every 10 minutes from /api/cron/growth-autopilot and, in
  * order: finishes changes already going live (or undoes them), merges the next
  * ready one per site, starts the builder on queued fixes, measures results
- * once a day and emails Rob once a week. One change per site is in flight at a
+ * once a day, does the checks in jobs.ts and emails Rob once a week. One change per site is in flight at a
  * time, so a broken page always has one suspect. See docs/seo-autopilot.md.
  */
 
@@ -439,7 +440,7 @@ async function emailWeek(db: Db, sites: AutoSite[], now: Date): Promise<boolean>
   const since = new Date(now.getTime() - 7 * 24 * 60 * MIN).toISOString()
   const [{ data: events, error }, { data: waiting }] = await Promise.all([
     db.from('seo_auto_events').select('kind, detail, site_id, created_at').gte('created_at', since).order('created_at').limit(1000),
-    db.from('seo_fixes').select('status, title, hold_reason, note, site:site_id(name, domain, repo, auto_seo)').in('status', ['pr_open', 'needs_rob']),
+    db.from('seo_fixes').select('status, title, hold_reason, note, auto_job, site:site_id(name, domain, repo, auto_seo)').in('status', ['pr_open', 'needs_rob']),
   ])
   if (error) throw new Error(error.message)
   const mail = weeklyEmail({
@@ -465,6 +466,7 @@ export interface AutopilotResult {
   held: number
   started: number
   measured: number
+  checked: number
   emailed: boolean
   errors: string[]
 }
@@ -473,7 +475,7 @@ const oldestFirst = (a: SeoFix, b: SeoFix) => a.report_date.localeCompare(b.repo
 
 export async function runAutopilot(now = new Date()): Promise<AutopilotResult> {
   const db = createServiceClient()
-  const out: AutopilotResult = { on: 0, merged: 0, live: 0, undone: 0, held: 0, started: 0, measured: 0, emailed: false, errors: [] }
+  const out: AutopilotResult = { on: 0, merged: 0, live: 0, undone: 0, held: 0, started: 0, measured: 0, checked: 0, emailed: false, errors: [] }
   const attempt = async (label: string, fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -532,7 +534,15 @@ export async function runAutopilot(now = new Date()): Promise<AutopilotResult> {
     })
   }
 
-  // 5. Monday: the week in one email, with the plan to sign off.
+  // 5. Checks that need nobody: is it in Google yet, how many search for it,
+  // does the page show the change. Each at most once a day.
+  await attempt('Checks', async () => {
+    const r = await runJobs(db, today, (kind, fix, detail) => log(db, kind, fix, detail))
+    out.checked = r.checked
+    out.errors.push(...r.errors)
+  })
+
+  // 6. Monday: the week in one email, with the plan to sign off.
   await attempt('Weekly email', async () => {
     out.emailed = await emailWeek(db, sites, now)
   })

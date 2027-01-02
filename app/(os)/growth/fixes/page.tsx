@@ -4,6 +4,7 @@ import { supabaseService } from '@/lib/supabase/service'
 import { syncFixPrStatuses } from '@/lib/growth/fix-pr-status'
 import { LiveFixes } from '@/components/os/growth/LiveFixes'
 import { getSeoFixes, MAX_FIXES_PER_RUN, nextFixPerSite, waitsOnRob, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
+import { jobRunning, notIndexed } from '@/lib/growth/autopilot/jobs'
 import type { Outcome } from '@/lib/growth/autopilot/outcome'
 import { parseBlogChange } from '@/lib/growth/autopilot/rules'
 import AutoSeoPanel from '@/components/os/growth/AutoSeoPanel'
@@ -24,6 +25,7 @@ import {
 import { BUILD_FORM_ID, BuildSelectedBar } from '@/components/os/growth/BuildSelectedBar'
 import GrowthTabs from '@/components/os/growth/GrowthTabs'
 import { HowGrowthWorks } from '@/components/os/growth/GrowthGuide'
+import { AskGoogleCard, CheckingList } from '@/components/os/growth/CheckCards'
 import { MergeButton } from '@/components/os/growth/MergeButton'
 import { prReviewInfo, type PrReviewInfo } from '@/lib/growth/fix-merge'
 import { SiteTickAll } from '@/components/os/growth/SiteTickAll'
@@ -211,7 +213,7 @@ function ReviewCard({ fix, info }: { fix: SeoFix; info: PrReviewInfo | null }) {
             <form action={skip}>
               <PendingButton pendingLabel="Skipping…">Skip</PendingButton>
             </form>
-            <span className="text-xs text-[color:var(--text-3)]">Not a code change. Do what the note says, then tick it off.</span>
+            <span className="text-xs text-[color:var(--text-3)]">Not a code change. Do what it says, then tick it off.</span>
           </>
         ) : null}
       </div>
@@ -344,6 +346,10 @@ export default async function SeoFixesPage({
 
   const by = (statuses: SeoFixStatus[]) => fixes.filter((f) => statuses.includes(f.status))
   const review = fixes.filter(waitsOnRob)
+  // Given back after two weeks: one card for all of them. The rest get a card each.
+  const askGoogle = review.filter((f) => notIndexed(f.auto_job).length > 0)
+  const reviewCards = review.filter((f) => !askGoogle.includes(f))
+  const checking = by(['needs_rob']).filter((f) => jobRunning(f.auto_job))
   const building = by(['building'])
   // Tested and about to go live by themselves, or live and being checked.
   const going = fixes.filter((f) => (f.status === 'pr_open' && !waitsOnRob(f)) || ['deploying', 'reverting'].includes(f.auto_state ?? ''))
@@ -442,7 +448,8 @@ export default async function SeoFixesPage({
             These are waiting on you and stay off the site until you decide.
           </SectionHead>
           <ul className="space-y-3">
-            {review.map((fix) => (
+            {askGoogle.length > 0 ? <AskGoogleCard fixes={askGoogle} /> : null}
+            {reviewCards.map((fix) => (
               <ReviewCard key={fix.id} fix={fix} info={reviewInfo.get(fix.id) ?? null} />
             ))}
           </ul>
@@ -452,6 +459,15 @@ export default async function SeoFixesPage({
           <span className="font-semibold text-[color:var(--text)]">Nothing to review.</span> Anything that needs you appears here by itself.
         </div>
       )}
+
+      {checking.length > 0 ? (
+        <section className="space-y-3">
+          <SectionHead id="checking" title="Checking by itself" count={checking.length}>
+            Nothing for you to do. Each is checked once a day and only comes to you if it gets stuck.
+          </SectionHead>
+          <CheckingList fixes={checking} />
+        </section>
+      ) : null}
 
       {building.length > 0 ? (
         <section className="space-y-3">

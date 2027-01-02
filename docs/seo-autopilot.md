@@ -36,6 +36,20 @@ A Claude routine writes `seo_weekly_plans` each Monday as `proposed`: the review
 
 Posts live in `blog_posts`, so those fixes carry `content_change` instead of a PR. Trailhead OS applies it (each find must match exactly once), keeps the old text in `content_undo` and checks the page in the same way.
 
+## Checks that need nobody
+
+A `needs_rob` fix that carries `auto_job` is a check, not a job for Rob. It shows under **Checking by itself** and the cron works through it once a day (`jobs.ts` is the pure rules, `jobs-run.ts` does the reading). Checks only read, so they run whatever the site's switch says.
+
+| `auto_job` | What happens | When it goes to Rob |
+| --- | --- | --- |
+| `{"kind":"index","paths":["/page"]}` | Asks Search Console (URL Inspection) whether each page is in Google's index, and closes once all are | After 14 days, as one list across all sites. **I've asked Google** starts another 14 days |
+| `{"kind":"volumes","keywords":["..."]}` | Looks up UK search volumes in DataForSEO, within the site's research budget, and writes them to the note | If it cannot run for 14 days |
+| `{"kind":"page_shows","pages":[{"path":"/page","expect":["exact phrase"]}]}` | Reads the live page for the phrases | Missing on two daily checks, or unreadable for 14 days |
+
+Google has no way for an app to request indexing of ordinary pages, which is why a page it ignores still ends with Rob. A malformed `auto_job` counts as waiting on Rob, so nothing is lost.
+
+A "New page for ..." fix is not queued from Research when a fix for the same search, however worded, is already waiting or built. The builder skips one that a page already covers.
+
 ## Following it
 
 `seo_auto_events` logs every step. The cron reports to `cron_runs` as `growth-autopilot`.

@@ -1,4 +1,5 @@
 import { waitsOnRob, type SeoFix } from '@/lib/db/seo-fixes'
+import { notIndexed } from './jobs'
 
 /** When automatic SEO builds and what its weekly email says. Pure and unit tested. */
 
@@ -68,7 +69,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function weeklyEmail(input: {
   sites: Array<{ id: string; name: string; auto_seo: boolean }>
   events: AutoEvent[]
-  waiting: Array<Pick<SeoFix, 'status' | 'title' | 'hold_reason' | 'note' | 'site'>>
+  waiting: Array<Pick<SeoFix, 'status' | 'title' | 'hold_reason' | 'note' | 'site' | 'auto_job'>>
   plan: { headline: string; status: string; items: number } | null
   url: string
 }): { subject: string; lines: string[] } {
@@ -95,7 +96,10 @@ export function weeklyEmail(input: {
   for (const e of events.filter((x) => x.kind === 'undone')) lines.push(`Undone: ${e.detail}`)
   if (waiting.length) {
     lines.push(`${plural(waiting.length, 'item')} ${waiting.length === 1 ? 'needs' : 'need'} you: ${url}/growth/fixes`)
-    for (const w of waiting.slice(0, 8)) lines.push(`${w.site?.name}: ${w.title}${w.hold_reason ? ` (${w.hold_reason})` : ''}`)
+    // Pages Google has not picked up come as one line, not one each.
+    const pages = waiting.flatMap((w) => notIndexed(w.auto_job).map((p) => `${w.site?.name} ${p}`))
+    if (pages.length) lines.push(`Ask Google to index: ${pages.join(', ')}`)
+    for (const w of waiting.filter((x) => notIndexed(x.auto_job).length === 0).slice(0, 8)) lines.push(`${w.site?.name}: ${w.title}${w.hold_reason ? ` (${w.hold_reason})` : ''}`)
   }
   const live = count('live')
   return { subject: plan?.status === 'proposed' ? `SEO week: ${live} live, plan to sign off` : `SEO week: ${live} live`, lines }
