@@ -3,9 +3,18 @@
 // The app cost post in blog_posts carries the same prices as text and has to be
 // changed alongside this file.
 
+import { brandBookingUrl } from '@/lib/booking/types'
+import { appOrigin } from '@/lib/site'
+
 export const AI_AUTOMATION_PATH = '/studio/ai-automation'
 
-/** Where every AI automation button lands. */
+/**
+ * The free 20-minute call on Rob's booking page (Settings > Booking page). A
+ * brand link, so renaming the call in the OS never breaks the buttons.
+ */
+export const AI_BOOK_CALL_URL = brandBookingUrl(appOrigin(), 'rob', 'studio')
+
+/** For anyone who would rather send a message than book. */
 export const AI_REVIEW_CONTACT_PATH = '/contact?track=studio&offer=ai-review'
 
 /** The contact form option an AI automation enquiry arrives under. */

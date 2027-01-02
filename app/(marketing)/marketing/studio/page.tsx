@@ -16,8 +16,8 @@ import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { absoluteUrl, buildMetadata } from '@/lib/seo'
 import {
   AI_AUTOMATION_PATH,
+  AI_BOOK_CALL_URL,
   AI_OFFER,
-  AI_REVIEW_CONTACT_PATH,
   CUSTOM_PLATFORM_FROM,
   offerPrice,
   pounds,
@@ -523,12 +523,9 @@ export default async function StudioPage() {
                 See AI automation
                 <PlanIcon name="right" />
               </Link>
-              <Link
-                href={buildMarketingHref(AI_REVIEW_CONTACT_PATH, isLocalhost)}
-                className="flash-ghost justify-center"
-              >
+              <a href={AI_BOOK_CALL_URL} className="flash-ghost justify-center">
                 Book a free call
-              </Link>
+              </a>
             </div>
           </div>
         </div>

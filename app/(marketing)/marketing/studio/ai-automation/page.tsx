@@ -10,6 +10,7 @@ import {
 } from '@/components/JsonLd'
 import {
   AI_AUTOMATION_PATH,
+  AI_BOOK_CALL_URL,
   AI_OFFER,
   AI_OFFER_TIERS,
   AI_REVIEW_CONTACT_PATH,
@@ -189,10 +190,10 @@ export default async function AiAutomationPage() {
               them running. Fixed price, first one live in two weeks.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link href={contactHref} className="flash justify-center">
+              <a href={AI_BOOK_CALL_URL} className="flash justify-center">
                 Book a free 20-minute call
                 <PlanIcon name="right" />
-              </Link>
+              </a>
               <Link href="#prices" className="flash-ghost justify-center">
                 See prices
               </Link>
@@ -330,10 +331,10 @@ export default async function AiAutomationPage() {
               </p>
             </div>
 
-            <Link href={contactHref} className="flash mt-8">
+            <a href={AI_BOOK_CALL_URL} className="flash mt-8">
               Book a free 20-minute call
               <PlanIcon name="right" />
-            </Link>
+            </a>
           </div>
         </div>
       </Reveal>
@@ -467,9 +468,12 @@ export default async function AiAutomationPage() {
               can be automated and what it would cost.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link href={contactHref} className="flash justify-center">
+              <a href={AI_BOOK_CALL_URL} className="flash justify-center">
                 Book a free 20-minute call
                 <PlanIcon name="right" />
+              </a>
+              <Link href={contactHref} className="flash-ghost justify-center">
+                Send a message
               </Link>
               <a href="tel:+447346808412" className="flash-ghost justify-center">
                 Call 07346 808412
