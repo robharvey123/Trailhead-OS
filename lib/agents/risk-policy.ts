@@ -6,6 +6,7 @@ export const RISKS: readonly Risk[] = ['low', 'outbound', 'money']
 const ACTION_RISK: Record<string, Risk> = {
   // low: internal, reversible, no third party touched
   create_task: 'low', add_note: 'low', create_contact: 'low', update_contact: 'low',
+  update_task: 'low', update_account: 'low', resolve_meeting_action: 'low',
   create_account: 'low', log_call_outcome: 'low', log_time: 'low',
   draft_email: 'low', draft_document: 'low', research_brief: 'low',
   // outbound: reaches another person or goes public

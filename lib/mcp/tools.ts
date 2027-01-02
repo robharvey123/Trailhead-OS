@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { booksTools } from '@/lib/mcp/books-tools'
 import { agentTools } from '@/lib/mcp/agent-tools'
+import { meetingTools } from '@/lib/mcp/meeting-tools'
 import { getCoworkBriefing } from '@/lib/cowork-briefing'
 import {
   bulkCreateEngagementTasks,
@@ -1957,4 +1958,5 @@ export const tools: McpTool[] = [
   listQueueTool,
   ...booksTools,
   ...agentTools,
+  ...meetingTools,
 ]

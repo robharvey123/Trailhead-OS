@@ -20,6 +20,12 @@ on the Cowork REST API (`Authorization: Bearer {COWORK_API_KEY}`).
 5. Finish with `agent_run_finish` and record the week's metrics with
    `agent_metric_record`.
 
+## Meetings and leads
+
+- `list_meetings`, `get_meeting`: notes, attendees and actions. `has_notes: false` means the call was not recorded or its notes have not arrived.
+- `resolve_meeting_action`: after creating a task for a meeting action, pass its `task_id` so the meeting page stops offering it.
+- `list_leads`: the Leads inbox, read only. A person approves or dismisses leads in the UI.
+
 ## The command centre
 
 `/agents/command` shows the newest brief from the `chief-of-staff` agent beside
