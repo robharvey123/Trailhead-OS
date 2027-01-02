@@ -16,6 +16,8 @@ import SiteSearchInsights from '@/components/os/growth/SiteSearchInsights'
 import { getQueryPageRows } from '@/lib/db/search-performance'
 import { getSiteFixes } from '@/lib/db/seo-fixes'
 import { SearchTerms } from '@/components/os/growth/GrowthGuide'
+import { AutoSeoSwitch } from '@/components/os/growth/AutoSeoSwitch'
+import { setAutoSeoAction } from '../fixes/actions'
 import SiteFixes from '@/components/os/growth/SiteFixes'
 import ClientReportCard from '@/components/os/growth/ClientReportCard'
 import SiteGoals from '@/components/os/growth/SiteGoals'
@@ -227,6 +229,18 @@ export default async function GrowthSitePage({
       <SiteGoals progress={goalProgress} goals={goalRows} saveAction={saveGoals} />
 
       <SearchTerms />
+
+      <section className="os-card flex flex-wrap items-center justify-between gap-3 p-5">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-[color:var(--text)]">Automatic SEO</h2>
+          <p className="text-sm text-[color:var(--text-2)]">
+            {site.auto_seo
+              ? 'Fixes are built, tested, put live and checked for you, and undone if they break the page.'
+              : 'Nothing is built or goes live on this site until you press a button.'}
+          </p>
+        </div>
+        <AutoSeoSwitch on={Boolean(site.auto_seo)} siteName={site.name} action={setAutoSeoAction.bind(null, site.id, !site.auto_seo, `/growth/${site.id}`)} />
+      </section>
 
       <SiteFixes fixes={fixes} />
 

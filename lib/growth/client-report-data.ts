@@ -23,6 +23,8 @@ export interface ReportFix {
   title: string
   status: string
   updated_at: string
+  /** When it went live. updated_at also moves when its results are measured later. */
+  live_at?: string | null
 }
 
 export interface ClientReportInput {
@@ -179,8 +181,8 @@ export function buildClientReport(input: ClientReportInput): ClientReport {
     })),
     climbing: moved.up.map((m) => ({ search: m.key, from: m.prior.position ?? 0, to: m.current.position ?? 0 })),
     done: input.fixes
-      .filter((f) => f.status === 'merged' && f.updated_at >= since90Iso)
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .filter((f) => f.status === 'merged' && (f.live_at ?? f.updated_at) >= since90Iso)
+      .sort((a, b) => (b.live_at ?? b.updated_at).localeCompare(a.live_at ?? a.updated_at))
       .slice(0, 8)
       .map((f) => f.title),
     next: input.fixes

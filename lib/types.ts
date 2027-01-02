@@ -1832,6 +1832,9 @@ export interface SeoSite {
   last_crawl_at: string | null
   crawl_task_id: string | null
   monthly_ads_budget: number | null
+  /** Automatic SEO switch. Off for every new site. */
+  auto_seo?: boolean
+  auto_seo_changed_at?: string | null
   created_at: string
   updated_at: string
 }

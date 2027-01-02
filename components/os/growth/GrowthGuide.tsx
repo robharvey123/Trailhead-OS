@@ -7,15 +7,17 @@
 const STEPS = [
   { time: '05:00', title: 'Google data comes in', body: 'Search Console numbers for every site are copied into the OS overnight. Google runs about 2 days behind.' },
   { time: '07:41', title: 'The daily report picks fixes', body: 'Claude reads the numbers and adds up to 3 fixes per site to the Fixes tab, most valuable first.' },
-  { time: '08:52', title: 'Claude Code builds them', body: "One fix per site is built as a pull request (PR) on that site's code. To catch a site up, tick several fixes and build them at once, one PR each." },
-  { time: 'You', title: 'You decide', body: 'Check the PR and its preview, then press Merge on the Fixes page (or merge on GitHub) and the change goes live. Close it and nothing changes. Fixes that are not code land under Needs you.' },
+  { time: 'All day', title: 'Claude Code builds and tests them', body: 'Each fix becomes its own pull request (PR) with its tests run. With automatic SEO on, the whole queue is worked through. With it off, a site waits for you to press Build.' },
+  { time: 'Then', title: 'It goes live and is checked', body: 'With automatic SEO on, a fix that passes its tests goes live and the page is checked. If the page breaks, the change is undone. Prices, customer claims and anything beyond marketing pages wait for you.' },
+  { time: '28 days', title: 'Results are measured', body: 'Each change is compared with the 28 days before it. One that did nothing gets a second try. One that hurt the page is undone.' },
+  { time: 'Monday', title: 'You sign off the plan', body: 'A weekly review says what worked and recommends what to do next on each site. Nothing in it is built until you sign it off on the Weekly plan tab.' },
 ]
 
 export function HowGrowthWorks({ open = false }: { open?: boolean }) {
   return (
     <details className="os-card p-5" open={open}>
       <summary className="cursor-pointer text-sm font-semibold text-[color:var(--text)]">How Growth works</summary>
-      <ol className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+      <ol className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
         {STEPS.map((s, i) => (
           <li key={s.title} className="rounded-card border border-[color:var(--border)] p-4">
             <p className="text-xs font-semibold text-[color:var(--accent-strong)]">

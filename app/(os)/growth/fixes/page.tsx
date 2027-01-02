@@ -3,7 +3,11 @@ import { createClient } from '@/lib/supabase/server'
 import { supabaseService } from '@/lib/supabase/service'
 import { syncFixPrStatuses } from '@/lib/growth/fix-pr-status'
 import { LiveFixes } from '@/components/os/growth/LiveFixes'
-import { getSeoFixes, MAX_FIXES_PER_RUN, nextFixPerSite, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
+import { getSeoFixes, MAX_FIXES_PER_RUN, nextFixPerSite, waitsOnRob, type SeoFix, type SeoFixStatus } from '@/lib/db/seo-fixes'
+import type { Outcome } from '@/lib/growth/autopilot/outcome'
+import { parseBlogChange } from '@/lib/growth/autopilot/rules'
+import AutoSeoPanel from '@/components/os/growth/AutoSeoPanel'
+import { getSeoSites } from '@/lib/db/growth'
 import { PendingButton } from '@/components/growth/PendingButton'
 import PageHeader from '@/components/ui/PageHeader'
 import { fixRoutineConfigured } from '@/lib/growth/fix-routine'
@@ -13,6 +17,7 @@ import {
   buildSeoFixNowAction,
   markSeoFixDoneAction,
   mergeSeoFixAction,
+  publishBlogFixAction,
   reopenSeoFixAction,
   skipSeoFixAction,
 } from './actions'
@@ -34,6 +39,7 @@ const STATUS_LABEL: Record<SeoFixStatus, string> = {
   merged: 'Live',
   closed: 'Rejected',
   skipped: 'Skipped',
+  reverted: 'Undone',
 }
 
 const STATUS_CLASS: Record<SeoFixStatus, string> = {
@@ -44,12 +50,20 @@ const STATUS_CLASS: Record<SeoFixStatus, string> = {
   merged: 'border-transparent bg-[var(--emerald-dim)] text-[var(--emerald-strong)]',
   closed: 'border-[color:var(--border)] text-[color:var(--text-3)]',
   skipped: 'border-[color:var(--border)] text-[color:var(--text-3)]',
+  reverted: 'border-transparent bg-[var(--amber-dim)] text-[var(--amber-strong)]',
 }
 
 const FACT_CLASS: Record<FixFact['tone'], string> = {
   good: 'bg-[var(--emerald-dim)] text-[var(--emerald-strong)]',
   neutral: 'bg-[var(--surface-2)] text-[color:var(--text-2)]',
   warn: 'bg-[var(--amber-dim)] text-[var(--amber-strong)]',
+}
+
+const OUTCOME: Partial<Record<Outcome, { label: string; className: string }>> = {
+  improved: { label: 'Helped', className: 'bg-[var(--emerald-dim)] text-[var(--emerald-strong)]' },
+  no_change: { label: 'No difference', className: 'bg-[var(--surface-2)] text-[color:var(--text-2)]' },
+  worse: { label: 'Hurt', className: 'bg-[var(--red-dim)] text-[var(--red-strong)]' },
+  no_data: { label: 'Too few searches to tell', className: 'bg-[var(--surface-2)] text-[color:var(--text-3)]' },
 }
 
 const shortDate = (iso: string) =>
@@ -106,18 +120,45 @@ function FixSummary({ fix, showSite = false }: { fix: SeoFix; showSite?: boolean
   )
 }
 
+/** The exact wording a blog edit changes, before and after. */
+function BlogEdit({ change }: { change: NonNullable<ReturnType<typeof parseBlogChange>> }) {
+  const rows = [
+    ...(change.set.title ? [{ was: 'New title', now: change.set.title }] : []),
+    ...(change.set.excerpt ? [{ was: 'New summary', now: change.set.excerpt }] : []),
+    ...change.replace.map((r) => ({ was: r.find, now: r.with })),
+  ]
+  return (
+    <dl className="mt-3 space-y-2 rounded-card bg-[var(--surface)] p-3 text-sm">
+      {rows.map((r, i) => (
+        <div key={i}>
+          <dt className="whitespace-pre-wrap text-xs text-[color:var(--text-3)]">{r.was}</dt>
+          <dd className="whitespace-pre-wrap text-[color:var(--text)]">{r.now}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** A fix waiting on Rob: a PR to review, or a job only he can do. */
 function ReviewCard({ fix, info }: { fix: SeoFix; info: PrReviewInfo | null }) {
   const skip = skipSeoFixAction.bind(null, fix.id)
   const done = markSeoFixDoneAction.bind(null, fix.id)
   const merge = mergeSeoFixAction.bind(null, fix.id)
   const canMerge = Boolean(info && !info.blocker)
+  const blog = fix.status === 'pr_open' && !fix.pr_url ? parseBlogChange(fix.content_change) : null
+  const publish = publishBlogFixAction.bind(null, fix.id)
   return (
     <li className="os-card border-l-4 border-l-[color:var(--accent)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <FixSummary fix={fix} showSite />
         <StatusPill status={fix.status} />
       </div>
+      {fix.hold_reason ? (
+        <p className="mt-3 rounded-card bg-[var(--amber-dim)] px-3 py-2 text-sm text-[color:var(--text)]">
+          <span className="font-semibold">Why it waited for you:</span> {fix.hold_reason}
+        </p>
+      ) : null}
+      {blog ? <BlogEdit change={blog} /> : null}
       {fix.note ? (
         <p className="mt-3 rounded-card bg-[var(--amber-dim)] px-3 py-2 text-sm text-[color:var(--text)]">
           <span className="font-semibold">Note:</span> {fix.note}
@@ -150,6 +191,16 @@ function ReviewCard({ fix, info }: { fix: SeoFix; info: PrReviewInfo | null }) {
             {info?.blocker ? (
               <p className="w-full rounded-card bg-[var(--red-dim)] px-3 py-2 text-sm text-[var(--red-strong)]">{info.blocker}</p>
             ) : null}
+          </>
+        ) : null}
+        {blog ? (
+          <>
+            <form action={publish}>
+              <PendingButton variant="primary" pendingLabel="Publishing…">Publish</PendingButton>
+            </form>
+            <form action={skip}>
+              <PendingButton pendingLabel="Skipping…">Skip</PendingButton>
+            </form>
           </>
         ) : null}
         {fix.status === 'needs_rob' ? (
@@ -191,6 +242,7 @@ function QueueRow({ fix, canBuild }: { fix: SeoFix; canBuild: boolean }) {
       <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <FixSummary fix={fix} />
+          {fix.not_before ? <p className="mt-2 text-xs text-[color:var(--text-3)]">Planned for {shortDate(fix.not_before)}. Automatic SEO leaves it until then.</p> : null}
           {fix.requested_at ? (
             <p className="mt-2 text-xs text-[color:var(--accent-strong)]">
               Build requested {new Date(fix.requested_at).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' })}
@@ -226,12 +278,19 @@ function QueueRow({ fix, canBuild }: { fix: SeoFix; canBuild: boolean }) {
 
 /** A finished fix: one line, with its PR and, if skipped, Queue again. */
 function DoneRow({ fix }: { fix: SeoFix }) {
+  const outcome = fix.outcome ? OUTCOME[fix.outcome] : undefined
   const reopen = reopenSeoFixAction.bind(null, fix.id)
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
       <StatusPill status={fix.status} />
       <span className="text-xs font-medium text-[color:var(--text-2)]">{fix.site?.name ?? 'Unknown site'}</span>
       <span className="min-w-0 flex-1 truncate text-[color:var(--text)]">{fix.title}</span>
+      {outcome ? (
+        <span title={fix.outcome_detail ?? undefined} className={`rounded-chip px-2 py-0.5 text-xs font-medium ${outcome.className}`}>
+          {outcome.label}
+          {fix.outcome_final ? '' : ' so far'}
+        </span>
+      ) : null}
       {fix.pr_url ? (
         <a href={fix.pr_url} target="_blank" rel="noreferrer" className="text-xs text-[color:var(--accent-strong)] underline">
           PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
@@ -244,6 +303,8 @@ function DoneRow({ fix }: { fix: SeoFix }) {
           </PendingButton>
         </form>
       ) : null}
+      {outcome && fix.outcome_detail ? <p className="w-full text-xs text-[color:var(--text-3)]">{fix.outcome_detail}</p> : null}
+      {fix.status === 'reverted' && fix.note ? <p className="w-full text-xs text-[color:var(--text-3)]">{fix.note}</p> : null}
     </li>
   )
 }
@@ -272,7 +333,7 @@ export default async function SeoFixesPage({
 }) {
   const resolved = searchParams ? await searchParams : undefined
   const supabase = await createClient()
-  const fixes = await getSeoFixes(supabase).catch(() => [])
+  const [fixes, allSites] = await Promise.all([getSeoFixes(supabase).catch(() => []), getSeoSites(supabase).catch(() => [])])
   // Ask GitHub about fixes still waiting as PRs once the page is sent. A merge
   // it finds updates seo_fixes, and LiveFixes re-renders the page by itself.
   if (fixes.some((f) => f.status === 'pr_open' && f.pr_url)) {
@@ -282,10 +343,12 @@ export default async function SeoFixesPage({
   const buildable = nextFixPerSite(fixes).length
 
   const by = (statuses: SeoFixStatus[]) => fixes.filter((f) => statuses.includes(f.status))
-  const review = by(['pr_open', 'needs_rob'])
+  const review = fixes.filter(waitsOnRob)
   const building = by(['building'])
+  // Tested and about to go live by themselves, or live and being checked.
+  const going = fixes.filter((f) => (f.status === 'pr_open' && !waitsOnRob(f)) || ['deploying', 'reverting'].includes(f.auto_state ?? ''))
   const queued = by(['open'])
-  const finished = by(['merged', 'closed', 'skipped'])
+  const finished = by(['merged', 'closed', 'skipped', 'reverted']).filter((f) => !going.includes(f))
   const live = finished.filter((f) => f.status === 'merged').length
   // Ask GitHub about each PR waiting for review (up to 10), for the preview
   // link and whether Merge can be offered. Never blocks the page on failure.
@@ -310,8 +373,8 @@ export default async function SeoFixesPage({
     .sort((a, b) => b.fixes.length - a.fixes.length || a.name.localeCompare(b.name))
 
   const pipeline = [
-    { href: '#to-build', step: 1, label: 'To build', value: queued.length, hint: 'Pick what Claude Code makes next' },
-    { href: '#being-built', step: 2, label: 'Being built', value: building.length, hint: 'Claude Code is on it' },
+    { href: '#to-build', step: 1, label: 'To build', value: queued.length, hint: 'Built by themselves where automatic SEO is on' },
+    { href: '#being-built', step: 2, label: 'Being built or going live', value: building.length + going.length, hint: 'Claude Code is on it' },
     { href: '#your-review', step: 3, label: 'Your review', value: review.length, hint: review.length > 0 ? 'Waiting on you' : 'Nothing waiting', alert: review.length > 0 },
     { href: '#finished', step: 4, label: 'Live on the site', value: live, hint: 'Merged and done' },
   ]
@@ -321,7 +384,7 @@ export default async function SeoFixesPage({
       <PageHeader
         eyebrow="Growth"
         title="Fixes"
-        description="Changes that should lift each site in Google. Claude Code makes them, you approve them. Nothing goes live until you merge."
+        description="Changes that should lift each site in Google. Where automatic SEO is on they go live by themselves. Everywhere else, nothing goes live until you merge."
         tabs={<GrowthTabs active="/growth/fixes" waiting={review.length} />}
         actions={
           canBuild && buildable > 0 ? (
@@ -365,16 +428,18 @@ export default async function SeoFixesPage({
         <LiveFixes />
       </div>
 
+      <AutoSeoPanel sites={allSites.filter((s) => s.gsc_property)} returnTo="/growth/fixes" />
+
       {!canBuild ? (
         <div className="rounded-card border border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text-2)]">
-          Build now is off until the fix builder is connected: add SEO_FIX_ROUTINE_ID and SEO_FIX_ROUTINE_TOKEN in Vercel. Fixes still build at 08:52 each morning.
+          Build now is off until the fix builder is connected: add SEO_FIX_ROUTINE_ID and SEO_FIX_ROUTINE_TOKEN in Vercel.
         </div>
       ) : null}
 
       {review.length > 0 ? (
         <section className="space-y-3">
           <SectionHead id="your-review" title="Your review" count={review.length}>
-            These are waiting on you. Nothing goes live until you merge.
+            These are waiting on you and stay off the site until you decide.
           </SectionHead>
           <ul className="space-y-3">
             {review.map((fix) => (
@@ -384,14 +449,14 @@ export default async function SeoFixesPage({
         </section>
       ) : (
         <div id="your-review" className="scroll-mt-4 rounded-card border border-dashed border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text-2)]">
-          <span className="font-semibold text-[color:var(--text)]">Nothing to review.</span> New PRs appear here by themselves as Claude Code finishes them.
+          <span className="font-semibold text-[color:var(--text)]">Nothing to review.</span> Anything that needs you appears here by itself.
         </div>
       )}
 
       {building.length > 0 ? (
         <section className="space-y-3">
           <SectionHead id="being-built" title="Being built" count={building.length}>
-            Claude Code is making these now. Each moves to Your review when its PR is ready.
+            Claude Code is making and testing these now.
           </SectionHead>
           <ul className="os-card divide-y divide-[color:var(--border)] p-0">
             {building.map((fix) => (
@@ -412,9 +477,33 @@ export default async function SeoFixesPage({
         <span id="being-built" />
       )}
 
+      {going.length > 0 ? (
+        <section className="space-y-3">
+          <SectionHead id="going-live" title="Going live" count={going.length}>
+            One change per site at a time. Each page is checked once it is live, and the change is undone if the page breaks.
+          </SectionHead>
+          <ul className="os-card divide-y divide-[color:var(--border)] p-0">
+            {going.map((fix) => (
+              <li key={fix.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+                <span className="text-xs font-medium text-[color:var(--text-2)]">{fix.site?.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[color:var(--text)]">{fix.title}</span>
+                <span className="text-xs text-[color:var(--text-3)]">
+                  {fix.auto_state === 'deploying' ? 'Checking the live page' : fix.auto_state === 'reverting' ? 'Being undone' : 'Waiting its turn'}
+                </span>
+                {fix.pr_url ? (
+                  <a href={fix.pr_url} target="_blank" rel="noreferrer" className="text-xs text-[color:var(--accent-strong)] underline">
+                    PR{fix.pr_number ? ` #${fix.pr_number}` : ''}
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="space-y-3">
         <SectionHead id="to-build" title="To build" count={queued.length}>
-          Each morning at 08:52 Claude Code builds the top fix for each site. To catch a site up, tick as many as you like and press Build: each becomes its own PR.
+          Sites with automatic SEO on work through their list by themselves. For the others, tick as many as you like and press Build: each becomes its own PR.
         </SectionHead>
         {canBuild && queued.length > 0 ? <BuildSelectedBar action={buildSelectedFixesAction} max={MAX_FIXES_PER_RUN} /> : null}
         {sites.length === 0 ? (

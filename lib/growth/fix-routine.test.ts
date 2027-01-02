@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILD_NOW_RULES, buildRequestText, fireFixRoutine, fixRoutineConfigured } from './fix-routine'
+import { AUTO_RULES, BUILD_NOW_RULES, RECORD_RULES, buildRequestText, fireFixRoutine, fixRoutineConfigured } from './fix-routine'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -10,7 +10,7 @@ describe('fix routine trigger', () => {
   it('starts with BUILD NOW, then the rules, then one fix line per id', () => {
     const lines = buildRequestText(['a', 'b']).split('\n')
     expect(lines[0]).toBe('BUILD NOW')
-    expect(lines.slice(1, -2)).toEqual(BUILD_NOW_RULES)
+    expect(lines.slice(1, -2)).toEqual([...BUILD_NOW_RULES, ...RECORD_RULES])
     expect(lines.slice(-2)).toEqual(['fix a', 'fix b'])
   })
 
@@ -19,6 +19,14 @@ describe('fix routine trigger', () => {
     expect(text).toContain('one fix, one branch, one PR')
     expect(text).toContain('does not apply to this run')
     expect(text).toContain('Never merge.')
+    expect(text).not.toMatch(/\u2014/)
+  })
+
+  it('sends the automatic rules for an automatic run, and still never merges', () => {
+    const text = buildRequestText(['a'], true)
+    expect(text.split('\n').slice(1, -1)).toEqual([...AUTO_RULES, ...RECORD_RULES])
+    expect(text).toContain('Never merge.')
+    expect(text).not.toContain('Rob picked these fixes himself')
     expect(text).not.toMatch(/\u2014/)
   })
 
