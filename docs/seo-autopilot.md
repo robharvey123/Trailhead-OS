@@ -50,6 +50,17 @@ Google has no way for an app to request indexing of ordinary pages, which is why
 
 A "New page for ..." fix is not queued from Research when a fix for the same search, however worded, is already waiting or built. The builder skips one that a page already covers.
 
+## The agent
+
+Automatic SEO is the `seo` agent on /agents (`agent.ts` is pure, `agent-run.ts` reads and writes).
+
+- **Runs**: a pass is recorded when it did something, had a fault or was queued by hand. The same fault is one entry a day. The daily report and the weekly review record their own runs.
+- **Queue run**: picked up by the next pass, within 10 minutes.
+- **Pause**, **Pause all**, or a permission level below Auto low risk: nothing new is built, merged, measured, checked or emailed on any site. Changes already going live are still checked and undone if they break the page. Not being able to read the agent counts as paused. The buttons on /growth/fixes still work.
+- The scorecard counts changes live, changes undone and pages improved from `seo_auto_events`.
+
+The site switches in Growth still decide which sites it may touch.
+
 ## Following it
 
 `seo_auto_events` logs every step. The cron reports to `cron_runs` as `growth-autopilot`.

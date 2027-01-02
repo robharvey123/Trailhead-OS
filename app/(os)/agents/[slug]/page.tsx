@@ -19,6 +19,7 @@ import { agentsPageContext, runControlsContext } from '@/lib/agents/page'
 import { splitRunRequests } from '@/lib/agents/run-controls'
 import { agentCostSince, getAgent, getScorecard, listApprovers, listRunRequests, listRuns } from '@/lib/agents/service'
 import type { AgentRunRequest, RunRequestStatus } from '@/lib/agents/types'
+import { SEO_AGENT_SLUG } from '@/lib/growth/autopilot/agent'
 import { CoworkApiError } from '@/lib/cowork-api'
 
 export const metadata = { title: 'Agent' }
@@ -114,6 +115,18 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ sl
           {pending ? <Link href={`/agents/approvals?agent=${agent.slug}`}>{pending} waiting</Link> : '0'}
         </Field>
       </section>
+
+      {agent.slug === SEO_AGENT_SLUG ? (
+        <section className="os-card space-y-3 p-4">
+          <p className="text-sm text-[var(--text-2)]">
+            It looks for work every 10 minutes, and a run is listed here only when it did something. Pause stops it on every site. Anything already going live is still checked, and undone if it breaks.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/growth/fixes" className="btn btn-secondary btn-sm no-underline">Fixes and site switches</Link>
+            <Link href="/growth/plan" className="btn btn-secondary btn-sm no-underline">Weekly plan</Link>
+          </div>
+        </section>
+      ) : null}
 
       <section className="space-y-2">
         <h2 className="os-label">This week</h2>

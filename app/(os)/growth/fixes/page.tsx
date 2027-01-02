@@ -7,6 +7,8 @@ import { getSeoFixes, MAX_FIXES_PER_RUN, nextFixPerSite, waitsOnRob, type SeoFix
 import { jobRunning, notIndexed } from '@/lib/growth/autopilot/jobs'
 import type { Outcome } from '@/lib/growth/autopilot/outcome'
 import { parseBlogChange } from '@/lib/growth/autopilot/rules'
+import { getAgentStatus } from '@/lib/agents/service'
+import { SEO_AGENT_SLUG, standingStill } from '@/lib/growth/autopilot/agent'
 import AutoSeoPanel from '@/components/os/growth/AutoSeoPanel'
 import { getSeoSites } from '@/lib/db/growth'
 import { PendingButton } from '@/components/growth/PendingButton'
@@ -335,7 +337,11 @@ export default async function SeoFixesPage({
 }) {
   const resolved = searchParams ? await searchParams : undefined
   const supabase = await createClient()
-  const [fixes, allSites] = await Promise.all([getSeoFixes(supabase).catch(() => []), getSeoSites(supabase).catch(() => [])])
+  const [fixes, allSites, seoAgent] = await Promise.all([
+    getSeoFixes(supabase).catch(() => []),
+    getSeoSites(supabase).catch(() => []),
+    getAgentStatus(supabase, SEO_AGENT_SLUG).catch(() => null),
+  ])
   // Ask GitHub about fixes still waiting as PRs once the page is sent. A merge
   // it finds updates seo_fixes, and LiveFixes re-renders the page by itself.
   if (fixes.some((f) => f.status === 'pr_open' && f.pr_url)) {
@@ -434,7 +440,7 @@ export default async function SeoFixesPage({
         <LiveFixes />
       </div>
 
-      <AutoSeoPanel sites={allSites.filter((s) => s.gsc_property)} returnTo="/growth/fixes" />
+      <AutoSeoPanel sites={allSites.filter((s) => s.gsc_property)} returnTo="/growth/fixes" stopped={seoAgent ? standingStill(seoAgent) : null} />
 
       {!canBuild ? (
         <div className="rounded-card border border-[color:var(--border)] px-4 py-3 text-sm text-[color:var(--text-2)]">
