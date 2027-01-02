@@ -13,6 +13,7 @@ const STATIC_ROUTES: {
   { path: '/', changeFrequency: 'weekly', priority: 1.0 },
   { path: '/consulting', changeFrequency: 'monthly', priority: 0.9 },
   { path: '/studio', changeFrequency: 'monthly', priority: 0.9 },
+  { path: '/studio/ai-automation', changeFrequency: 'monthly', priority: 0.9 },
   // Retired paths (/web-app-design, /products, /engineer-os, /mvp-cricket,
   // /bright-fire, /labs/mvp-predictor) 301 in middleware.ts and must NOT be listed here. A
   // sitemap advertising redirects is a crawl-budget leak.

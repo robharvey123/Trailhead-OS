@@ -8,6 +8,7 @@ import { getPublishedBlogPosts } from '@/lib/db/blog-posts'
 import { createClient } from '@/lib/supabase/server'
 import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { buildMetadata } from '@/lib/seo'
+import { AI_OFFER, pounds } from '@/lib/marketing/ai-automation-offer'
 
 export const metadata: Metadata = buildMetadata({
   // Brand first: the homepage ranks for "Trailhead Holdings", and leading with
@@ -58,12 +59,12 @@ const doors = [
     title:
       'You are running the business on spreadsheets, WhatsApp and someone’s memory.',
     description:
-      'Bespoke software for companies that have outgrown their tooling, built and maintained by the person who scoped it.',
+      'We come in, find the jobs eating your week and automate them with AI.',
     points: [
-      'Internal tools, client portals and operational dashboards',
-      'Offline-capable field apps for teams working without signal',
-      'Full product builds taken from idea through to billing customers',
-      'Rebuilds of ageing sites for speed, search and maintainability',
+      `AI automation from ${pounds(AI_OFFER.firstAutomation.price)}, first one live in two weeks`,
+      `Business apps from ${pounds(AI_OFFER.businessApp.price)} that replace the spreadsheets`,
+      'Field apps that work without signal',
+      'Websites built for speed and search',
     ],
     href: '/studio',
     cta: 'Explore Trailhead Studio',

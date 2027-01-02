@@ -32,6 +32,8 @@ const METADATA_IMAGE_PATTERN =
 const marketingPermanentRedirects: Record<string, string> = {
   '/web-app-design': '/studio',
   '/products': '/labs',
+  // Short address for calls, cards and social.
+  '/ai-automation': '/studio/ai-automation',
   // Products with their own live marketing domains no longer get a second
   // page here: duplicate content splits whatever authority they earn.
   '/engineer-os': 'https://engineeros.uk',
