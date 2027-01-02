@@ -111,7 +111,7 @@ export async function addToFixesAction(siteId: string, source: 'research' | 'com
     const r = await queueKeywordFixes(siteId, picked.map(fixFromKeyword), source)
     revalidatePath('/growth/research')
     revalidatePath('/growth/fixes')
-    const dup = r.duplicates > 0 ? ` ${r.duplicates} were already waiting.` : ''
+    const dup = r.duplicates > 0 ? ` ${r.duplicates} were already covered by a fix.` : ''
     back(siteId, 'notice', `${r.added} added to Fixes.${dup} Claude Code builds them from the Fixes tab.`, '', hash)
   } catch (err) {
     if (isRedirect(err)) throw err

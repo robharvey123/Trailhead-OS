@@ -13,6 +13,7 @@ import {
 } from '@/lib/growth/labs'
 import { addCompetitor, pullCompetitorKeywords } from '@/lib/growth/competitors'
 import { apiBudgetExhausted, recordApiSpend } from '@/lib/growth/enrich'
+import { newPageKey } from '@/lib/growth/autopilot/jobs'
 import {
   KEYWORD_LOOKUP_LIMITS,
   MAX_COMPETITORS,
@@ -264,17 +265,25 @@ export async function queueKeywordFixes(
       .filter((f) => ['open', 'building', 'pr_open', 'needs_rob'].includes(f.status as string))
       .map((f) => f.title as string)
   )
+  // One page per search, however it is worded, including pages already built.
+  const pages = new Set(
+    (existing ?? [])
+      .filter((f) => ['open', 'building', 'pr_open', 'needs_rob', 'merged'].includes(f.status as string))
+      .flatMap((f) => newPageKey(f.title as string) ?? [])
+  )
   let rank = (existing ?? [])
     .filter((f) => f.report_date === today)
     .reduce((max, f) => Math.max(max, Number(f.rank)), 0)
   const rows = []
   let duplicates = 0
   for (const d of drafts) {
-    if (waiting.has(d.title)) {
+    const page = newPageKey(d.title)
+    if (waiting.has(d.title) || (page && pages.has(page))) {
       duplicates++
       continue
     }
     waiting.add(d.title)
+    if (page) pages.add(page)
     rank += 1
     rows.push({
       site_id: siteId,

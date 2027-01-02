@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { jobRunning } from '@/lib/growth/autopilot/jobs'
 import type { Outcome } from '@/lib/growth/autopilot/outcome'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
@@ -27,6 +28,7 @@ export interface SeoFix {
   hold_reason?: string | null
   auto_state?: 'merging' | 'deploying' | 'live' | 'reverting' | 'reverted' | null
   content_change?: unknown
+  auto_job?: unknown
   live_at?: string | null
   outcome?: Outcome | null
   outcome_detail?: string | null
@@ -34,9 +36,12 @@ export interface SeoFix {
   site: { name: string; domain: string; repo: string | null; auto_seo?: boolean } | null
 }
 
-/** True when this fix needs Rob. On a site with automatic SEO on, a PR only does when it was held back. */
-export function waitsOnRob(f: Pick<SeoFix, 'status' | 'hold_reason' | 'site'>): boolean {
-  if (f.status === 'needs_rob') return true
+/**
+ * True when this fix needs Rob. On a site with automatic SEO on, a PR only does
+ * when it was held back. A check Trailhead OS is doing itself never does.
+ */
+export function waitsOnRob(f: Pick<SeoFix, 'status' | 'hold_reason' | 'site' | 'auto_job'>): boolean {
+  if (f.status === 'needs_rob') return !jobRunning(f.auto_job)
   return f.status === 'pr_open' && (!f.site?.auto_seo || Boolean(f.hold_reason))
 }
 
@@ -129,7 +134,7 @@ export function pickSelectedFixes(fixes: SeoFix[], ids: string[]): FixSelection 
 export async function countWaitingFixes(supabase: SupabaseClient): Promise<number> {
   const { data } = await supabase
     .from('seo_fixes')
-    .select('status, hold_reason, site:site_id(auto_seo)')
+    .select('status, hold_reason, auto_job, site:site_id(auto_seo)')
     .in('status', ['pr_open', 'needs_rob'])
   return ((data ?? []) as unknown as SeoFix[]).filter(waitsOnRob).length
 }
@@ -153,13 +158,13 @@ export async function getFixCountsBySite(
 ): Promise<Map<string, { waiting: number; queued: number }>> {
   const { data } = await supabase
     .from('seo_fixes')
-    .select('site_id, status, hold_reason, site:site_id(auto_seo)')
+    .select('site_id, status, hold_reason, auto_job, site:site_id(auto_seo)')
     .in('status', ['pr_open', 'needs_rob', 'open', 'building'])
   const out = new Map<string, { waiting: number; queued: number }>()
   for (const row of (data ?? []) as unknown as SeoFix[]) {
     const c = out.get(row.site_id) ?? { waiting: 0, queued: 0 }
     if (waitsOnRob(row)) c.waiting++
-    else c.queued++
+    else if (row.status !== 'needs_rob') c.queued++
     out.set(row.site_id, c)
   }
   return out

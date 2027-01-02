@@ -68,7 +68,7 @@ export function pickTokenForProperty<T extends { id: string }>(
 
 /** Every connected account with the Search Console scope, plus the properties
  *  each can read. Flags the newest account for reconnect when none has it. */
-async function loadGscAccess(): Promise<{ tokens: GoogleTokenRow[]; access: GscAccess }> {
+export async function loadGscAccess(): Promise<{ tokens: GoogleTokenRow[]; access: GscAccess }> {
   const all = await getAllGoogleTokens()
   if (all.length === 0) throw new Error('No Google account connected')
 
@@ -98,7 +98,7 @@ async function loadGscAccess(): Promise<{ tokens: GoogleTokenRow[]; access: GscA
   return { tokens, access }
 }
 
-async function gscClientForProperty(
+export async function gscClientForProperty(
   property: string,
   ctx?: { tokens: GoogleTokenRow[]; access: GscAccess }
 ) {
