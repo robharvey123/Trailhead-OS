@@ -18,11 +18,14 @@ export default function QueueRunButton({
   agentName,
   schedule,
   disabledReason,
+  takesNote = true,
 }: {
   agentId: string
   agentName: string
   schedule: string | null
   disabledReason: string | null
+  /** False for an agent that works through a fixed queue and has nothing to do with a focus note. */
+  takesNote?: boolean
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -62,11 +65,13 @@ export default function QueueRunButton({
           <p className="text-sm text-[var(--text-2)]">
             The agent picks this up at its next scheduled check{schedule ? ` (${schedule})` : ''}, not straight away. The request expires after 48 hours.
           </p>
-          <label className="block">
-            <span className="field-label">What should it focus on?</span>
-            <textarea className="os-textarea mt-1 w-full" rows={3} maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
-            <span className="mt-1 block text-right text-xs text-[var(--text-3)]">{note.length}/{MAX_NOTE}</span>
-          </label>
+          {takesNote ? (
+            <label className="block">
+              <span className="field-label">What should it focus on?</span>
+              <textarea className="os-textarea mt-1 w-full" rows={3} maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
+              <span className="mt-1 block text-right text-xs text-[var(--text-3)]">{note.length}/{MAX_NOTE}</span>
+            </label>
+          ) : null}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
               Cancel

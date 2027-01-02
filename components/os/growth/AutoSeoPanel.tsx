@@ -1,4 +1,6 @@
 import { setAutoSeoAction } from '@/app/(os)/growth/fixes/actions'
+import Link from 'next/link'
+import { SEO_AGENT_SLUG } from '@/lib/growth/autopilot/agent'
 import { AutoSeoSwitch } from './AutoSeoSwitch'
 
 export interface AutoSeoSite {
@@ -24,7 +26,7 @@ function Row({ site, returnTo }: { site: AutoSeoSite; returnTo: string }) {
 }
 
 /** The switches: your own sites, then the sites you build for customers. */
-export default function AutoSeoPanel({ sites, returnTo }: { sites: AutoSeoSite[]; returnTo: string }) {
+export default function AutoSeoPanel({ sites, returnTo, stopped = null }: { sites: AutoSeoSite[]; returnTo: string; stopped?: string | null }) {
   const groups = [
     { title: 'Your sites', list: sites.filter((s) => !s.is_client) },
     { title: 'Customer websites', list: sites.filter((s) => s.is_client), empty: 'None yet. New customer sites start switched off.' },
@@ -33,8 +35,13 @@ export default function AutoSeoPanel({ sites, returnTo }: { sites: AutoSeoSite[]
     <section className="os-card p-5">
       <h2 className="text-lg font-semibold text-[color:var(--text)]">Automatic SEO</h2>
       <p className="mt-0.5 text-sm text-[color:var(--text-2)]">
-        On: fixes are built, tested, put live and checked for you, and undone if they break the page. Off: nothing is built or goes live until you press a button.
+        On: fixes are built, tested, put live and checked for you, and undone if they break the page. Off: nothing is built or goes live until you press a button. <Link href={`/agents/${SEO_AGENT_SLUG}`}>See every run</Link>
       </p>
+      {stopped ? (
+        <p className="mt-3 rounded-card border border-[var(--amber-strong)] bg-[var(--amber-dim)] px-4 py-3 text-sm text-[var(--amber-strong)]">
+          {stopped} Nothing new is built or goes live by itself on any site until that changes on <Link href="/agents">Agents</Link>. The buttons here still work.
+        </p>
+      ) : null}
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         {groups.map((g) => (
           <div key={g.title}>

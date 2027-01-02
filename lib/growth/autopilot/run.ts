@@ -4,6 +4,7 @@ import { fireFixRoutine, fixRoutineConfigured } from '@/lib/growth/fix-routine'
 import { syncFixPrStatuses } from '@/lib/growth/fix-pr-status'
 import { normaliseDaily, normaliseQueryPage, type DailyPoint, type QueryPageRow } from '@/lib/growth/search-insights'
 import { appUrl, sendAlertEmail } from '@/lib/monitoring/alert'
+import { claimRequest, readAgent, recordPass } from './agent-run'
 import { deployState, mergePr, openRevertPr, readPr } from './github'
 import { runJobs } from './jobs-run'
 import { fetchLivePage } from './live-page'
@@ -71,8 +72,9 @@ async function hold(db: Db, fix: AutoFix, why: string, sha: string | null = null
 
 const targetOf = (fix: AutoFix) => parseLiveTarget(fix.live_target, fix.target)
 
-/** The switch is read again right before anything is merged or published, so turning it off stops the very next step. */
+/** The switch and the agent's pause are read again right before anything is merged or published, so either stops the very next step. */
 async function stillOn(db: Db, siteId: string): Promise<boolean> {
+  if ((await readAgent(db)).stopped) return false
   const { data } = await db.from('seo_sites').select('auto_seo').eq('id', siteId).single()
   return data?.auto_seo === true
 }
@@ -468,14 +470,49 @@ export interface AutopilotResult {
   measured: number
   checked: number
   emailed: boolean
+  /** Why it did nothing new, when its agent is paused. */
+  stopped: string | null
   errors: string[]
 }
 
 const oldestFirst = (a: SeoFix, b: SeoFix) => a.report_date.localeCompare(b.report_date) || a.rank - b.rank
 
+const emptyResult = (): AutopilotResult => ({ on: 0, merged: 0, live: 0, undone: 0, held: 0, started: 0, measured: 0, checked: 0, emailed: false, stopped: null, errors: [] })
+
+/** One pass, recorded on the Agents pages when it did something or was queued there. */
 export async function runAutopilot(now = new Date()): Promise<AutopilotResult> {
   const db = createServiceClient()
-  const out: AutopilotResult = { on: 0, merged: 0, live: 0, undone: 0, held: 0, started: 0, measured: 0, checked: 0, emailed: false, errors: [] }
+  const out = emptyResult()
+  const startedAt = new Date()
+  let known = false
+  let runId: string | null = null
+  try {
+    const agent = await readAgent(db)
+    known = agent.known
+    out.stopped = agent.stopped
+    if (!agent.stopped && agent.requestId) runId = await claimRequest(db, agent.requestId)
+  } catch (err) {
+    // Not knowing whether it is paused counts as paused.
+    out.stopped ??= 'Could not read the SEO agent.'
+    out.errors.push(`Agent: ${message(err)}`)
+  }
+  try {
+    await pass(db, out, now)
+  } catch (err) {
+    out.errors.push(message(err))
+  }
+  // A stopped agent keeps no run log, but the cron still reports any fault.
+  if (known && !out.stopped) {
+    try {
+      await recordPass(db, startedAt, out, runId)
+    } catch (err) {
+      out.errors.push(`Run log: ${message(err)}`)
+    }
+  }
+  return out
+}
+
+async function pass(db: Db, out: AutopilotResult, now: Date): Promise<void> {
   const attempt = async (label: string, fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -510,6 +547,9 @@ export async function runAutopilot(now = new Date()): Promise<AutopilotResult> {
       else if (fix.auto_state === 'reverting') await undoOrTell(db, fix, (fix.note ?? 'it broke the page').replace(/\.$/, ''), out, now, true)
     })
   }
+
+  // Paused on the Agents page: nothing new starts, nothing is measured or sent.
+  if (out.stopped) return
 
   if (on.length > 0) {
     await attempt('GitHub status', async () => {
@@ -546,5 +586,4 @@ export async function runAutopilot(now = new Date()): Promise<AutopilotResult> {
   await attempt('Weekly email', async () => {
     out.emailed = await emailWeek(db, sites, now)
   })
-  return out
 }
