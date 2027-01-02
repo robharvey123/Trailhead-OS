@@ -22,7 +22,7 @@ Anything else is held with a plain reason under **Your review**. A hold lifts wh
 
 ## After a merge
 
-One change per site is in flight at a time. The run waits for the Vercel commit status, then reads the page and the homepage. A page that answers with an error, has lost its title or main heading, or carries noindex on two runs in a row is undone with GitHub's own revert, and Rob is emailed. If the new wording has not appeared within an hour it goes to Rob rather than being undone. A change already on its way is always finished, even if the switch goes off meanwhile.
+One change per site is in flight at a time. The run reads the page and the homepage, and a change is live as soon as its new wording shows. It waits for the Vercel commit status (or 20 minutes, if GitHub will not give it) before calling anything missing or broken. `live_check.deploy` on the row says what GitHub answered: `unknown` means the token cannot read commit statuses. A page that answers with an error, has lost its title or main heading, or carries noindex on two runs in a row is undone with GitHub's own revert, and Rob is emailed. If the new wording has not appeared within an hour it goes to Rob rather than being undone. A change already on its way is always finished, even if the switch goes off meanwhile.
 
 ## Did it help?
 

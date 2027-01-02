@@ -37,7 +37,7 @@ export interface AutoFix extends SeoFix {
   auto_merged: boolean
   merge_sha: string | null
   merged_at: string | null
-  live_check: { started?: string; broken?: number; before?: number; newPage?: boolean; branch?: string } | null
+  live_check: { started?: string; broken?: number; before?: number; newPage?: boolean; branch?: string; deploy?: string } | null
   revert_pr_url: string | null
   follow_up_of: string | null
 }
@@ -261,10 +261,14 @@ async function checkLive(db: Db, site: AutoSite, fix: AutoFix, out: AutopilotRes
   const waited = minutesSince(fix.merged_at, now)
   const live = fix.live_check ?? {}
   let deployed = !fix.merge_sha
+  let waiting = false
   if (fix.merge_sha && site.repo) {
     const state = await deployState(site.repo, fix.merge_sha, live.branch ?? 'main')
     if (state === 'failed') return undoOrTell(db, fix, 'the site failed to deploy with it', out, now, true)
-    if ((state === 'pending' || state === 'unknown') && waited < DEPLOY_WAIT_MIN) return
+    // No word from Vercel yet, or GitHub would not say. The page itself can
+    // still prove the change is live, but nothing is judged broken this early.
+    waiting = (state === 'pending' || state === 'unknown') && waited < DEPLOY_WAIT_MIN
+    live.deploy = state
     deployed = state === 'success'
   }
   const target = targetOf(fix)
@@ -272,6 +276,7 @@ async function checkLive(db: Db, site: AutoSite, fix: AutoFix, out: AutopilotRes
   const tag = `${(fix.merge_sha ?? fix.id).slice(0, 8)}-${Math.round(now.getTime() / 1000)}`
   const [page, home] = await Promise.all([fetchLivePage(site.domain, path, tag), fetchLivePage(site.domain, '/', tag)])
   const verdict = judgeLive(page, home, target?.expect ?? [])
+  if (waiting && (verdict.result !== 'ok' || !target?.expect.length)) return
 
   if (verdict.result === 'ok') {
     await update(db, fix.id, { auto_state: 'live', live_at: now.toISOString(), live_check: { ...live, broken: 0 } })
