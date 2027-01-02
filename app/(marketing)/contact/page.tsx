@@ -1,7 +1,10 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import ContactDetailsCard from '@/components/marketing/ContactDetailsCard'
-import ContactForm, { type ContactTrack } from '@/components/marketing/ContactForm'
+import ContactForm, {
+  type ContactOffer,
+  type ContactTrack,
+} from '@/components/marketing/ContactForm'
 import Reveal from '@/components/marketing/Reveal'
 import { isLocalDevelopmentHost } from '@/lib/site'
 import { buildMetadata } from '@/lib/seo'
@@ -20,9 +23,12 @@ const trackCopy: Record<ContactTrack, string> = {
   commercial:
     'Tell us about the brand, the markets you are weighing up, and the timing. You leave the first conversation with a written scope and a fixed price, whether or not you go ahead.',
   studio:
-    'Tell us what the work looks like today: the spreadsheet, the WhatsApp group, the thing that keeps breaking. Add roughly what fixing it is worth to you. You leave with a written scope either way.',
+    'Tell us what the work looks like today: the spreadsheet, the WhatsApp group, the thing that keeps breaking. Add roughly what fixing it is worth to you, and we will tell you the quickest way to sort it and what it costs.',
   labs: 'Tell us which product you are interested in and a little about your team or club, and we will point you at the right place.',
 }
+
+const aiReviewCopy =
+  'Tell us the jobs that eat your week, roughly how long they take and what software you use. We’ll come back within 24 hours to book a free 20-minute call.'
 
 const defaultCopy =
   "Whether you're looking for commercial consultancy, a development partner, or just want to find out more, we'd love to hear from you."
@@ -55,6 +61,14 @@ const nextSteps = [
 ]
 
 // The four things that make a first reply useful, per track.
+/** Replaces the Studio four for a visitor who arrived from the AI offer. */
+const aiReviewPoints = [
+  'The job you would hand over first',
+  'Who does it now, and how long it takes',
+  'The software it touches',
+  'How many people are in the team',
+]
+
 const briefs: Array<{ track: ContactTrack; title: string; points: string[] }> = [
   {
     track: 'commercial',
@@ -101,7 +115,11 @@ export default async function ContactPage({
 }) {
   const host = (await headers()).get('host') || ''
   const isLocalhost = isLocalDevelopmentHost(host)
-  const track = parseTrack((await searchParams).track)
+  const params = await searchParams
+  const offer: ContactOffer | undefined =
+    params.offer === 'ai-review' ? 'ai-review' : undefined
+  // The offer belongs to Studio, so a link that drops the track still lands right.
+  const track = offer ? 'studio' : parseTrack(params.track)
 
   return (
     <Reveal>
@@ -117,10 +135,12 @@ export default async function ContactPage({
 
           <div className="min-w-0">
             <h1 className="plan-display rack max-w-[10ch]">Let&rsquo;s talk</h1>
-            <p className="plan-lede mt-7">{track ? trackCopy[track] : defaultCopy}</p>
+            <p className="plan-lede mt-7">
+              {offer ? aiReviewCopy : track ? trackCopy[track] : defaultCopy}
+            </p>
 
             <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
-              <ContactForm track={track} />
+              <ContactForm track={track} offer={offer} />
               <ContactDetailsCard includeLegalNote isLocalhost={isLocalhost} />
             </div>
           </div>
@@ -171,9 +191,14 @@ export default async function ContactPage({
                     <p className="plan-data text-[var(--ink-3)]">
                       {trackBay[brief.track]}
                     </p>
-                    <h3 className="plan-h3 mt-3">{brief.title}</h3>
+                    <h3 className="plan-h3 mt-3">
+                      {offer && brief.track === 'studio' ? 'AI automation' : brief.title}
+                    </h3>
                     <ul className="mt-4">
-                      {brief.points.map((point) => (
+                      {(offer && brief.track === 'studio'
+                        ? aiReviewPoints
+                        : brief.points
+                      ).map((point) => (
                         <li
                           key={point}
                           className="plan-body plan-body-sm border-t border-[var(--hair)] py-2"

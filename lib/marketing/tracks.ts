@@ -95,6 +95,7 @@ const TRACKS: Record<Track, TrackTokens> = {
     bayCode: 'BAY 02',
     bayMeasure: 'BESPOKE SOFTWARE · IN-HOUSE',
     sections: [
+      { label: 'AI automation', href: '/studio/ai-automation' },
       { label: 'Services', href: '/studio#services' },
       { label: 'Work', href: '/studio#work' },
       { label: 'Process', href: '/studio#process' },

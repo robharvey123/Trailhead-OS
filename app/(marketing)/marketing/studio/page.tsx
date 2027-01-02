@@ -14,6 +14,14 @@ import {
 } from '@/components/JsonLd'
 import { buildMarketingHref, isLocalDevelopmentHost } from '@/lib/site'
 import { absoluteUrl, buildMetadata } from '@/lib/seo'
+import {
+  AI_AUTOMATION_PATH,
+  AI_BOOK_CALL_URL,
+  AI_OFFER,
+  CUSTOM_PLATFORM_FROM,
+  offerPrice,
+  pounds,
+} from '@/lib/marketing/ai-automation-offer'
 
 export const metadata: Metadata = buildMetadata({
   title: 'Bespoke Business Software & App Development UK',
@@ -41,6 +49,18 @@ export const metadata: Metadata = buildMetadata({
 const capabilities = [
   {
     code: 'CAP-01',
+    title: 'AI automation',
+    description:
+      'We find the repetitive jobs in your business and automate them: quotes, invoice chasing, job reports, inbox sorting. Connected to the tools you already pay for.',
+    points: [
+      'Fixed price',
+      'First one live in two weeks',
+      'Works with Xero, QuickBooks and Gmail',
+      'Your team approves',
+    ],
+  },
+  {
+    code: 'CAP-02',
     title: 'Marketing websites',
     description:
       'Fast, accessible, search-ready sites that load in under a second and read well on a phone. Built on modern frameworks rather than a page builder, so the site stays quick and the content stays yours.',
@@ -52,14 +72,14 @@ const capabilities = [
     ],
   },
   {
-    code: 'CAP-02',
+    code: 'CAP-03',
     title: 'Web apps and internal tools',
     description:
       'The system your business actually runs on. Job tracking, client portals, dashboards, approval flows, anything that currently lives across a spreadsheet, an inbox and a WhatsApp group.',
     points: ['Role-based access', 'Real-time data', 'Reporting and exports', 'Audit trails'],
   },
   {
-    code: 'CAP-03',
+    code: 'CAP-04',
     title: 'Mobile-first PWAs',
     description:
       'Installable apps that work on a bad 4G signal and sync when the van is back in range. No app store review cycle, no separate iOS and Android codebase to maintain.',
@@ -71,7 +91,7 @@ const capabilities = [
     ],
   },
   {
-    code: 'CAP-04',
+    code: 'CAP-05',
     title: 'SaaS products',
     description:
       'End to end: positioning, pricing model, onboarding, billing, and the product itself. We have taken our own products from blank page to paying customers, so this is not theory.',
@@ -83,23 +103,11 @@ const capabilities = [
     ],
   },
   {
-    code: 'CAP-05',
+    code: 'CAP-06',
     title: 'Design systems and UI',
     description:
       'A consistent visual language across every screen, defined in code rather than a static file. New features look like they belong without a designer redrawing them each time.',
     points: ['Component library', 'Design tokens', 'Light and dark themes', 'Accessible by default'],
-  },
-  {
-    code: 'CAP-06',
-    title: 'Integrations and automation',
-    description:
-      'Software is only useful when it talks to the rest of your stack. We wire products into the tools you already pay for, and automate the handoffs that currently cost someone an afternoon.',
-    points: [
-      'Stripe, Xero, QuickBooks',
-      'Gmail and Google Calendar',
-      'Webhooks and public APIs',
-      'Scheduled jobs and alerts',
-    ],
   },
 ]
 
@@ -108,7 +116,7 @@ const process = [
     step: '01',
     title: 'Discovery',
     description:
-      'A structured conversation about how the work moves through your business today, where it sticks, and what a fix is actually worth. You leave with a written scope whether or not you hire us.',
+      `A free call to understand what’s sticking. If you already know what you want built, you get a written scope and a fixed price. If you don’t, a ${pounds(AI_OFFER.review.price)} half-day review finds the jobs worth fixing and what each one could save you.`,
   },
   {
     step: '02',
@@ -305,11 +313,11 @@ const concepts = [
 const faqs = [
   {
     q: 'What does a project cost?',
-    a: 'Typical bands, excluding VAT: £500 to £1,500 for a feature added to an app you already have, around £5,000 for a module that replaces a paid tool, £8,000 to £12,000 for a focused first version, and £15,000 to £35,000 for a multi-module platform. Hosting runs £25 to £120 a month. Your number comes free and in writing: a scoped proposal with a fixed price per phase after the discovery call. No hourly estimates that drift.',
+    a: `A first AI automation is ${offerPrice(AI_OFFER.firstAutomation)}. A business app with up to three automated processes is ${offerPrice(AI_OFFER.businessApp)}. A full rollout that replaces your main software is ${offerPrice(AI_OFFER.fullRollout)}. Custom platforms start from ${pounds(CUSTOM_PLATFORM_FROM)}. Every price is fixed and in writing before you commit.`,
   },
   {
     q: 'How long does it take?',
-    a: 'A website is typically weeks. A focused first version of a web app is typically 7 to 9 weeks, and a larger platform a few months, but you get a live URL in the first week and watch it fill in from there. We ship in working slices rather than disappearing for a quarter and returning with a reveal.',
+    a: 'A first automation is live in two weeks. Business apps go live in stages, starting with the job that costs you the most time. A website typically takes a few weeks. Larger custom platforms take a few months, and you get a live link in the first week so you can watch it fill in.',
   },
   {
     q: 'Who actually does the work?',
@@ -325,7 +333,7 @@ const faqs = [
   },
   {
     q: 'What happens after launch?',
-    a: 'Your choice. Ongoing support and a regular release rhythm, or a clean handover with documentation if you would rather take it in-house or to another developer.',
+    a: 'Automations, business apps and full rollouts come with 12 months of hosting, fixes and changes in the monthly fee. After that, carry on month to month or take a clean handover with documentation. On custom builds and websites, ongoing support is your choice from the start.',
   },
 ]
 
@@ -493,6 +501,35 @@ export default async function StudioPage() {
           </div>
         </div>
       </section>
+
+      {/* ---- The lead offer ---- */}
+      <Reveal className="rail">
+        <div className="bay py-12 md:py-16">
+          <div className="min-w-0">
+            <h2 className="plan-h2 rack-target">
+              Losing hours to admin? Start there.
+            </h2>
+            <p className="plan-body mt-4">
+              We come into your business, find the jobs eating your week and
+              automate them with AI. Fixed prices from{' '}
+              {pounds(AI_OFFER.firstAutomation.price)}, first one live in two
+              weeks.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href={buildMarketingHref(AI_AUTOMATION_PATH, isLocalhost)}
+                className="flash justify-center"
+              >
+                See AI automation
+                <PlanIcon name="right" />
+              </Link>
+              <a href={AI_BOOK_CALL_URL} className="flash-ghost justify-center">
+                Book a free call
+              </a>
+            </div>
+          </div>
+        </div>
+      </Reveal>
 
       {/* ---- Capabilities ---- */}
       <Reveal id="services" className="rail scroll-mt-24 bg-[var(--plan-recess)]">
@@ -811,8 +848,8 @@ export default async function StudioPage() {
             <p className="plan-lede mt-6">
               Most projects start with a business that knows something is
               costing them time but cannot yet name the fix. That is the
-              conversation we are good at. You leave it with a written scope and
-              a fixed price, whether or not you go ahead with us.
+              conversation we are good at. Tell us about it on a free call, and
+              we&rsquo;ll tell you the quickest way to sort it and what it costs.
             </p>
             <div className="ticket mt-9 max-w-md">
               <p className="plan-data text-[var(--ink-3)]">
