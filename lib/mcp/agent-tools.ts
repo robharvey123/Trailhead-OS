@@ -80,7 +80,7 @@ const agentRunStart = tool({
 const agentRunFinish = tool({
   name: 'agent_run_finish',
   description:
-    'Finish a run: status succeeded, failed, needs_approval or cancelled, plus summary, items_processed, model, tokens and reported cost in GBP. Finished runs are final.',
+    'Finish a run: status succeeded, failed, needs_approval or cancelled, plus summary, items_processed, model, tokens and reported cost in GBP. Finished runs are final. The Chief of Staff also passes brief, which is shown on the command centre (/agents/command).',
   inputSchema: finishRunInput.omit({ metadata: true }).extend({ run_id: z.string().uuid() }).strict(),
   handler: async ({ run_id, ...input }) => finishRun(db, run_id, input),
 })

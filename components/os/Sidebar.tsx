@@ -200,6 +200,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     header: 'Today',
     items: [
+      { href: '/agents/command', label: 'Command centre', icon: <IconAgents className={ICON_CLASS} />, match: (p) => p === '/agents/command' },
       { href: '/today', label: 'My day', icon: <IconMyDay className={ICON_CLASS} />, match: (p) => p === '/today' },
       { href: '/dashboard', label: 'Dashboard', icon: <IconDashboard className={ICON_CLASS} />, match: (p) => p === '/dashboard' },
       { href: '/calendar', label: 'Calendar', icon: <IconCalendar className={ICON_CLASS} />, match: (p) => p === '/calendar' },
@@ -225,7 +226,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/rfi', label: 'Information Requests', icon: <IconRfi className={ICON_CLASS} />, match: (p) => p === '/rfi' || p.startsWith('/rfi/') },
       { href: '/tasks', label: 'Tasks', icon: <IconTasks className={ICON_CLASS} />, match: (p) => p === '/tasks' || p.startsWith('/my-work/'), badgeKey: 'tasks' },
       { href: '/crm/meetings', label: 'Meetings', icon: <IconMeetings className={ICON_CLASS} />, match: (p) => p.startsWith('/crm/meetings') },
-      { href: '/agents', label: 'Agents', icon: <IconAgents className={ICON_CLASS} />, match: (p) => p === '/agents' || p.startsWith('/agents/'), badgeKey: 'agents' },
+      { href: '/agents', label: 'Agents', icon: <IconAgents className={ICON_CLASS} />, match: (p) => p === '/agents' || (p.startsWith('/agents/') && p !== '/agents/command'), badgeKey: 'agents' },
     ],
   },
   {

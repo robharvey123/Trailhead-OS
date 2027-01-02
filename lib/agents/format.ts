@@ -128,6 +128,11 @@ export function londonDateTime(iso: string | null | undefined): string {
   }).format(new Date(iso))
 }
 
+/** "13:30", London time. */
+export function londonTime(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
+}
+
 export function duration(start: string, end: string | null): string {
   if (!end) return ''
   const secs = Math.max(0, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 1000))

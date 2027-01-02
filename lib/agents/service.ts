@@ -1,5 +1,6 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { CoworkApiError, isUuid } from '@/lib/cowork-api'
+import { CHIEF_OF_STAFF_SLUG } from '@/lib/agents/brief'
 import { resolveRisk } from '@/lib/agents/risk-policy'
 import {
   MAX_PAYLOAD_BYTES,
@@ -345,6 +346,12 @@ export async function finishRun(db: Db, id: string, input: FinishRunInput): Prom
   if (input.cost_gbp !== undefined) patch.cost_gbp = input.cost_gbp
   if (input.error !== undefined) patch.error = input.error
   if (input.metadata !== undefined) patch.metadata = stripSecrets(input.metadata)
+  if (input.brief !== undefined) {
+    const agent = await getAgent(db, run.agent_id)
+    if (agent.slug !== CHIEF_OF_STAFF_SLUG) throw new CoworkApiError('Only the Chief of Staff can save a brief', 400)
+    // Kept beside what the run already holds, such as the note of the request that started it.
+    patch.metadata = { ...((patch.metadata as Record<string, unknown> | undefined) ?? run.metadata), brief: input.brief }
+  }
 
   const { data, error } = await db
     .from('agent_runs')

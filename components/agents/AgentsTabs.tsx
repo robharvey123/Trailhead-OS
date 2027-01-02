@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 const TABS = [
+  { href: '/agents/command', label: 'Command centre' },
   { href: '/agents', label: 'Overview' },
   { href: '/agents/approvals', label: 'Approvals' },
   { href: '/agents/runs', label: 'Runs' },

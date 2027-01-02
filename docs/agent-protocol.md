@@ -20,6 +20,13 @@ on the Cowork REST API (`Authorization: Bearer {COWORK_API_KEY}`).
 5. Finish with `agent_run_finish` and record the week's metrics with
    `agent_metric_record`.
 
+## The command centre
+
+`/agents/command` shows the newest brief from the `chief-of-staff` agent beside
+live figures. The Chief of Staff passes the brief as `brief` on
+`agent_run_finish` (shape in `lib/agents/brief.ts`), and it is kept on that run.
+The page is for admins only.
+
 ## Codes
 
 | Code | HTTP | Meaning |
